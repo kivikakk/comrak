@@ -1,5 +1,6 @@
 /// Represents the type of Phoenix HEEx node.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum HeexNode {
     /// A directive like `<% %>` or `<%= %>`.
@@ -16,6 +17,7 @@ pub enum HeexNode {
 
 /// The metadata of a Phoenix HEEx block-level element.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeHeexBlock {
     /// The literal contents of the Phoenix block element, including delimiters.

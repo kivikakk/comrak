@@ -25,9 +25,33 @@ macro_rules! node_matches {
     }};
 }
 
+// `&str` fields are implicitly borrowed by Serde, resulting in `'de: 'static`
+// bound. Use type alias to deserialize `NodeValue` from any input
+//
+// <https://serde.rs/lifetimes.html#borrowing-data-in-a-derived-impl>
+// <https://users.rust-lang.org/t/how-to-deserialize-a-struct-from-json-which-contains-static-str/92859/8>
+type StaticStr = &'static str;
+
+/// Deserializes the tag of [`NodeValue::EscapedTag`] into a `'static' string`.
+/// Possible tags are in `parser::inlines::Subject::insert_emph`.
+#[cfg(feature = "serde")]
+fn deserialize_escaped_tag<'de, D>(deserializer: D) -> Result<StaticStr, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let tag = <String as serde::Deserialize>::deserialize(deserializer)?;
+    ["~", "~~", "==", "++", "|"]
+        .into_iter()
+        .find(|t| *t == tag)
+        .ok_or_else(|| {
+            <D::Error as serde::de::Error>::custom(format!("unknown escaped tag: {tag:?}"))
+        })
+}
+
 /// The core AST node enum.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(test, derive(strum::EnumDiscriminants))]
 #[cfg_attr(
     test,
@@ -261,7 +285,10 @@ pub enum NodeValue {
 
     /// **Inline**. Text surrounded by escaped markup. Enabled with `spoiler` option.
     /// The `&'static str` is the tag to be escaped.
-    EscapedTag(&'static str),
+    EscapedTag(
+        #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_escaped_tag"))]
+        StaticStr,
+    ),
 
     /// **Block**. GitHub style alert boxes which uses a modified blockquote syntax.
     /// Enabled with the `alerts` option.
@@ -308,6 +335,7 @@ pub enum NodeValue {
 
 /// Alignment of a single table cell.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TableAlignment {
     /// Cell content is unaligned.
     None,
@@ -335,6 +363,7 @@ impl TableAlignment {
 
 /// The metadata of a table
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeTable {
     /// The table alignments
@@ -365,6 +394,7 @@ impl NodeTable {
 /// Metadata for a table row.
 #[non_exhaustive]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NodeTableRow {
     /// Whether the table row is a header row.
     pub header: bool,
@@ -380,26 +410,31 @@ impl NodeTableRow {
 /// Metadata for an emphasis node.  Intentionally left blank.
 #[non_exhaustive]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NodeEmph {}
 
 /// Metadata for a strong node.  Intentionally left blank.
 #[non_exhaustive]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NodeStrong {}
 
 /// Metadata for a strikethrough node.  Intentionally left blank.
 #[non_exhaustive]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NodeStrikethrough {}
 
 /// Metadata for a thematic break node.  Intentionally left blank.
 #[non_exhaustive]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NodeThematicBreak {}
 
 #[cfg(feature = "grid_table")]
 /// A grid table.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeGridTable {
     /// The table's column definitions.
@@ -417,6 +452,7 @@ impl NodeGridTable {
 #[cfg(feature = "grid_table")]
 /// A column in a grid table.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct GridTableColumn {
     /// The alignment of this column, if any.
@@ -437,6 +473,7 @@ impl GridTableColumn {
 #[cfg(feature = "grid_table")]
 /// The type of a grid table section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GridTableSection {
     /// Like HTML `<thead>`.
     Head,
@@ -462,6 +499,7 @@ impl GridTableSection {
 #[cfg(feature = "grid_table")]
 /// A cell in a grid table.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeGridTableCell {
     /// The cell's starting column index; 0-based.
@@ -488,6 +526,7 @@ impl NodeGridTableCell {
 
 /// A task list item's contents, and where it was found
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeTaskItem {
     /// The symbol within the brackets used to mark the task item as checked,
@@ -510,6 +549,7 @@ impl NodeTaskItem {
 
 /// An inline [code span](https://github.github.com/gfm/#code-spans).
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeCode {
     /// The number of backticks
@@ -534,6 +574,7 @@ impl NodeCode {
 
 /// The details of a link's destination, or an image's source.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeLink {
     /// The URL for the link destination or image source.
@@ -559,6 +600,7 @@ impl NodeLink {
 /// The details of a wikilink's destination.
 /// For both `[[link]]` and `![[embed]]` syntax
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeWikiLink {
     /// The URL for the link destination.
@@ -579,6 +621,7 @@ impl NodeWikiLink {
 
 /// The metadata of a list; the kind of list, the delimiter used and so on.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeList {
     /// The kind of list (bullet (unordered) or ordered).
@@ -632,6 +675,7 @@ impl NodeList {
 
 /// The metadata of a description list
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeDescriptionItem {
     /// Number of spaces before the list marker.
@@ -657,6 +701,7 @@ impl NodeDescriptionItem {
 
 /// The type of list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ListType {
     /// A bullet list, i.e. an unordered list.
     #[default]
@@ -668,6 +713,7 @@ pub enum ListType {
 
 /// The delimiter for ordered lists, i.e. the character which appears after each number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ListDelimType {
     /// A period character `.`.
     #[default]
@@ -688,6 +734,7 @@ impl ListDelimType {
 
 /// The metadata and data of a code block (fenced or indented).
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeCodeBlock {
     /// Whether the code block is fenced.
@@ -751,6 +798,7 @@ impl NodeCodeBlock {
 
 /// The metadata of a heading.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeHeading {
     /// The level of the header; from 1 to 6 for ATX headings, 1 or 2 for setext headings.
@@ -777,6 +825,7 @@ impl NodeHeading {
 
 /// The metadata of an included HTML block.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeHtmlBlock {
     /// The HTML block's type
@@ -799,6 +848,7 @@ impl NodeHtmlBlock {
 
 /// The metadata of a footnote definition.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeFootnoteDefinition {
     /// The name of the footnote.
@@ -820,6 +870,7 @@ impl NodeFootnoteDefinition {
 
 /// The metadata of a footnote reference.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeFootnoteReference {
     /// The name of the footnote.
@@ -847,6 +898,7 @@ impl NodeFootnoteReference {
 
 /// The metadata of a multiline blockquote.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeMultilineBlockQuote {
     /// The length of the fence.
@@ -858,6 +910,7 @@ pub struct NodeMultilineBlockQuote {
 
 /// An inline math span
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeMath {
     /// Whether this is dollar math (`$` or `$$`).
@@ -887,6 +940,7 @@ impl NodeMath {
 
 /// A block math span delimited by standalone `$$` lines.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeMathBlock {
     /// The indentation level of the opening fence marker.
@@ -912,6 +966,7 @@ impl NodeMathBlock {
 
 /// The metadata of an Obsidian block identifier marker.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeBlockId {
     /// The identifier itself, without the leading `^` and with the original
@@ -928,6 +983,7 @@ impl NodeBlockId {
 
 /// An inline comment span
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeComment {
     /// The literal contents of the comment span.
@@ -949,6 +1005,7 @@ impl NodeComment {
 
 /// A block comment span
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeCommentBlock {
     /// The literal contents of the comment block.
@@ -973,6 +1030,7 @@ impl NodeCommentBlock {
 
 /// The metadata of an Alert node.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeAlert {
     /// Type of alert
@@ -1006,6 +1064,7 @@ impl NodeAlert {
 
 /// The initial fold state of a callout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CalloutFold {
     /// The callout is not foldable.
     None,
@@ -1019,6 +1078,7 @@ pub enum CalloutFold {
 
 /// The metadata of a callout node.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeCallout {
     /// The normalized callout type.
@@ -1075,6 +1135,7 @@ impl NodeCallout {
 
 /// The type of alert.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum AlertType {
     /// Useful information that users should know, even when skimming content
@@ -1125,6 +1186,7 @@ impl AlertType {
 
 /// The metadata of a container block directive node.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeBlockDirective {
     /// The length of the fence.
@@ -1178,6 +1240,7 @@ impl NodeBlockDirective {
 /// the block offset, or you'll get an unwanted code block!
 #[cfg(feature = "attributes")]
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct Attributes {
     /// The id attribute, if any; specified like `#id` (last wins).
@@ -1356,6 +1419,7 @@ impl NodeValue {
 /// The struct contains metadata about the node's position in the original document, and the core
 /// enum, `NodeValue`.
 #[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Ast {
     /// The node value itself.
     pub value: NodeValue,
@@ -1367,9 +1431,13 @@ pub struct Ast {
     /// [Attributes] on this node, if any.
     pub attrs: Option<Box<Attributes>>,
 
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) open: bool,
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) last_line_blank: bool,
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) table_visited: bool,
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) lines: Option<Box<BlockLines>>,
 }
 
@@ -1408,6 +1476,7 @@ const AST_NODE_SIZE_ASSERTION: [u8; 136] = [0; std::mem::size_of::<AstNode<'_>>(
 
 /// Represents the position in the source Markdown this node was rendered from.
 #[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sourcepos {
     /// The line and column of the first character of this node.
     pub start: LineColumn,
@@ -1462,6 +1531,7 @@ impl From<(usize, usize, usize, usize)> for Sourcepos {
 /// Enable [`parse.sourcepos_chars`][crate::options::Parse#structfield.sourcepos_chars] to have
 /// column values reported as a Unicode character count instead.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LineColumn {
     /// The 1-based line number of the character.
     pub line: usize,
