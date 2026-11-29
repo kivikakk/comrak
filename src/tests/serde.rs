@@ -80,3 +80,93 @@ fn serde_deserializes_node_value_to_owned_data() {
     };
     assert_eq!(value, NodeValue::Text("short-lived".into()));
 }
+
+#[test]
+fn serde_options_roundtrip() {
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.header_id_prefix = Some("user-content-".to_string());
+    options.extension.footnotes = true;
+    options.extension.front_matter_delimiter = Some("---".to_string());
+    options.parse.smart = true;
+    options.parse.default_info_string = Some("rust".to_string());
+    options.render.hardbreaks = true;
+    options.render.r#unsafe = true;
+    options.render.list_style = options::ListStyleType::Plus;
+    options.render.alert_style = options::AlertStyleType::Semantic;
+    let json = serde_json::to_string(&options).unwrap();
+    let output: Options = serde_json::from_str(&json).unwrap();
+
+    // `Options` isn't `PartialEq`
+    assert_eq!(format!("{options:?}"), format!("{output:?}"));
+    assert_eq!(json, serde_json::to_string(&output).unwrap());
+
+    assert!(output.extension.table);
+    assert_eq!(
+        output.extension.header_id_prefix.as_deref(),
+        Some("user-content-")
+    );
+    assert!(output.extension.footnotes);
+    assert_eq!(
+        output.extension.front_matter_delimiter.as_deref(),
+        Some("---")
+    );
+    assert!(output.parse.smart);
+    assert_eq!(output.parse.default_info_string.as_deref(), Some("rust"));
+    assert!(output.render.hardbreaks);
+    assert!(output.render.r#unsafe);
+    assert!(matches!(
+        output.render.list_style,
+        options::ListStyleType::Plus
+    ));
+    assert!(matches!(
+        output.render.alert_style,
+        options::AlertStyleType::Semantic
+    ));
+}
+
+#[test]
+fn serde_options_use_defaults_when_omitted() {
+    let options: Options =
+        serde_json::from_str(r#"{"extension":{"table":true},"render":{"hardbreaks":true}}"#)
+            .unwrap();
+    assert!(options.extension.table);
+    assert!(options.render.hardbreaks);
+    assert!(!options.extension.strikethrough);
+    assert!(!options.parse.smart);
+    let empty_options: Options = serde_json::from_str("{}").unwrap();
+    assert_eq!(
+        format!("{empty_options:?}"),
+        format!("{:?}", Options::default())
+    );
+}
+
+#[test]
+fn serde_does_not_serialize_options_callbacks() {
+    use std::sync::Arc;
+
+    let mut options = Options::default();
+    options.extension.link_url_rewriter = Some(Arc::new(|url: &str| {
+        format!("{}{}", "https://example.com/?url=", url)
+    }));
+    options.extension.image_url_rewriter = Some(Arc::new(|url: &str| {
+        format!("{}{}", "https://example.com/cdn-cgi/image/", url)
+    }));
+    let json = serde_json::to_string(&options).unwrap();
+    assert!(!json.contains("rewriter"), "{json}");
+    assert!(!json.contains("broken_link_callback"), "{json}");
+
+    let output: Options = serde_json::from_str(&json).unwrap();
+    assert!(output.extension.link_url_rewriter.is_none());
+    assert!(output.extension.image_url_rewriter.is_none());
+    assert!(output.parse.broken_link_callback.is_none());
+}
+
+#[test]
+fn serde_deserialized_options_used_by_parser() {
+    let options: Options = serde_json::from_str(r#"{"extension":{"strikethrough":true}}"#).unwrap();
+    assert_eq!(
+        markdown_to_html("~~Struckthrough~~", &options),
+        "<p><del>Struckthrough</del></p>\n"
+    );
+}

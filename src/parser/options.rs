@@ -13,6 +13,8 @@ use crate::parser::ResolvedReference;
 
 #[non_exhaustive]
 #[derive(Default, Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "bon", derive(Builder))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 /// Umbrella options struct.
@@ -32,6 +34,8 @@ pub struct Options<'c> {
 
 #[non_exhaustive]
 #[derive(Default, Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "bon", derive(Builder))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 /// Options to select extensions.
@@ -620,6 +624,7 @@ pub struct Extension<'c> {
     ///            "<p><img src=\"https://safe.example.com?url=http://unsafe.example.com/bad.png\" alt=\"\" /></p>\n");
     /// ```
     #[cfg_attr(feature = "arbitrary", arbitrary(value = None))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub image_url_rewriter: Option<Arc<dyn URLRewriter + 'c>>,
 
     /// Wraps link URLs using a function or custom trait object.
@@ -637,6 +642,7 @@ pub struct Extension<'c> {
     ///            "<p><a href=\"https://safe.example.com/norefer?url=http://unsafe.example.com/bad\">my link</a></p>\n");
     /// ```
     #[cfg_attr(feature = "arbitrary", arbitrary(value = None))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub link_url_rewriter: Option<Arc<dyn URLRewriter + 'c>>,
 
     /// Recognizes many emphasis that appear in CJK contexts but are not recognized by plain CommonMark.
@@ -874,6 +880,8 @@ where
 
 #[non_exhaustive]
 #[derive(Default, Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "bon", derive(Builder))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 /// Options for parser functions.
@@ -996,6 +1004,7 @@ pub struct Parse<'c> {
     ///            A [broken link] renders as text.</p>\n");
     /// ```
     #[cfg_attr(feature = "arbitrary", arbitrary(default))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub broken_link_callback: Option<Arc<dyn BrokenLinkCallback + 'c>>,
 
     /// Leave footnote definitions in place in the document tree, rather than
@@ -1165,6 +1174,8 @@ pub struct BrokenLinkReference<'l> {
 
 #[non_exhaustive]
 #[derive(Default, Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 #[cfg_attr(feature = "bon", derive(Builder))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 /// Options for formatter functions.
@@ -1568,6 +1579,7 @@ pub struct Render {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 /// Options for bulleted list rendering in markdown. See [`Render::list_style`] for more details.
 pub enum ListStyleType {
@@ -1581,6 +1593,7 @@ pub enum ListStyleType {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 /// Options for alert rendering in markdown. See [`Render::alert_style`] for more details.
 #[non_exhaustive]
