@@ -52,6 +52,8 @@ mod raw;
 mod reference_limit;
 mod regressions;
 mod rewriter;
+#[cfg(feature = "serde")]
+mod serde;
 mod shortcodes;
 #[path = "tests/sourcepos.rs"]
 mod sourcepos_;

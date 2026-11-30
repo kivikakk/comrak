@@ -11,4 +11,7 @@ extend-ignore-re = [
 
   # u drink it :)
   "caf",
+
+  # serde
+  "ser"
 ]

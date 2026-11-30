@@ -285,6 +285,10 @@ impl core::fmt::Debug for comrak::nodes::AlertType
 pub fn comrak::nodes::AlertType::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::AlertType
 impl core::marker::StructuralPartialEq for comrak::nodes::AlertType
+impl serde_core::ser::Serialize for comrak::nodes::AlertType
+pub fn comrak::nodes::AlertType::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::AlertType
+pub fn comrak::nodes::AlertType::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::AlertType
 impl core::marker::Send for comrak::nodes::AlertType
 impl core::marker::Sync for comrak::nodes::AlertType
@@ -304,6 +308,10 @@ impl core::fmt::Debug for comrak::nodes::CalloutFold
 pub fn comrak::nodes::CalloutFold::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::CalloutFold
 impl core::marker::StructuralPartialEq for comrak::nodes::CalloutFold
+impl serde_core::ser::Serialize for comrak::nodes::CalloutFold
+pub fn comrak::nodes::CalloutFold::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::CalloutFold
+pub fn comrak::nodes::CalloutFold::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::CalloutFold
 impl core::marker::Send for comrak::nodes::CalloutFold
 impl core::marker::Sync for comrak::nodes::CalloutFold
@@ -323,6 +331,10 @@ impl core::fmt::Debug for comrak::nodes::GridTableSection
 pub fn comrak::nodes::GridTableSection::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::GridTableSection
 impl core::marker::StructuralPartialEq for comrak::nodes::GridTableSection
+impl serde_core::ser::Serialize for comrak::nodes::GridTableSection
+pub fn comrak::nodes::GridTableSection::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::GridTableSection
+pub fn comrak::nodes::GridTableSection::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::GridTableSection
 impl core::marker::Send for comrak::nodes::GridTableSection
 impl core::marker::Sync for comrak::nodes::GridTableSection
@@ -343,6 +355,10 @@ pub fn comrak::nodes::HeexNode::eq(&self, other: &comrak::nodes::HeexNode) -> bo
 impl core::fmt::Debug for comrak::nodes::HeexNode
 pub fn comrak::nodes::HeexNode::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::HeexNode
+impl serde_core::ser::Serialize for comrak::nodes::HeexNode
+pub fn comrak::nodes::HeexNode::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::HeexNode
+pub fn comrak::nodes::HeexNode::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::HeexNode
 impl core::marker::Send for comrak::nodes::HeexNode
 impl core::marker::Sync for comrak::nodes::HeexNode
@@ -363,6 +379,10 @@ impl core::fmt::Debug for comrak::nodes::ListDelimType
 pub fn comrak::nodes::ListDelimType::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::ListDelimType
 impl core::marker::StructuralPartialEq for comrak::nodes::ListDelimType
+impl serde_core::ser::Serialize for comrak::nodes::ListDelimType
+pub fn comrak::nodes::ListDelimType::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::ListDelimType
+pub fn comrak::nodes::ListDelimType::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::ListDelimType
 impl core::marker::Send for comrak::nodes::ListDelimType
 impl core::marker::Sync for comrak::nodes::ListDelimType
@@ -383,6 +403,10 @@ impl core::fmt::Debug for comrak::nodes::ListType
 pub fn comrak::nodes::ListType::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::ListType
 impl core::marker::StructuralPartialEq for comrak::nodes::ListType
+impl serde_core::ser::Serialize for comrak::nodes::ListType
+pub fn comrak::nodes::ListType::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::ListType
+pub fn comrak::nodes::ListType::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::ListType
 impl core::marker::Send for comrak::nodes::ListType
 impl core::marker::Sync for comrak::nodes::ListType
@@ -463,6 +487,10 @@ pub fn comrak::nodes::AstNode<'_>::from(value: comrak::nodes::NodeValue) -> Self
 impl core::fmt::Debug for comrak::nodes::NodeValue
 pub fn comrak::nodes::NodeValue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeValue
+impl serde_core::ser::Serialize for comrak::nodes::NodeValue
+pub fn comrak::nodes::NodeValue::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeValue
+pub fn comrak::nodes::NodeValue::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeValue
 impl core::marker::Send for comrak::nodes::NodeValue
 impl core::marker::Sync for comrak::nodes::NodeValue
@@ -483,6 +511,10 @@ impl core::fmt::Debug for comrak::nodes::TableAlignment
 pub fn comrak::nodes::TableAlignment::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::TableAlignment
 impl core::marker::StructuralPartialEq for comrak::nodes::TableAlignment
+impl serde_core::ser::Serialize for comrak::nodes::TableAlignment
+pub fn comrak::nodes::TableAlignment::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::TableAlignment
+pub fn comrak::nodes::TableAlignment::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::TableAlignment
 impl core::marker::Send for comrak::nodes::TableAlignment
 impl core::marker::Sync for comrak::nodes::TableAlignment
@@ -520,6 +552,10 @@ pub fn comrak::nodes::AstNode<'_>::from(ast: comrak::nodes::Ast) -> Self
 impl core::fmt::Debug for comrak::nodes::Ast
 pub fn comrak::nodes::Ast::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::Ast
+impl serde_core::ser::Serialize for comrak::nodes::Ast
+pub fn comrak::nodes::Ast::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::Ast
+pub fn comrak::nodes::Ast::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::Ast
 impl core::marker::Send for comrak::nodes::Ast
 impl core::marker::Sync for comrak::nodes::Ast
@@ -540,6 +576,10 @@ pub fn comrak::nodes::Attributes::default() -> comrak::nodes::Attributes
 impl core::fmt::Debug for comrak::nodes::Attributes
 pub fn comrak::nodes::Attributes::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::Attributes
+impl serde_core::ser::Serialize for comrak::nodes::Attributes
+pub fn comrak::nodes::Attributes::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::Attributes
+pub fn comrak::nodes::Attributes::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::Attributes
 impl core::marker::Send for comrak::nodes::Attributes
 impl core::marker::Sync for comrak::nodes::Attributes
@@ -559,6 +599,10 @@ pub fn comrak::nodes::GridTableColumn::eq(&self, other: &comrak::nodes::GridTabl
 impl core::fmt::Debug for comrak::nodes::GridTableColumn
 pub fn comrak::nodes::GridTableColumn::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::GridTableColumn
+impl serde_core::ser::Serialize for comrak::nodes::GridTableColumn
+pub fn comrak::nodes::GridTableColumn::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::GridTableColumn
+pub fn comrak::nodes::GridTableColumn::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::GridTableColumn
 impl core::marker::Send for comrak::nodes::GridTableColumn
 impl core::marker::Sync for comrak::nodes::GridTableColumn
@@ -587,6 +631,10 @@ impl core::fmt::Debug for comrak::nodes::LineColumn
 pub fn comrak::nodes::LineColumn::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::LineColumn
 impl core::marker::StructuralPartialEq for comrak::nodes::LineColumn
+impl serde_core::ser::Serialize for comrak::nodes::LineColumn
+pub fn comrak::nodes::LineColumn::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::LineColumn
+pub fn comrak::nodes::LineColumn::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::LineColumn
 impl core::marker::Send for comrak::nodes::LineColumn
 impl core::marker::Sync for comrak::nodes::LineColumn
@@ -609,6 +657,10 @@ pub fn comrak::nodes::NodeAlert::eq(&self, other: &comrak::nodes::NodeAlert) -> 
 impl core::fmt::Debug for comrak::nodes::NodeAlert
 pub fn comrak::nodes::NodeAlert::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeAlert
+impl serde_core::ser::Serialize for comrak::nodes::NodeAlert
+pub fn comrak::nodes::NodeAlert::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeAlert
+pub fn comrak::nodes::NodeAlert::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeAlert
 impl core::marker::Send for comrak::nodes::NodeAlert
 impl core::marker::Sync for comrak::nodes::NodeAlert
@@ -631,6 +683,10 @@ pub fn comrak::nodes::NodeBlockDirective::default() -> comrak::nodes::NodeBlockD
 impl core::fmt::Debug for comrak::nodes::NodeBlockDirective
 pub fn comrak::nodes::NodeBlockDirective::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeBlockDirective
+impl serde_core::ser::Serialize for comrak::nodes::NodeBlockDirective
+pub fn comrak::nodes::NodeBlockDirective::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeBlockDirective
+pub fn comrak::nodes::NodeBlockDirective::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeBlockDirective
 impl core::marker::Send for comrak::nodes::NodeBlockDirective
 impl core::marker::Sync for comrak::nodes::NodeBlockDirective
@@ -651,6 +707,10 @@ pub fn comrak::nodes::NodeBlockId::default() -> comrak::nodes::NodeBlockId
 impl core::fmt::Debug for comrak::nodes::NodeBlockId
 pub fn comrak::nodes::NodeBlockId::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeBlockId
+impl serde_core::ser::Serialize for comrak::nodes::NodeBlockId
+pub fn comrak::nodes::NodeBlockId::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeBlockId
+pub fn comrak::nodes::NodeBlockId::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeBlockId
 impl core::marker::Send for comrak::nodes::NodeBlockId
 impl core::marker::Sync for comrak::nodes::NodeBlockId
@@ -672,6 +732,10 @@ pub fn comrak::nodes::NodeCallout::eq(&self, other: &comrak::nodes::NodeCallout)
 impl core::fmt::Debug for comrak::nodes::NodeCallout
 pub fn comrak::nodes::NodeCallout::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeCallout
+impl serde_core::ser::Serialize for comrak::nodes::NodeCallout
+pub fn comrak::nodes::NodeCallout::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeCallout
+pub fn comrak::nodes::NodeCallout::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeCallout
 impl core::marker::Send for comrak::nodes::NodeCallout
 impl core::marker::Sync for comrak::nodes::NodeCallout
@@ -693,6 +757,10 @@ pub fn comrak::nodes::NodeCode::default() -> comrak::nodes::NodeCode
 impl core::fmt::Debug for comrak::nodes::NodeCode
 pub fn comrak::nodes::NodeCode::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeCode
+impl serde_core::ser::Serialize for comrak::nodes::NodeCode
+pub fn comrak::nodes::NodeCode::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeCode
+pub fn comrak::nodes::NodeCode::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeCode
 impl core::marker::Send for comrak::nodes::NodeCode
 impl core::marker::Sync for comrak::nodes::NodeCode
@@ -720,6 +788,10 @@ pub fn comrak::nodes::NodeCodeBlock::default() -> comrak::nodes::NodeCodeBlock
 impl core::fmt::Debug for comrak::nodes::NodeCodeBlock
 pub fn comrak::nodes::NodeCodeBlock::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeCodeBlock
+impl serde_core::ser::Serialize for comrak::nodes::NodeCodeBlock
+pub fn comrak::nodes::NodeCodeBlock::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeCodeBlock
+pub fn comrak::nodes::NodeCodeBlock::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeCodeBlock
 impl core::marker::Send for comrak::nodes::NodeCodeBlock
 impl core::marker::Sync for comrak::nodes::NodeCodeBlock
@@ -740,6 +812,10 @@ pub fn comrak::nodes::NodeComment::default() -> comrak::nodes::NodeComment
 impl core::fmt::Debug for comrak::nodes::NodeComment
 pub fn comrak::nodes::NodeComment::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeComment
+impl serde_core::ser::Serialize for comrak::nodes::NodeComment
+pub fn comrak::nodes::NodeComment::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeComment
+pub fn comrak::nodes::NodeComment::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeComment
 impl core::marker::Send for comrak::nodes::NodeComment
 impl core::marker::Sync for comrak::nodes::NodeComment
@@ -761,6 +837,10 @@ pub fn comrak::nodes::NodeCommentBlock::default() -> comrak::nodes::NodeCommentB
 impl core::fmt::Debug for comrak::nodes::NodeCommentBlock
 pub fn comrak::nodes::NodeCommentBlock::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeCommentBlock
+impl serde_core::ser::Serialize for comrak::nodes::NodeCommentBlock
+pub fn comrak::nodes::NodeCommentBlock::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeCommentBlock
+pub fn comrak::nodes::NodeCommentBlock::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeCommentBlock
 impl core::marker::Send for comrak::nodes::NodeCommentBlock
 impl core::marker::Sync for comrak::nodes::NodeCommentBlock
@@ -783,6 +863,10 @@ pub fn comrak::nodes::NodeDescriptionItem::default() -> comrak::nodes::NodeDescr
 impl core::fmt::Debug for comrak::nodes::NodeDescriptionItem
 pub fn comrak::nodes::NodeDescriptionItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeDescriptionItem
+impl serde_core::ser::Serialize for comrak::nodes::NodeDescriptionItem
+pub fn comrak::nodes::NodeDescriptionItem::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeDescriptionItem
+pub fn comrak::nodes::NodeDescriptionItem::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeDescriptionItem
 impl core::marker::Send for comrak::nodes::NodeDescriptionItem
 impl core::marker::Sync for comrak::nodes::NodeDescriptionItem
@@ -800,6 +884,10 @@ pub fn comrak::nodes::NodeEmph::default() -> comrak::nodes::NodeEmph
 impl core::fmt::Debug for comrak::nodes::NodeEmph
 pub fn comrak::nodes::NodeEmph::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeEmph
+impl serde_core::ser::Serialize for comrak::nodes::NodeEmph
+pub fn comrak::nodes::NodeEmph::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeEmph
+pub fn comrak::nodes::NodeEmph::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeEmph
 impl core::marker::Send for comrak::nodes::NodeEmph
 impl core::marker::Sync for comrak::nodes::NodeEmph
@@ -821,6 +909,10 @@ pub fn comrak::nodes::NodeFootnoteDefinition::default() -> comrak::nodes::NodeFo
 impl core::fmt::Debug for comrak::nodes::NodeFootnoteDefinition
 pub fn comrak::nodes::NodeFootnoteDefinition::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeFootnoteDefinition
+impl serde_core::ser::Serialize for comrak::nodes::NodeFootnoteDefinition
+pub fn comrak::nodes::NodeFootnoteDefinition::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeFootnoteDefinition
+pub fn comrak::nodes::NodeFootnoteDefinition::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeFootnoteDefinition
 impl core::marker::Send for comrak::nodes::NodeFootnoteDefinition
 impl core::marker::Sync for comrak::nodes::NodeFootnoteDefinition
@@ -844,6 +936,10 @@ pub fn comrak::nodes::NodeFootnoteReference::default() -> comrak::nodes::NodeFoo
 impl core::fmt::Debug for comrak::nodes::NodeFootnoteReference
 pub fn comrak::nodes::NodeFootnoteReference::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeFootnoteReference
+impl serde_core::ser::Serialize for comrak::nodes::NodeFootnoteReference
+pub fn comrak::nodes::NodeFootnoteReference::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeFootnoteReference
+pub fn comrak::nodes::NodeFootnoteReference::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeFootnoteReference
 impl core::marker::Send for comrak::nodes::NodeFootnoteReference
 impl core::marker::Sync for comrak::nodes::NodeFootnoteReference
@@ -864,6 +960,10 @@ pub fn comrak::nodes::NodeGridTable::default() -> comrak::nodes::NodeGridTable
 impl core::fmt::Debug for comrak::nodes::NodeGridTable
 pub fn comrak::nodes::NodeGridTable::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeGridTable
+impl serde_core::ser::Serialize for comrak::nodes::NodeGridTable
+pub fn comrak::nodes::NodeGridTable::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeGridTable
+pub fn comrak::nodes::NodeGridTable::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeGridTable
 impl core::marker::Send for comrak::nodes::NodeGridTable
 impl core::marker::Sync for comrak::nodes::NodeGridTable
@@ -884,6 +984,10 @@ pub fn comrak::nodes::NodeGridTableCell::eq(&self, other: &comrak::nodes::NodeGr
 impl core::fmt::Debug for comrak::nodes::NodeGridTableCell
 pub fn comrak::nodes::NodeGridTableCell::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeGridTableCell
+impl serde_core::ser::Serialize for comrak::nodes::NodeGridTableCell
+pub fn comrak::nodes::NodeGridTableCell::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeGridTableCell
+pub fn comrak::nodes::NodeGridTableCell::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeGridTableCell
 impl core::marker::Send for comrak::nodes::NodeGridTableCell
 impl core::marker::Sync for comrak::nodes::NodeGridTableCell
@@ -906,6 +1010,10 @@ pub fn comrak::nodes::NodeHeading::default() -> comrak::nodes::NodeHeading
 impl core::fmt::Debug for comrak::nodes::NodeHeading
 pub fn comrak::nodes::NodeHeading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeHeading
+impl serde_core::ser::Serialize for comrak::nodes::NodeHeading
+pub fn comrak::nodes::NodeHeading::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeHeading
+pub fn comrak::nodes::NodeHeading::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeHeading
 impl core::marker::Send for comrak::nodes::NodeHeading
 impl core::marker::Sync for comrak::nodes::NodeHeading
@@ -925,6 +1033,10 @@ pub fn comrak::nodes::NodeHeexBlock::eq(&self, other: &comrak::nodes::NodeHeexBl
 impl core::fmt::Debug for comrak::nodes::NodeHeexBlock
 pub fn comrak::nodes::NodeHeexBlock::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeHeexBlock
+impl serde_core::ser::Serialize for comrak::nodes::NodeHeexBlock
+pub fn comrak::nodes::NodeHeexBlock::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeHeexBlock
+pub fn comrak::nodes::NodeHeexBlock::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeHeexBlock
 impl core::marker::Send for comrak::nodes::NodeHeexBlock
 impl core::marker::Sync for comrak::nodes::NodeHeexBlock
@@ -946,6 +1058,10 @@ pub fn comrak::nodes::NodeHtmlBlock::default() -> comrak::nodes::NodeHtmlBlock
 impl core::fmt::Debug for comrak::nodes::NodeHtmlBlock
 pub fn comrak::nodes::NodeHtmlBlock::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeHtmlBlock
+impl serde_core::ser::Serialize for comrak::nodes::NodeHtmlBlock
+pub fn comrak::nodes::NodeHtmlBlock::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeHtmlBlock
+pub fn comrak::nodes::NodeHtmlBlock::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeHtmlBlock
 impl core::marker::Send for comrak::nodes::NodeHtmlBlock
 impl core::marker::Sync for comrak::nodes::NodeHtmlBlock
@@ -967,6 +1083,10 @@ pub fn comrak::nodes::NodeLink::default() -> comrak::nodes::NodeLink
 impl core::fmt::Debug for comrak::nodes::NodeLink
 pub fn comrak::nodes::NodeLink::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeLink
+impl serde_core::ser::Serialize for comrak::nodes::NodeLink
+pub fn comrak::nodes::NodeLink::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeLink
+pub fn comrak::nodes::NodeLink::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeLink
 impl core::marker::Send for comrak::nodes::NodeLink
 impl core::marker::Sync for comrak::nodes::NodeLink
@@ -995,6 +1115,10 @@ pub fn comrak::nodes::NodeList::default() -> comrak::nodes::NodeList
 impl core::fmt::Debug for comrak::nodes::NodeList
 pub fn comrak::nodes::NodeList::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeList
+impl serde_core::ser::Serialize for comrak::nodes::NodeList
+pub fn comrak::nodes::NodeList::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeList
+pub fn comrak::nodes::NodeList::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeList
 impl core::marker::Send for comrak::nodes::NodeList
 impl core::marker::Sync for comrak::nodes::NodeList
@@ -1017,6 +1141,10 @@ pub fn comrak::nodes::NodeMath::default() -> comrak::nodes::NodeMath
 impl core::fmt::Debug for comrak::nodes::NodeMath
 pub fn comrak::nodes::NodeMath::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeMath
+impl serde_core::ser::Serialize for comrak::nodes::NodeMath
+pub fn comrak::nodes::NodeMath::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeMath
+pub fn comrak::nodes::NodeMath::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeMath
 impl core::marker::Send for comrak::nodes::NodeMath
 impl core::marker::Sync for comrak::nodes::NodeMath
@@ -1039,6 +1167,10 @@ pub fn comrak::nodes::NodeMathBlock::default() -> comrak::nodes::NodeMathBlock
 impl core::fmt::Debug for comrak::nodes::NodeMathBlock
 pub fn comrak::nodes::NodeMathBlock::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeMathBlock
+impl serde_core::ser::Serialize for comrak::nodes::NodeMathBlock
+pub fn comrak::nodes::NodeMathBlock::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeMathBlock
+pub fn comrak::nodes::NodeMathBlock::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeMathBlock
 impl core::marker::Send for comrak::nodes::NodeMathBlock
 impl core::marker::Sync for comrak::nodes::NodeMathBlock
@@ -1058,6 +1190,10 @@ pub fn comrak::nodes::NodeMultilineBlockQuote::default() -> comrak::nodes::NodeM
 impl core::fmt::Debug for comrak::nodes::NodeMultilineBlockQuote
 pub fn comrak::nodes::NodeMultilineBlockQuote::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeMultilineBlockQuote
+impl serde_core::ser::Serialize for comrak::nodes::NodeMultilineBlockQuote
+pub fn comrak::nodes::NodeMultilineBlockQuote::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeMultilineBlockQuote
+pub fn comrak::nodes::NodeMultilineBlockQuote::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeMultilineBlockQuote
 impl core::marker::Send for comrak::nodes::NodeMultilineBlockQuote
 impl core::marker::Sync for comrak::nodes::NodeMultilineBlockQuote
@@ -1078,6 +1214,10 @@ pub fn comrak::nodes::NodeShortCode::eq(&self, other: &comrak::nodes::NodeShortC
 impl core::fmt::Debug for comrak::nodes::NodeShortCode
 pub fn comrak::nodes::NodeShortCode::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeShortCode
+impl serde_core::ser::Serialize for comrak::nodes::NodeShortCode
+pub fn comrak::nodes::NodeShortCode::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeShortCode
+pub fn comrak::nodes::NodeShortCode::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeShortCode
 impl core::marker::Send for comrak::nodes::NodeShortCode
 impl core::marker::Sync for comrak::nodes::NodeShortCode
@@ -1095,6 +1235,10 @@ pub fn comrak::nodes::NodeStrikethrough::default() -> comrak::nodes::NodeStriket
 impl core::fmt::Debug for comrak::nodes::NodeStrikethrough
 pub fn comrak::nodes::NodeStrikethrough::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeStrikethrough
+impl serde_core::ser::Serialize for comrak::nodes::NodeStrikethrough
+pub fn comrak::nodes::NodeStrikethrough::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeStrikethrough
+pub fn comrak::nodes::NodeStrikethrough::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeStrikethrough
 impl core::marker::Send for comrak::nodes::NodeStrikethrough
 impl core::marker::Sync for comrak::nodes::NodeStrikethrough
@@ -1112,6 +1256,10 @@ pub fn comrak::nodes::NodeStrong::default() -> comrak::nodes::NodeStrong
 impl core::fmt::Debug for comrak::nodes::NodeStrong
 pub fn comrak::nodes::NodeStrong::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeStrong
+impl serde_core::ser::Serialize for comrak::nodes::NodeStrong
+pub fn comrak::nodes::NodeStrong::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeStrong
+pub fn comrak::nodes::NodeStrong::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeStrong
 impl core::marker::Send for comrak::nodes::NodeStrong
 impl core::marker::Sync for comrak::nodes::NodeStrong
@@ -1135,6 +1283,10 @@ pub fn comrak::nodes::NodeTable::default() -> comrak::nodes::NodeTable
 impl core::fmt::Debug for comrak::nodes::NodeTable
 pub fn comrak::nodes::NodeTable::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeTable
+impl serde_core::ser::Serialize for comrak::nodes::NodeTable
+pub fn comrak::nodes::NodeTable::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeTable
+pub fn comrak::nodes::NodeTable::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeTable
 impl core::marker::Send for comrak::nodes::NodeTable
 impl core::marker::Sync for comrak::nodes::NodeTable
@@ -1155,6 +1307,10 @@ pub fn comrak::nodes::NodeTableRow::default() -> comrak::nodes::NodeTableRow
 impl core::fmt::Debug for comrak::nodes::NodeTableRow
 pub fn comrak::nodes::NodeTableRow::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeTableRow
+impl serde_core::ser::Serialize for comrak::nodes::NodeTableRow
+pub fn comrak::nodes::NodeTableRow::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeTableRow
+pub fn comrak::nodes::NodeTableRow::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeTableRow
 impl core::marker::Send for comrak::nodes::NodeTableRow
 impl core::marker::Sync for comrak::nodes::NodeTableRow
@@ -1174,6 +1330,10 @@ pub fn comrak::nodes::NodeTaskItem::eq(&self, other: &comrak::nodes::NodeTaskIte
 impl core::fmt::Debug for comrak::nodes::NodeTaskItem
 pub fn comrak::nodes::NodeTaskItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeTaskItem
+impl serde_core::ser::Serialize for comrak::nodes::NodeTaskItem
+pub fn comrak::nodes::NodeTaskItem::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeTaskItem
+pub fn comrak::nodes::NodeTaskItem::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeTaskItem
 impl core::marker::Send for comrak::nodes::NodeTaskItem
 impl core::marker::Sync for comrak::nodes::NodeTaskItem
@@ -1191,6 +1351,10 @@ pub fn comrak::nodes::NodeThematicBreak::default() -> comrak::nodes::NodeThemati
 impl core::fmt::Debug for comrak::nodes::NodeThematicBreak
 pub fn comrak::nodes::NodeThematicBreak::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeThematicBreak
+impl serde_core::ser::Serialize for comrak::nodes::NodeThematicBreak
+pub fn comrak::nodes::NodeThematicBreak::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeThematicBreak
+pub fn comrak::nodes::NodeThematicBreak::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeThematicBreak
 impl core::marker::Send for comrak::nodes::NodeThematicBreak
 impl core::marker::Sync for comrak::nodes::NodeThematicBreak
@@ -1212,6 +1376,10 @@ pub fn comrak::nodes::NodeWikiLink::default() -> comrak::nodes::NodeWikiLink
 impl core::fmt::Debug for comrak::nodes::NodeWikiLink
 pub fn comrak::nodes::NodeWikiLink::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for comrak::nodes::NodeWikiLink
+impl serde_core::ser::Serialize for comrak::nodes::NodeWikiLink
+pub fn comrak::nodes::NodeWikiLink::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeWikiLink
+pub fn comrak::nodes::NodeWikiLink::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::NodeWikiLink
 impl core::marker::Send for comrak::nodes::NodeWikiLink
 impl core::marker::Sync for comrak::nodes::NodeWikiLink
@@ -1242,6 +1410,10 @@ impl core::fmt::Display for comrak::nodes::Sourcepos
 pub fn comrak::nodes::Sourcepos::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::nodes::Sourcepos
 impl core::marker::StructuralPartialEq for comrak::nodes::Sourcepos
+impl serde_core::ser::Serialize for comrak::nodes::Sourcepos
+pub fn comrak::nodes::Sourcepos::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::Sourcepos
+pub fn comrak::nodes::Sourcepos::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::nodes::Sourcepos
 impl core::marker::Send for comrak::nodes::Sourcepos
 impl core::marker::Sync for comrak::nodes::Sourcepos
@@ -1261,10 +1433,14 @@ pub fn comrak::options::AlertStyleType::default() -> comrak::options::AlertStyle
 impl core::fmt::Debug for comrak::options::AlertStyleType
 pub fn comrak::options::AlertStyleType::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::options::AlertStyleType
+impl serde_core::ser::Serialize for comrak::options::AlertStyleType
+pub fn comrak::options::AlertStyleType::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'arbitrary> arbitrary::Arbitrary<'arbitrary> for comrak::options::AlertStyleType
 pub fn comrak::options::AlertStyleType::arbitrary(u: &mut arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
 pub fn comrak::options::AlertStyleType::arbitrary_take_rest(u: arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
 pub fn comrak::options::AlertStyleType::size_hint(depth: usize) -> (usize, core::option::Option<usize>)
+impl<'de> serde_core::de::Deserialize<'de> for comrak::options::AlertStyleType
+pub fn comrak::options::AlertStyleType::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::options::AlertStyleType
 impl core::marker::Send for comrak::options::AlertStyleType
 impl core::marker::Sync for comrak::options::AlertStyleType
@@ -1282,10 +1458,14 @@ pub fn comrak::options::ListStyleType::default() -> comrak::options::ListStyleTy
 impl core::fmt::Debug for comrak::options::ListStyleType
 pub fn comrak::options::ListStyleType::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for comrak::options::ListStyleType
+impl serde_core::ser::Serialize for comrak::options::ListStyleType
+pub fn comrak::options::ListStyleType::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'arbitrary> arbitrary::Arbitrary<'arbitrary> for comrak::options::ListStyleType
 pub fn comrak::options::ListStyleType::arbitrary(u: &mut arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
 pub fn comrak::options::ListStyleType::arbitrary_take_rest(u: arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
 pub fn comrak::options::ListStyleType::size_hint(depth: usize) -> (usize, core::option::Option<usize>)
+impl<'de> serde_core::de::Deserialize<'de> for comrak::options::ListStyleType
+pub fn comrak::options::ListStyleType::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::options::ListStyleType
 impl core::marker::Send for comrak::options::ListStyleType
 impl core::marker::Sync for comrak::options::ListStyleType
@@ -1358,6 +1538,10 @@ impl<'c> core::default::Default for comrak::options::Extension<'c>
 pub fn comrak::options::Extension<'c>::default() -> comrak::options::Extension<'c>
 impl<'c> core::fmt::Debug for comrak::options::Extension<'c>
 pub fn comrak::options::Extension<'c>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'c> serde_core::ser::Serialize for comrak::options::Extension<'c>
+pub fn comrak::options::Extension<'c>::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de, 'c> serde_core::de::Deserialize<'de> for comrak::options::Extension<'c> where comrak::options::Extension<'c>: core::default::Default
+pub fn comrak::options::Extension<'c>::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl<'c> core::marker::Freeze for comrak::options::Extension<'c>
 impl<'c> core::marker::Send for comrak::options::Extension<'c>
 impl<'c> core::marker::Sync for comrak::options::Extension<'c>
@@ -1472,6 +1656,10 @@ impl<'c> core::default::Default for comrak::Options<'c>
 pub fn comrak::Options<'c>::default() -> comrak::Options<'c>
 impl<'c> core::fmt::Debug for comrak::Options<'c>
 pub fn comrak::Options<'c>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'c> serde_core::ser::Serialize for comrak::Options<'c>
+pub fn comrak::Options<'c>::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de, 'c> serde_core::de::Deserialize<'de> for comrak::Options<'c> where comrak::Options<'c>: core::default::Default
+pub fn comrak::Options<'c>::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl<'c> core::marker::Freeze for comrak::Options<'c>
 impl<'c> core::marker::Send for comrak::Options<'c>
 impl<'c> core::marker::Sync for comrak::Options<'c>
@@ -1517,6 +1705,10 @@ impl<'c> core::default::Default for comrak::options::Parse<'c>
 pub fn comrak::options::Parse<'c>::default() -> comrak::options::Parse<'c>
 impl<'c> core::fmt::Debug for comrak::options::Parse<'c>
 pub fn comrak::options::Parse<'c>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'c> serde_core::ser::Serialize for comrak::options::Parse<'c>
+pub fn comrak::options::Parse<'c>::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de, 'c> serde_core::de::Deserialize<'de> for comrak::options::Parse<'c> where comrak::options::Parse<'c>: core::default::Default
+pub fn comrak::options::Parse<'c>::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl<'c> core::marker::Freeze for comrak::options::Parse<'c>
 impl<'c> core::marker::Send for comrak::options::Parse<'c>
 impl<'c> core::marker::Sync for comrak::options::Parse<'c>
@@ -1608,11 +1800,15 @@ impl core::default::Default for comrak::options::Render
 pub fn comrak::options::Render::default() -> comrak::options::Render
 impl core::fmt::Debug for comrak::options::Render
 pub fn comrak::options::Render::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for comrak::options::Render
+pub fn comrak::options::Render::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'arbitrary> arbitrary::Arbitrary<'arbitrary> for comrak::options::Render
 pub fn comrak::options::Render::arbitrary(u: &mut arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
 pub fn comrak::options::Render::arbitrary_take_rest(u: arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
 pub fn comrak::options::Render::size_hint(depth: usize) -> (usize, core::option::Option<usize>)
 pub fn comrak::options::Render::try_size_hint(depth: usize) -> core::result::Result<(usize, core::option::Option<usize>), arbitrary::MaxRecursionReached>
+impl<'de> serde_core::de::Deserialize<'de> for comrak::options::Render where comrak::options::Render: core::default::Default
+pub fn comrak::options::Render::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for comrak::options::Render
 impl core::marker::Send for comrak::options::Render
 impl core::marker::Sync for comrak::options::Render
@@ -1764,6 +1960,10 @@ impl<'c> core::default::Default for comrak::Options<'c>
 pub fn comrak::Options<'c>::default() -> comrak::Options<'c>
 impl<'c> core::fmt::Debug for comrak::Options<'c>
 pub fn comrak::Options<'c>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'c> serde_core::ser::Serialize for comrak::Options<'c>
+pub fn comrak::Options<'c>::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de, 'c> serde_core::de::Deserialize<'de> for comrak::Options<'c> where comrak::Options<'c>: core::default::Default
+pub fn comrak::Options<'c>::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl<'c> core::marker::Freeze for comrak::Options<'c>
 impl<'c> core::marker::Send for comrak::Options<'c>
 impl<'c> core::marker::Sync for comrak::Options<'c>

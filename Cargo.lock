@@ -331,6 +331,8 @@ dependencies = [
  "phf_codegen",
  "pretty_assertions",
  "rustc-hash",
+ "serde",
+ "serde_json",
  "shell-words",
  "slug",
  "smallvec",
