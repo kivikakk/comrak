@@ -48,6 +48,28 @@ where
         })
 }
 
+#[cfg(feature = "serde")]
+mod ascii_char {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(b: &u8, s: S) -> Result<S::Ok, S::Error> {
+        match *b {
+            0 => s.serialize_none(),
+            b => s.serialize_some(&(b as char)),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+        match Option::<char>::deserialize(d)? {
+            None => Ok(0),
+            Some(c) if c.is_ascii() && c != '\0' => Ok(c as u8),
+            Some(c) => Err(D::Error::custom(format!(
+                "expected ASCII character, got {c:?}"
+            ))),
+        }
+    }
+}
+
 /// The core AST node enum.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -640,6 +662,7 @@ pub struct NodeList {
     pub delimiter: ListDelimType,
 
     /// For bullet lists, the character used for each bullet.
+    #[cfg_attr(feature = "serde", serde(with = "ascii_char"))]
     pub bullet_char: u8,
 
     /// Whether the list is [tight](https://github.github.com/gfm/#tight), i.e. whether the
@@ -741,6 +764,7 @@ pub struct NodeCodeBlock {
     pub fenced: bool,
 
     /// For fenced code blocks, the fence character itself (`` ` `` or `~`).
+    #[cfg_attr(feature = "serde", serde(with = "ascii_char"))]
     pub fence_char: u8,
 
     /// For fenced code blocks, the length of the fence.

@@ -1,6 +1,8 @@
 use pretty_assertions::assert_eq;
 
 use super::*;
+use crate::nodes::{NodeCodeBlock, NodeList};
+use serde_json::json;
 
 fn mixed_input() -> String {
     [
@@ -169,4 +171,59 @@ fn serde_deserialized_options_used_by_parser() {
         markdown_to_html("~~Struckthrough~~", &options),
         "<p><del>Struckthrough</del></p>\n"
     );
+}
+
+#[test]
+fn serde_serializes_bullet_and_fence_char() {
+    for bullet_char in [0, b'-', b'+', b'*'] {
+        let json = serde_json::to_value(NodeList::bullet(bullet_char, true)).unwrap();
+        let expected = match bullet_char {
+            0 => json!(null),
+            _ => json!((bullet_char as char).to_string()),
+        };
+        assert_eq!(json["bullet_char"], expected);
+    }
+    for fence_char in [0, b'`', b'~'] {
+        let mut block = NodeCodeBlock::fenced("rust", "fn main() {}\n");
+        block.fence_char = fence_char;
+        let json = serde_json::to_value(block).unwrap();
+        let expected = match fence_char {
+            0 => json!(null),
+            _ => json!((fence_char as char).to_string()),
+        };
+        assert_eq!(json["fence_char"], expected);
+    }
+}
+
+#[test]
+fn serde_deserializes_bullet_and_fence_char() {
+    for bullet_char in [0, b'-', b'+', b'*'] {
+        let bullet_char_json = match bullet_char {
+            0 => json!(null),
+            _ => json!((bullet_char as char).to_string()),
+        };
+        let mut list = serde_json::to_value(NodeList::bullet(bullet_char, true)).unwrap();
+        list["bullet_char"] = bullet_char_json;
+        assert_eq!(
+            serde_json::from_value::<NodeList>(list)
+                .unwrap()
+                .bullet_char,
+            bullet_char
+        );
+    }
+    for fence_char in [0, b'`', b'~'] {
+        let fence_char_json = match fence_char {
+            0 => json!(null),
+            _ => json!((fence_char as char).to_string()),
+        };
+        let mut code_block =
+            serde_json::to_value(NodeCodeBlock::fenced("rust", "fn main() {}\n")).unwrap();
+        code_block["fence_char"] = fence_char_json;
+        assert_eq!(
+            serde_json::from_value::<NodeCodeBlock>(code_block)
+                .unwrap()
+                .fence_char,
+            fence_char
+        );
+    }
 }
