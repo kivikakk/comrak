@@ -66,4 +66,24 @@ fn spoiler_is_not_flanking() {
         "|| test ||",
         "<p><span class=\"spoiler\"> test </span></p>\n"
     );
+    html_opts!(
+        [extension.spoiler],
+        "|| test ||.",
+        "<p><span class=\"spoiler\"> test </span>.</p>\n"
+    );
+    html_opts!(
+        [extension.spoiler],
+        "|| test ||, test",
+        "<p><span class=\"spoiler\"> test </span>, test</p>\n"
+    );
+    html_opts!(
+        [extension.spoiler],
+        "(|| test ||)",
+        "<p>(<span class=\"spoiler\"> test </span>)</p>\n"
+    );
+    html_opts!(
+        [extension.spoiler],
+        "|| test ||test",
+        "<p><span class=\"spoiler\"> test </span>test</p>\n"
+    );
 }

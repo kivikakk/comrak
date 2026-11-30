@@ -706,6 +706,11 @@ pub fn tiling(recs: &[Rec], source: &Source) -> Vec<Finding> {
         } else {
             close
         };
+        let close = if is_break(last) {
+            strip_container_prefix(close)
+        } else {
+            close
+        };
         let unescaped_open = if matches!(parent.value, NodeValue::Escaped) {
             open
         } else if is_break(first) {
