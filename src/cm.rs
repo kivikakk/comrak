@@ -395,9 +395,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         || c == '>'
                         || c == '"'
                         || c == '\\'
+                        || c == '\n'
+                        || c == '\r'
                         || begins_entity))
                 || (escaping == Escaping::WikilinkUrl
-                    && (c == '\\' || c == '[' || c == ']' || c == '|' || begins_entity)));
+                    && (c == '\\'
+                        || c == '['
+                        || c == ']'
+                        || c == '|'
+                        || c == '\n'
+                        || c == '\r'
+                        || begins_entity)));
 
         if needs_escaping {
             // (c as u64) < 256 is implied.

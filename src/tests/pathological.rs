@@ -795,9 +795,9 @@ fn pathological_grid_table_cells() {
 fn pathological_grid_table_commonmark_reference_area() {
     let n = 8_000;
     let input = format!(
-        "+-----+\n| [r] |\n+-----+\n\n[r]: /{} \"{}\"\n",
-        "u".repeat(n),
-        "x\n".repeat(n)
+        "+-----+\n| [r] |\n{}+-----+\n\n[r]: /{}\n",
+        "| x   |\n".repeat(n),
+        "u".repeat(n)
     );
 
     let output = grid_table_commonmark(&input, &grid_table_options()).unwrap();
@@ -819,10 +819,13 @@ fn grid_table_commonmark(input: &str, options: &Options) -> Result<String, std::
 fn pathological_grid_table_commonmark_sibling_area() {
     let tables = 2_000;
     let input = format!(
-        "{}[r]: /{}\n[s]: /u \"{}\"\n",
-        "+-----+-----+\n| [r] | [s] |\n+-----+-----+\n\n".repeat(tables),
-        "u".repeat(360),
-        "x\n".repeat(180)
+        "{}[r]: /{}\n",
+        format!(
+            "+-----+-----+\n| [r] | x   |\n{}+-----+-----+\n\n",
+            "|     | x   |\n".repeat(18)
+        )
+        .repeat(tables),
+        "u".repeat(3_600)
     );
 
     let output = grid_table_commonmark(&input, &grid_table_options()).unwrap();

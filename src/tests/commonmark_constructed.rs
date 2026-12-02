@@ -1,4 +1,4 @@
-use crate::nodes::{Ast, LineColumn, NodeLink};
+use crate::nodes::{Ast, LineColumn, NodeLink, NodeWikiLink};
 
 use super::*;
 
@@ -162,4 +162,114 @@ fn image_title_entity_stays_literal() {
         &[0, 0],
         &NodeValue::Image(Box::new(NodeLink::new("u", "&lt;"))),
     );
+}
+
+#[test]
+fn link_title_line_endings_stay_in_title() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(
+            &arena,
+            "u",
+            "a\n\n[x](javascript:alert(1))\rb\r\n",
+            "t",
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[t](u \"a&#10;&#10;[x](javascript:alert(1))&#13;b&#13;&#10;\")\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new(
+            "u",
+            "a\n\n[x](javascript:alert(1))\rb\r\n",
+        ))),
+    );
+}
+
+#[test]
+fn link_title_line_endings_stay_in_title_in_block_quote() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![image(&arena, "u", "a\r<b", "i")],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> ![i](u \"a&#13;\\<b\")\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("u", "a\r<b"))),
+    );
+}
+
+fn wikilink<'a>(arena: &'a Arena<'a>, url: &str, label: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::WikiLink(NodeWikiLink::new(url, false)),
+        vec![text(arena, label)],
+    )
+}
+
+#[test]
+fn wikilink_url_line_endings_stay_in_url() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![wikilink(&arena, "a\n\n<script>alert(1)</script>\rb", "t")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[[a&#10;&#10;<script>alert(1)</script>&#13;b|t]]\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new(
+            "a\n\n<script>alert(1)</script>\rb",
+            false,
+        )),
+    );
+}
+
+#[test]
+fn wikilink_url_matching_title_line_endings_stay_in_url() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_before_pipe = true;
+    let root = document_paragraph(&arena, vec![wikilink(&arena, "a\n\n# b", "a\n\n# b")]);
+
+    let reparsed = reparse(&arena, root, &options, "[[a&#10;&#10;# b]]\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("a\n\n# b", false)),
+    );
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("a\n\n# b".into()));
 }
