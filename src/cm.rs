@@ -342,6 +342,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             None => 0,
         };
 
+        let begins_entity = c == '&' && (isalpha(nextb) || nextb == b'#');
+
         let needs_escaping = (c as u64) < 0x80
             && escaping != Escaping::Literal
             && ((escaping == Escaping::Normal
@@ -385,19 +387,21 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         || isspace_char(c)
                         || c == '\\'
                         || c == ')'
-                        || c == '('))
+                        || c == '('
+                        || begins_entity))
                 || (escaping == Escaping::Title
-                    && (c == '`' || c == '<' || c == '>' || c == '"' || c == '\\'))
+                    && (c == '`'
+                        || c == '<'
+                        || c == '>'
+                        || c == '"'
+                        || c == '\\'
+                        || begins_entity))
                 || (escaping == Escaping::WikilinkUrl
-                    && (c == '\\'
-                        || c == '['
-                        || c == ']'
-                        || c == '|'
-                        || (c == '&' && (isalpha(nextb) || nextb == b'#')))));
+                    && (c == '\\' || c == '[' || c == ']' || c == '|' || begins_entity)));
 
         if needs_escaping {
             // (c as u64) < 256 is implied.
-            let out = if escaping == Escaping::WikilinkUrl && c == '&' {
+            let out = if begins_entity && escaping != Escaping::Normal {
                 "&amp;".to_string()
             } else if escaping == Escaping::Url && isspace_char(c) {
                 format!("%{:02X}", c as u8)
