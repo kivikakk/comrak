@@ -1685,6 +1685,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 }
             } else if nbd.info.is_empty() {
                 writeln!(self, "{fence}")?;
+            } else if nbd.info.starts_with(':') {
+                writeln!(self, "{fence} {}", nbd.info)?;
             } else {
                 writeln!(self, "{fence}{}", nbd.info)?;
             }

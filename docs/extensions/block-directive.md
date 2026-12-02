@@ -34,6 +34,16 @@ Paragraph 2
 ````````````````````````````````
 
 ```````````````````````````````` example -e block-directive
+:::foo Day 1: arrival at 10:30
+Paragraph
+:::
+.
+<div class="foo Day 1: arrival at 10:30">
+<p>Paragraph</p>
+</div>
+````````````````````````````````
+
+```````````````````````````````` example -e block-directive
 :::foo bar
 > a
 :::

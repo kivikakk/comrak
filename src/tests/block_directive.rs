@@ -49,6 +49,39 @@ fn block_directives() {
 }
 
 #[test]
+fn info_with_colons() {
+    html_opts!(
+        [extension.block_directive],
+        concat!(
+            ":::toggle Day 1: arrival at 10:30\n",
+            "Paragraph\n",
+            ":::\n"
+        ),
+        concat!(
+            "<div class=\"toggle Day 1: arrival at 10:30\">\n",
+            "<p>Paragraph</p>\n",
+            "</div>\n",
+        ),
+    );
+
+    html_opts!(
+        [extension.block_directive],
+        concat!(":::note[Day 1: arrival]\n", "Paragraph\n", ":::\n"),
+        concat!(
+            "<div class=\"note[Day 1: arrival]\">\n",
+            "<p>Paragraph</p>\n",
+            "</div>\n",
+        ),
+    );
+
+    html_opts!(
+        [extension.block_directive],
+        concat!("::: :x\n", "Paragraph\n", ":::\n"),
+        concat!("<div class=\":x\">\n", "<p>Paragraph</p>\n", "</div>\n"),
+    );
+}
+
+#[test]
 fn sourcepos() {
     assert_ast_match!(
         [extension.block_directive],
