@@ -1,19 +1,21 @@
 #[cfg(feature = "grid_table")]
 use std::cell::Cell;
 use std::cmp::max;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
+use std::ptr;
 #[cfg(feature = "grid_table")]
 use std::rc::Rc;
 use std::str;
 
 use crate::Arena;
+use crate::arena_tree::NodeEdge;
 use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace, isspace_char};
 use crate::entity;
 use crate::nodes::{
-    CalloutFold, ESCAPED_TAGS, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective,
-    NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
-    NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
+    AstNode, CalloutFold, ESCAPED_TAGS, ListDelimType, ListType, Node, NodeAlert,
+    NodeBlockDirective, NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeList,
+    NodeMath, NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
@@ -110,6 +112,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     width: usize,
     footnote_ix: u32,
     footnote_labels: HashSet<String>,
+    directive_fences: HashMap<*const AstNode<'a>, usize>,
     escape_after_footnote_reference: bool,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
@@ -167,6 +170,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 written_footnote_labels(node, &options.extension)
             } else {
                 HashSet::new()
+            },
+            directive_fences: if options.extension.block_directive {
+                directive_fences(node)
+            } else {
+                HashMap::new()
             },
             escape_after_footnote_reference: false,
             ol_stack: vec![],
@@ -639,7 +647,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::Callout(ref nc) => self.format_callout(node, nc, entering)?,
             NodeValue::CalloutTitle => self.format_callout_title(node, entering)?,
             NodeValue::Subtext => self.format_subtext(entering)?,
-            NodeValue::BlockDirective(ref nbd) => self.format_block_directive(nbd, entering)?,
+            NodeValue::BlockDirective(ref nbd) => {
+                self.format_block_directive(node, nbd, entering)?
+            }
             NodeValue::BlockId(ref n) => {
                 if entering {
                     if self.options.extension.ofm_block_ids && block_ids::is_id(&n.name) {
@@ -1817,12 +1827,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_block_directive(&mut self, nbd: &NodeBlockDirective, entering: bool) -> fmt::Result {
+    fn format_block_directive(
+        &mut self,
+        node: Node<'a>,
+        nbd: &NodeBlockDirective,
+        entering: bool,
+    ) -> fmt::Result {
         if !self.options.extension.block_directive {
             return Ok(());
         }
+        let fence = ":".repeat(self.directive_fences[&ptr::from_ref(node)]);
         if entering {
-            let fence = ":".repeat(nbd.fence_length.max(3));
             if self.callout_title_depth > 0 {
                 if nbd.info.is_empty() {
                     write!(self, "{fence}")?;
@@ -1840,12 +1855,51 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             self.begin_content = true;
         } else if self.callout_title_depth == 0 {
-            let fence = ":".repeat(nbd.fence_length.max(3));
             write!(self, "{fence}")?;
             self.blankline();
         }
         Ok(())
     }
+}
+
+fn directive_fences<'a>(node: Node<'a>) -> HashMap<*const AstNode<'a>, usize> {
+    let mut fences = HashMap::new();
+    let mut runs = vec![0];
+    for edge in node.traverse() {
+        match edge {
+            NodeEdge::Start(_) => runs.push(0),
+            NodeEdge::End(node) => {
+                let inner = runs.pop().unwrap();
+                let run = match node.data().value {
+                    NodeValue::BlockDirective(ref nbd) => {
+                        let fence = max(3, nbd.fence_length).max(inner + 1);
+                        fences.insert(ptr::from_ref(node), fence);
+                        fence
+                    }
+                    ref value => inner.max(literal_colon_run(value)),
+                };
+                let outer = runs.last_mut().unwrap();
+                *outer = max(*outer, run);
+            }
+        }
+    }
+    fences
+}
+
+fn literal_colon_run(value: &NodeValue) -> usize {
+    let literal = match *value {
+        NodeValue::CodeBlock(ref ncb) => &ncb.literal,
+        NodeValue::HtmlBlock(ref nhb) => &nhb.literal,
+        NodeValue::MathBlock(ref nmb) => &nmb.literal,
+        NodeValue::MultilineComment(ref ncb) => &ncb.literal,
+        NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => literal,
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexBlock(ref nhb) => &nhb.literal,
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexInline(ref literal) => literal,
+        _ => return 0,
+    };
+    longest_byte_sequence(literal.as_bytes(), b':')
 }
 
 fn longest_byte_sequence(buffer: &[u8], ch: u8) -> usize {

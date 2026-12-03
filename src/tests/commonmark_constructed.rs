@@ -2322,3 +2322,74 @@ fn footnote_definition_inside_callout_title_becomes_its_children() {
     assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
     assert_kinds(reparsed, &[0, 0, 0], &["text"]);
 }
+
+fn directives_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn block_directive_fence_outlasts_colons_in_literals() {
+    let arena = Arena::new();
+    let options = directives_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("d"))),
+            vec![node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced(
+                    "x",
+                    "::::\n<img src=x onerror=alert(1)>\n",
+                ))),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        ":::::d\n\n```x\n::::\n<img src=x onerror=alert(1)>\n```\n\n:::::\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_directive"]);
+    assert_kinds(reparsed, &[0], &["code_block"]);
+    assert_block_literal(reparsed, &[0, 0], "::::\n<img src=x onerror=alert(1)>\n");
+}
+
+#[test]
+fn block_directive_fence_outlasts_nested_directives() {
+    let arena = Arena::new();
+    let options = directives_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("outer"))),
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("inner"))),
+                    vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")])],
+                ),
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "b")]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "::::outer\n:::inner\na\n\n:::\n\nb\n\n::::\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_directive"]);
+    assert_kinds(reparsed, &[0], &["block_directive", "paragraph"]);
+}
