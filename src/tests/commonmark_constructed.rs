@@ -2117,3 +2117,95 @@ fn table_cell_inlines_do_not_wrap() {
     assert_kinds(reparsed, &[], &["table"]);
     assert_kinds(reparsed, &[0, 0, 0], &["emph"]);
 }
+
+fn math_block_document<'a>(arena: &'a Arena<'a>, math: NodeMathBlock) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![node(arena, NodeValue::MathBlock(Box::new(math)))],
+    )
+}
+
+fn math_blocks_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn math_block_kept_when_indented_fence_lines_read_back() {
+    let arena = Arena::new();
+    let options = math_blocks_options();
+    let literal = "    $$\nx\n";
+    let root = math_block_document(&arena, NodeMathBlock::new(literal));
+
+    let reparsed = reparse(&arena, root, &options, "$$\n    $$\nx\n$$\n");
+
+    assert_kinds(reparsed, &[], &["math_block"]);
+    assert_block_literal(reparsed, &[0], literal);
+}
+
+#[test]
+fn math_block_becomes_math_code_block_when_a_line_would_close_it() {
+    for literal in [
+        "$$\n<img src=x onerror=alert(1)>\n",
+        "   $$  \n<img src=x onerror=alert(1)>\n",
+        "x\r$$\r<img src=x onerror=alert(1)>\r",
+    ] {
+        let arena = Arena::new();
+        let options = math_blocks_options();
+        let root = math_block_document(&arena, NodeMathBlock::new(literal));
+
+        let mut output = String::new();
+        cm::format_document(root, &options, &mut output).unwrap();
+        let reparsed = parse_document(&arena, &output, &options);
+
+        assert_kinds(reparsed, &[], &["code_block"]);
+        assert_node_eq(
+            reparsed,
+            &[0],
+            &NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                fence_length: 3,
+                ..NodeCodeBlock::fenced("math", literal.replace('\r', "\n"))
+            })),
+        );
+    }
+}
+
+#[test]
+fn math_block_becomes_math_code_block_when_fence_offset_too_deep() {
+    let arena = Arena::new();
+    let options = math_blocks_options();
+    let mut math = NodeMathBlock::new("<img src=x onerror=alert(1)>\n");
+    math.fence_offset = 4;
+    let root = math_block_document(&arena, math);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "```math\n<img src=x onerror=alert(1)>\n```\n",
+    );
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+}
+
+#[test]
+fn math_block_becomes_math_code_block_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = math_block_document(&arena, NodeMathBlock::new("<img src=x onerror=alert(1)>\n"));
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "```math\n<img src=x onerror=alert(1)>\n```\n",
+    );
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+    assert_block_literal(reparsed, &[0], "<img src=x onerror=alert(1)>\n");
+}

@@ -196,7 +196,7 @@ fn ends_with_its_contents(value: &NodeValue) -> bool {
     }
 }
 
-fn is_math_block_fence(line: &str) -> bool {
+pub(crate) fn is_math_block_fence(line: &str) -> bool {
     let bytes = line.as_bytes();
     bytes.starts_with(b"$$")
         && bytes.get(2).is_none_or(|&b| b != b'$')

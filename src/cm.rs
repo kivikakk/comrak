@@ -16,12 +16,12 @@ use crate::nodes::{
     NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
-use crate::parser::block_ids;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex::NodeHeexBlock;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::NodeShortCode;
+use crate::parser::{block_ids, is_math_block_fence};
 use crate::scanners;
 use crate::strings::{Case, trim_start_match};
 use crate::{node_matches, strings};
@@ -1629,6 +1629,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
 
+        if !self.math_block_holds(math) {
+            let ncb = NodeCodeBlock::fenced("math", math.literal.clone());
+            return self.format_code_block(node, &ncb, entering);
+        }
+
         if self.callout_title_depth > 0 {
             return self.write_str("$$");
         }
@@ -1657,6 +1662,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.blankline();
 
         Ok(())
+    }
+
+    fn math_block_holds(&self, math: &NodeMathBlock) -> bool {
+        self.options.extension.math_dollars
+            && self.options.extension.math_dollars_block
+            && math.fence_offset <= 3
+            && !math.literal.split(['\r', '\n']).any(|line| {
+                let content = line.trim_start_matches([' ', '\t']);
+                math.fence_offset + line.len() - content.len() <= 3 && is_math_block_fence(content)
+            })
     }
 
     fn format_alert(&mut self, alert: &NodeAlert, entering: bool) -> fmt::Result {
