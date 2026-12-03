@@ -1,0 +1,2549 @@
+use pretty_assertions::assert_eq;
+
+use crate::nodes::{
+    AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeBlockId,
+    NodeCallout, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock, NodeEmph,
+    NodeFootnoteDefinition, NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
+    NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
+};
+
+#[cfg(feature = "attributes")]
+use crate::nodes::Attributes;
+#[cfg(feature = "shortcodes")]
+use crate::nodes::NodeShortCode;
+#[cfg(feature = "grid_table")]
+use crate::nodes::{GridTableColumn, GridTableSection, NodeGridTable, NodeGridTableCell};
+
+use super::*;
+
+fn node<'a>(arena: &'a Arena<'a>, value: NodeValue) -> Node<'a> {
+    arena.alloc(Ast::new(value, LineColumn { line: 0, column: 0 }).into())
+}
+
+fn tree<'a>(arena: &'a Arena<'a>, value: NodeValue, children: Vec<Node<'a>>) -> Node<'a> {
+    let parent = node(arena, value);
+    for child in children {
+        parent.append(child);
+    }
+    parent
+}
+
+fn text<'a>(arena: &'a Arena<'a>, s: &str) -> Node<'a> {
+    node(arena, NodeValue::Text(s.to_string().into()))
+}
+
+fn document_paragraph<'a>(arena: &'a Arena<'a>, inlines: Vec<Node<'a>>) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(arena, NodeValue::Paragraph, inlines)],
+    )
+}
+
+fn link<'a>(arena: &'a Arena<'a>, url: &str, title: &str, label: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Link(Box::new(NodeLink::new(url, title))),
+        vec![text(arena, label)],
+    )
+}
+
+fn image<'a>(arena: &'a Arena<'a>, url: &str, title: &str, alt: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Image(Box::new(NodeLink::new(url, title))),
+        vec![text(arena, alt)],
+    )
+}
+
+fn at<'a>(root: Node<'a>, location: &[usize]) -> Node<'a> {
+    location
+        .iter()
+        .fold(root, |node, &n| node.children().nth(n).unwrap())
+}
+
+#[track_caller]
+fn assert_kinds(root: Node<'_>, location: &[usize], kinds: &[&str]) {
+    let actual = at(root, location)
+        .children()
+        .map(|child| child.data().value.xml_node_name())
+        .collect::<Vec<_>>();
+    assert_eq!(actual, kinds);
+}
+
+#[track_caller]
+fn assert_block_literal(root: Node<'_>, location: &[usize], expected: &str) {
+    let node = at(root, location);
+    let ast = node.data();
+    let actual = match ast.value {
+        NodeValue::CodeBlock(ref ncb) => &ncb.literal,
+        NodeValue::HtmlBlock(ref nhb) => &nhb.literal,
+        NodeValue::MathBlock(ref nmb) => &nmb.literal,
+        ref value => panic!("unexpected {value:?}"),
+    };
+    assert_eq!(actual, expected);
+}
+
+#[track_caller]
+fn reparse<'a>(arena: &'a Arena<'a>, root: Node<'a>, options: &Options, cm: &str) -> Node<'a> {
+    let mut output = String::new();
+    cm::format_document(root, options, &mut output).unwrap();
+    compare_strs(&output, cm, "rendered", "<synthetic>");
+    parse_document(arena, &output, options)
+}
+
+#[test]
+fn link_url_entity_stays_literal() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "javascript&#58;alert(1)", "", "t")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[t](javascript&amp;#58;alert\\(1\\))\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("javascript&#58;alert(1)", ""))),
+    );
+}
+
+#[test]
+fn link_url_named_entity_stays_literal() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "javascript&colon;alert(1)?a=1&b=2&", "", "t")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[t](javascript&amp;colon;alert\\(1\\)?a=1&amp;b=2&)\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new(
+            "javascript&colon;alert(1)?a=1&b=2&",
+            "",
+        ))),
+    );
+}
+
+#[test]
+fn link_url_entity_after_backslash_stays_literal() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "\\&#92;(", "", "t")]);
+
+    let reparsed = reparse(&arena, root, &options, "[t](\\\\&amp;#92;\\()\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("\\&#92;(", ""))),
+    );
+}
+
+#[test]
+fn image_url_entity_stays_literal() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![image(&arena, "javascript&#x3a;x", "", "i")]);
+
+    let reparsed = reparse(&arena, root, &options, "![i](javascript&amp;#x3a;x)\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("javascript&#x3a;x", ""))),
+    );
+}
+
+#[test]
+fn link_title_entity_stays_literal() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "u", "&quot;&amp; & x", "t")]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[t](u \"&amp;quot;&amp;amp; & x\")\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("u", "&quot;&amp; & x"))),
+    );
+}
+
+#[test]
+fn image_title_entity_stays_literal() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![image(&arena, "u", "&lt;", "i")]);
+
+    let reparsed = reparse(&arena, root, &options, "![i](u \"&amp;lt;\")\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("u", "&lt;"))),
+    );
+}
+
+#[test]
+fn link_title_line_endings_stay_in_title() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(
+            &arena,
+            "u",
+            "a\n\n[x](javascript:alert(1))\rb\r\n",
+            "t",
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[t](u \"a&#10;&#10;[x](javascript:alert(1))&#13;b&#13;&#10;\")\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new(
+            "u",
+            "a\n\n[x](javascript:alert(1))\rb\r\n",
+        ))),
+    );
+}
+
+#[test]
+fn link_title_line_endings_stay_in_title_in_block_quote() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![image(&arena, "u", "a\r<b", "i")],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> ![i](u \"a&#13;\\<b\")\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("u", "a\r<b"))),
+    );
+}
+
+fn wikilink<'a>(arena: &'a Arena<'a>, url: &str, label: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::WikiLink(NodeWikiLink::new(url, false)),
+        vec![text(arena, label)],
+    )
+}
+
+#[test]
+fn wikilink_url_line_endings_stay_in_url() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![wikilink(&arena, "a\n\n<script>alert(1)</script>\rb", "t")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[[a&#10;&#10;<script>alert(1)</script>&#13;b|t]]\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new(
+            "a\n\n<script>alert(1)</script>\rb",
+            false,
+        )),
+    );
+}
+
+#[test]
+fn wikilink_url_matching_title_line_endings_stay_in_url() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_before_pipe = true;
+    let root = document_paragraph(&arena, vec![wikilink(&arena, "a\n\n# b", "a\n\n# b")]);
+
+    let reparsed = reparse(&arena, root, &options, "[[a&#10;&#10;# b]]\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("a\n\n# b", false)),
+    );
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("a\n\n# b".into()));
+}
+
+#[test]
+fn code_block_lone_cr_stays_in_block_quote() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced(
+                    "",
+                    "x\r<img src=x onerror=alert(1)>\n",
+                ))),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> \n> \n>     x\n>     <img src=x onerror=alert(1)>\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["code_block"]);
+    assert_block_literal(reparsed, &[0, 0], "x\n<img src=x onerror=alert(1)>\n");
+}
+
+#[test]
+fn indented_code_block_lone_cr_stays_indented() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![node(
+            &arena,
+            NodeValue::CodeBlock(Box::new(NodeCodeBlock::indented(
+                "xyz\r<img src=x onerror=alert(1)>\n",
+            ))),
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "    xyz\n    <img src=x onerror=alert(1)>\n",
+    );
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+    assert_block_literal(reparsed, &[0], "xyz\n<img src=x onerror=alert(1)>\n");
+}
+
+#[test]
+fn code_block_crlf_stays_in_list_item() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let list = NodeList::bullet(b'-', false);
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::List(list.clone()),
+            vec![tree(
+                &arena,
+                NodeValue::Item(list),
+                vec![node(
+                    &arena,
+                    NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced("", "a\r\n\r\nb\r"))),
+                )],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- ```\n  a\n  \n  b\n  ```\n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["code_block"]);
+    assert_block_literal(reparsed, &[0, 0, 0], "a\n\nb\n");
+}
+
+#[test]
+fn html_block_lone_cr_stays_in_block_quote() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![node(
+                &arena,
+                NodeValue::HtmlBlock(NodeHtmlBlock::new("<div>\r\r# x\n")),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> \n> \n> <div>\n> \n> # x\n");
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["html_block", "heading"]);
+}
+
+#[test]
+fn math_block_lone_cr_stays_in_block_quote() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![node(
+                &arena,
+                NodeValue::MathBlock(Box::new(NodeMathBlock::new(
+                    "x\r<script>alert(1)</script>\r",
+                ))),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> \n> \n> $$\n> x\n> <script>alert(1)</script>\n> $$\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["math_block"]);
+    assert_block_literal(reparsed, &[0, 0], "x\n<script>alert(1)</script>\n");
+}
+
+#[test]
+fn empty_code_span_renders() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![node(&arena, NodeValue::Code(NodeCode::new("")))],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "`  `\n");
+
+    assert_kinds(reparsed, &[0], &["code"]);
+}
+
+#[test]
+fn empty_code_math_renders() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_code = true;
+    let root = document_paragraph(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::Math(NodeMath {
+                dollar_math: false,
+                ..NodeMath::new("", false)
+            }),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "$`  `$\n");
+
+    assert_kinds(reparsed, &[0], &["math"]);
+}
+
+#[test]
+fn code_span_line_endings_become_spaces() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(
+                &arena,
+                NodeValue::Code(NodeCode::new("x\n<script>alert(1)</script>\r# y\r\n\r\nz")),
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a`x <script>alert(1)</script> # y  z`\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::Code(NodeCode {
+            num_backticks: 1,
+            literal: "x <script>alert(1)</script> # y  z".into(),
+        }),
+    );
+}
+
+#[test]
+fn code_span_edge_line_endings_keep_padding() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![node(&arena, NodeValue::Code(NodeCode::new("\n- x\r")))],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> `  - x  `\n");
+
+    assert_kinds(reparsed, &[0], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0],
+        &NodeValue::Code(NodeCode {
+            num_backticks: 1,
+            literal: " - x ".into(),
+        }),
+    );
+}
+
+#[test]
+fn code_span_does_not_wrap() {
+    let mut options = Options::default();
+    options.render.width = 20;
+    options.render.r#unsafe = true;
+
+    commonmark(
+        "`aaaaaaaaaaaaaaaaaa <script>alert(1)</script>` b\n",
+        "`aaaaaaaaaaaaaaaaaa <script>alert(1)</script>`\nb\n",
+        Some(&options),
+    );
+    commonmark(
+        "> `aaaaaaaaaaaaaaaaaa # foo`\n",
+        "> `aaaaaaaaaaaaaaaaaa # foo`\n",
+        Some(&options),
+    );
+}
+
+fn math_paragraph<'a>(arena: &'a Arena<'a>, literal: &str, display_math: bool) -> Node<'a> {
+    document_paragraph(
+        arena,
+        vec![
+            text(arena, "a "),
+            node(arena, NodeValue::Math(NodeMath::new(literal, display_math))),
+        ],
+    )
+}
+
+#[track_caller]
+fn assert_math_survives(
+    options: &Options,
+    literal: &str,
+    display_math: bool,
+    cm: &str,
+    reparsed_literal: &str,
+) {
+    let arena = Arena::new();
+    let root = math_paragraph(&arena, literal, display_math);
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[0], &["text", "math"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::Math(NodeMath::new(reparsed_literal, display_math)),
+    );
+}
+
+#[track_caller]
+fn assert_math_becomes_text(
+    options: &Options,
+    literal: &str,
+    display_math: bool,
+    cm: &str,
+    reparsed_text: &str,
+) {
+    let arena = Arena::new();
+    let root = math_paragraph(&arena, literal, display_math);
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(reparsed_text.to_string().into()),
+    );
+}
+
+#[test]
+fn math_with_unescaped_dollar_becomes_text_without_latex() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.render.r#unsafe = true;
+
+    assert_math_becomes_text(
+        &options,
+        "x$<img src=x onerror=alert(1)>",
+        false,
+        "a \\$x\\$\\<img src=x onerror=alert(1)\\>\\$\n",
+        "a $x$<img src=x onerror=alert(1)>$",
+    );
+    assert_math_becomes_text(
+        &options,
+        "x$$<img src=x onerror=alert(1)>",
+        true,
+        "a \\$\\$x\\$\\$\\<img src=x onerror=alert(1)\\>\\$\\$\n",
+        "a $$x$$<img src=x onerror=alert(1)>$$",
+    );
+}
+
+#[test]
+fn math_with_unescaped_dollar_uses_latex() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_latex = true;
+
+    assert_math_survives(&options, "x$y", false, "a \\(x$y\\)\n", "x$y");
+    assert_math_survives(&options, "x$$y", true, "a \\[x$$y\\]\n", "x$$y");
+}
+
+#[test]
+fn math_with_latex_closer_becomes_text_without_dollars() {
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    options.render.r#unsafe = true;
+
+    assert_math_becomes_text(
+        &options,
+        "x\\)<img src=x onerror=alert(1)>",
+        false,
+        "a $x\\\\)\\<img src=x onerror=alert(1)\\>$\n",
+        "a $x\\)<img src=x onerror=alert(1)>$",
+    );
+    assert_math_becomes_text(&options, "x\\", true, "a $$x\\\\$$\n", "a $$x\\$$");
+}
+
+#[test]
+fn math_with_latex_closer_uses_dollars() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_latex = true;
+
+    assert_math_survives(&options, "x\\)y", false, "a $x\\)y$\n", "x\\)y");
+}
+
+#[test]
+fn math_becomes_text_without_math_extensions() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+
+    assert_math_becomes_text(
+        &options,
+        "<img src=x onerror=alert(1)>",
+        false,
+        "a $\\<img src=x onerror=alert(1)\\>$\n",
+        "a $<img src=x onerror=alert(1)>$",
+    );
+}
+
+#[test]
+fn math_line_endings_become_spaces() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.render.r#unsafe = true;
+
+    assert_math_survives(
+        &options,
+        "x\n<script>alert(1)</script>\r# y",
+        false,
+        "a $x <script>alert(1)</script> # y$\n",
+        "x <script>alert(1)</script> # y",
+    );
+    assert_math_survives(&options, "\r\n- x\n\n", true, "a $$ - x  $$\n", " - x  ");
+}
+
+#[test]
+fn display_math_with_escaped_dollar_pair_survives() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+
+    assert_math_survives(&options, "\\$$x", true, "a $$\\$$x$$\n", "\\$$x");
+}
+
+#[test]
+fn math_does_not_wrap() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.render.width = 20;
+    options.render.r#unsafe = true;
+
+    commonmark(
+        "$aaaaaaaaaaaaaaaaaa <script>alert(1)</script>$ b\n",
+        "$aaaaaaaaaaaaaaaaaa <script>alert(1)</script>$\nb\n",
+        Some(&options),
+    );
+}
+
+#[test]
+fn autolink_form_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            link(&arena, "http://a?b=1&c=2", "", "http://a?b=1&c=2"),
+            text(&arena, " "),
+            link(&arena, "mailto:a@b.c", "", "a@b.c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "<http://a?b=1&c=2> <a@b.c>\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("http://a?b=1&c=2", ""))),
+    );
+    assert_node_eq(
+        reparsed,
+        &[0, 2],
+        &NodeValue::Link(Box::new(NodeLink::new("mailto:a@b.c", ""))),
+    );
+}
+
+#[test]
+fn autolink_form_not_used_when_url_ends_early() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let url = "http://a><img src=x onerror=alert(1)";
+    let root = document_paragraph(&arena, vec![link(&arena, url, "", url)]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[http://a\\>\\<img src=x onerror=alert(1)](http://a\\>\\<img%20src=x%20onerror=alert\\(1\\))\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text(url.into()));
+}
+
+#[test]
+fn autolink_form_not_used_when_url_has_line_ending() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let url = "http://a\r<script>alert(1)</script>";
+    let root = document_paragraph(&arena, vec![link(&arena, url, "", url)]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[http://a&#13;\\<script\\>alert(1)\\</script\\>](http://a%0D\\<script\\>alert\\(1\\)\\</script\\>)\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text(url.into()));
+}
+
+#[test]
+fn autolink_form_not_used_when_url_has_entity() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "http://a&amp;b", "", "http://a&amp;b")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[http://a\\&amp;b](http://a&amp;amp;b)\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("http://a&amp;b", ""))),
+    );
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0],
+        &NodeValue::Text("http://a&amp;b".into()),
+    );
+}
+
+#[test]
+fn autolink_form_not_used_when_mailto_drops() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "mailto:x:y", "", "x:y")]);
+
+    let reparsed = reparse(&arena, root, &options, "[x:y](mailto:x:y)\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("mailto:x:y", ""))),
+    );
+}
+
+fn footnote_reference<'a>(arena: &'a Arena<'a>, name: &str) -> Node<'a> {
+    node(
+        arena,
+        NodeValue::FootnoteReference(Box::new(NodeFootnoteReference::new(name))),
+    )
+}
+
+fn footnote_document<'a>(
+    arena: &'a Arena<'a>,
+    inlines: Vec<Node<'a>>,
+    definition_name: &str,
+) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![
+            tree(arena, NodeValue::Paragraph, inlines),
+            tree(
+                arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new(definition_name)),
+                vec![tree(arena, NodeValue::Paragraph, vec![text(arena, "d")])],
+            ),
+        ],
+    )
+}
+
+fn footnotes_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[track_caller]
+fn assert_footnote_reference(root: Node<'_>, location: &[usize], name: &str) {
+    match at(root, location).data().value {
+        NodeValue::FootnoteReference(ref nfr) => assert_eq!(nfr.name, name),
+        ref value => panic!("unexpected {value:?}"),
+    }
+}
+
+#[test]
+fn footnote_name_with_bracket_becomes_text() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "a]<img src=x onerror=alert(1)>";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\[^a\\]\\<img src=x onerror=alert(1)\\>\\]\n\nd\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(format!("[^{name}]").into()),
+    );
+}
+
+#[test]
+fn footnote_reference_without_definition_becomes_text() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "a<img/src=x/onerror=alert(1)>";
+    let root = document_paragraph(&arena, vec![footnote_reference(&arena, name)]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\[^a\\<img/src=x/onerror=alert(1)\\>\\]\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(format!("[^{name}]").into()),
+    );
+}
+
+#[test]
+fn footnotes_become_text_and_blocks_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let name = "<img/src=x/onerror=alert(1)>";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\[^\\<img/src=x/onerror=alert(1)\\>\\]\n\nd\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn footnote_name_with_spanning_characters_is_escaped() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.math_dollars = true;
+    let name = "a`b<?c[d$e\\";
+    let root = footnote_document(
+        &arena,
+        vec![footnote_reference(&arena, name), text(&arena, " ` ?> $ x")],
+        name,
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^a\\`b\\<?c\\[d\\$e\\\\] \\` ?\\> \\$ x\n\n[^a\\`b\\<?c\\[d\\$e\\\\]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "footnote_definition"]);
+    assert_kinds(reparsed, &[0], &["footnote_reference", "text"]);
+    assert_footnote_reference(reparsed, &[0, 0], "a\\`b\\<?c\\[d\\$e\\\\");
+}
+
+#[test]
+fn footnote_name_with_paired_backticks_is_kept() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "`a`b``c``";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^`a`b``c``]\n\n[^`a`b``c``]:\n    d\n",
+    );
+
+    assert_footnote_reference(reparsed, &[0, 0], name);
+}
+
+#[test]
+fn footnote_reference_does_not_join_following_text() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let root = footnote_document(
+        &arena,
+        vec![
+            footnote_reference(&arena, "x"),
+            text(&arena, ": (javascript:alert(1))"),
+            footnote_reference(&arena, "x"),
+            text(&arena, "(javascript:alert(1))"),
+            footnote_reference(&arena, "x"),
+            text(&arena, "[x]"),
+        ],
+        "x",
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^x]\\: (javascript:alert(1))[^x]\\(javascript:alert(1))[^x]\\[x\\]\n\n[^x]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "footnote_definition"]);
+    assert_kinds(
+        reparsed,
+        &[0],
+        &[
+            "footnote_reference",
+            "text",
+            "footnote_reference",
+            "text",
+            "footnote_reference",
+            "text",
+        ],
+    );
+}
+
+#[test]
+fn footnote_reference_escape_avoids_latex_math() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.math_latex = true;
+    let root = footnote_document(
+        &arena,
+        vec![
+            footnote_reference(&arena, "x"),
+            text(&arena, "(javascript:alert(1)\\)"),
+        ],
+        "x",
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^x]&#40;javascript:alert(1)\\\\)\n\n[^x]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["footnote_reference", "text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::Text("(javascript:alert(1)\\)".into()),
+    );
+}
+
+#[test]
+fn footnote_name_angle_brackets_escaped_only_when_they_may_span() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let names = [
+        "\"><script>alert(1)</script>",
+        "a<b@c.d",
+        "a<http:x>y",
+        "a<http:x",
+        "a<!x",
+    ];
+    let labels = [
+        "\"><script>alert(1)</script>",
+        "a<b@c.d",
+        "a<http:x>y",
+        "a\\<http:x",
+        "a\\<!x",
+    ];
+    for (name, label) in names.iter().zip(labels) {
+        let root = footnote_document(
+            &arena,
+            vec![footnote_reference(&arena, name), text(&arena, "x>")],
+            name,
+        );
+
+        let reparsed = reparse(
+            &arena,
+            root,
+            &options,
+            &format!("[^{label}]x\\>\n\n[^{label}]:\n    d\n"),
+        );
+
+        assert_kinds(reparsed, &[0], &["footnote_reference", "text"]);
+        assert_footnote_reference(reparsed, &[0, 0], label);
+    }
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn footnote_name_angle_brackets_escaped_with_heex() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.phoenix_heex = true;
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, "a<b>")], "a<b>");
+
+    let reparsed = reparse(&arena, root, &options, "[^a\\<b>]\n\n[^a\\<b>]:\n    d\n");
+
+    assert_footnote_reference(reparsed, &[0, 0], "a\\<b>");
+}
+
+#[test]
+fn wikilink_becomes_link_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let url = "<img src=x onerror=alert(1)>";
+    let root = document_paragraph(
+        &arena,
+        vec![wikilink(&arena, url, "t"), wikilink(&arena, url, url)],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[t](\\<img%20src=x%20onerror=alert\\(1\\)\\>)[\\<img src=x onerror=alert(1)\\>](\\<img%20src=x%20onerror=alert\\(1\\)\\>)\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["link", "link"]);
+    assert_node_eq(reparsed, &[0, 1, 0], &NodeValue::Text(url.into()));
+}
+
+#[test]
+fn embedded_wikilink_becomes_image_when_disabled() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("u", true)),
+            vec![text(&arena, "t")],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "![t](u)\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("u", ""))),
+    );
+}
+
+#[test]
+fn wikilink_label_with_non_text_children_becomes_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+            vec![
+                node(
+                    &arena,
+                    NodeValue::Code(NodeCode::new("a]]<img src=x onerror=alert(1)>")),
+                ),
+                tree(
+                    &arena,
+                    NodeValue::Emph(Default::default()),
+                    vec![text(&arena, "b|c")],
+                ),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[[u|a\\]\\]\\<img src=x onerror=alert(1)\\>b\\|c]]\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["wikilink"]);
+    let label = at(reparsed, &[0, 0]).collect_text();
+    assert_eq!(label, "a]]<img src=x onerror=alert(1)>b|c");
+}
+
+#[test]
+fn wikilink_label_with_non_text_children_becomes_text_in_table() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_before_pipe = true;
+    options.extension.table = true;
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Table(Box::new(NodeTable::new(vec![TableAlignment::None]))),
+            vec![tree(
+                &arena,
+                NodeValue::TableRow(NodeTableRow::new(true)),
+                vec![tree(
+                    &arena,
+                    NodeValue::TableCell,
+                    vec![tree(
+                        &arena,
+                        NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+                        vec![node(
+                            &arena,
+                            NodeValue::Code(NodeCode::new("a]]<img src=x onerror=alert(1)>")),
+                        )],
+                    )],
+                )],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "| [[a\\]\\]\\<img src=x onerror=alert(1)\\>\\|u]] |\n| --- |\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0, 0], &["wikilink"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+    );
+}
+
+fn comments_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.ofm_comments = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[track_caller]
+fn assert_inline_comment(options: &Options, literal: &str, cm: &str, kinds: &[&str]) {
+    let arena = Arena::new();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a "),
+            node(&arena, NodeValue::CommentInline(NodeComment::new(literal))),
+            text(&arena, " b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], kinds);
+}
+
+#[test]
+fn inline_comment_kept_when_it_reads_back() {
+    assert_inline_comment(
+        &comments_options(),
+        "x % y",
+        "a %%x % y%% b\n",
+        &["text", "comment", "text"],
+    );
+}
+
+#[test]
+fn inline_comment_omitted_when_it_cannot_read_back() {
+    let options = comments_options();
+    for literal in [
+        "a%%<img src=x onerror=alert(1)>",
+        "x\n<script>alert(1)</script>",
+        "x\r<script>alert(1)</script>",
+        "x%",
+    ] {
+        assert_inline_comment(&options, literal, "a  b\n", &["text"]);
+    }
+}
+
+#[test]
+fn inline_comment_omitted_when_disabled() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    assert_inline_comment(
+        &options,
+        "<img src=x onerror=alert(1)>",
+        "a  b\n",
+        &["text"],
+    );
+}
+
+#[track_caller]
+fn assert_multiline_comment(
+    options: &Options,
+    comment: NodeCommentBlock,
+    cm: &str,
+    kinds: &[&str],
+) {
+    let arena = Arena::new();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(&arena, NodeValue::MultilineComment(comment)),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[], kinds);
+}
+
+#[test]
+fn multiline_comment_kept_when_it_reads_back() {
+    let options = comments_options();
+    assert_multiline_comment(
+        &options,
+        NodeCommentBlock::new("\na % b\n"),
+        "%%\na % b\n%%p\n",
+        &["comment", "paragraph"],
+    );
+    assert_multiline_comment(
+        &options,
+        NodeCommentBlock {
+            closed: false,
+            ..NodeCommentBlock::new("\na\n")
+        },
+        "%%\na\n%%p\n",
+        &["comment", "paragraph"],
+    );
+}
+
+#[test]
+fn multiline_comment_omitted_when_it_cannot_read_back() {
+    let options = comments_options();
+    for literal in [
+        "\na%%\n<script>alert(1)</script>\n",
+        "%\n<script>alert(1)</script>\n",
+        "\na%",
+    ] {
+        assert_multiline_comment(
+            &options,
+            NodeCommentBlock::new(literal),
+            "p\n",
+            &["paragraph"],
+        );
+    }
+}
+
+#[test]
+fn multiline_comment_omitted_when_disabled() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    assert_multiline_comment(
+        &options,
+        NodeCommentBlock::new("\n<script>alert(1)</script>\n"),
+        "p\n",
+        &["paragraph"],
+    );
+}
+
+fn directive_document<'a>(arena: &'a Arena<'a>, info: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::BlockDirective(Box::new(NodeBlockDirective::new(info))),
+            vec![tree(arena, NodeValue::Paragraph, vec![text(arena, "p")])],
+        )],
+    )
+}
+
+#[test]
+fn block_directive_info_is_encoded() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    options.render.r#unsafe = true;
+    let info = ":x\n<script>alert(1)</script>\r&#58;\\";
+    let root = directive_document(&arena, info);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "::: :x&#10;<script>alert(1)</script>&#13;&amp;#58;\\\\\np\n\n:::\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_directive"]);
+    assert_kinds(reparsed, &[0], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0],
+        &NodeValue::BlockDirective(Box::new(NodeBlockDirective {
+            fence_length: 3,
+            ..NodeBlockDirective::new(info)
+        })),
+    );
+}
+
+#[test]
+fn block_directive_becomes_its_children_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = directive_document(&arena, "<img src=x onerror=alert(1)>");
+
+    let reparsed = reparse(&arena, root, &options, "p\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+fn callout_document<'a>(arena: &'a Arena<'a>, callout: NodeCallout) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::Callout(Box::new(callout)),
+            vec![
+                tree(
+                    arena,
+                    NodeValue::CalloutTitle,
+                    vec![tree(arena, NodeValue::Paragraph, vec![text(arena, "t")])],
+                ),
+                tree(arena, NodeValue::Paragraph, vec![text(arena, "p")]),
+            ],
+        )],
+    )
+}
+
+#[track_caller]
+fn assert_callout_falls_back(options: &Options, callout: NodeCallout) {
+    let arena = Arena::new();
+    let root = callout_document(&arena, callout);
+
+    let reparsed = reparse(&arena, root, options, "> t\n> \n> p\n");
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["paragraph", "paragraph"]);
+}
+
+fn callouts_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.ofm_callouts = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn callout_header_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let callout = NodeCallout::new("note", Some("m&#58;".into()), CalloutFold::Collapsed);
+    let root = callout_document(&arena, callout.clone());
+
+    let reparsed = reparse(&arena, root, &options, "> [!note|m&#58;]- t\n> p\n");
+
+    assert_kinds(reparsed, &[], &["callout"]);
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_node_eq(reparsed, &[0], &NodeValue::Callout(Box::new(callout)));
+}
+
+#[test]
+fn callout_type_closing_bracket_falls_back() {
+    assert_callout_falls_back(
+        &callouts_options(),
+        NodeCallout::new("x]<img src=x onerror=alert(1)>", None, CalloutFold::None),
+    );
+}
+
+#[test]
+fn callout_metadata_closing_bracket_falls_back() {
+    assert_callout_falls_back(
+        &callouts_options(),
+        NodeCallout::new(
+            "note",
+            Some("x]<img src=x onerror=alert(1)>".into()),
+            CalloutFold::None,
+        ),
+    );
+}
+
+#[test]
+fn callout_metadata_line_ending_falls_back() {
+    for metadata in ["a\nb", "a\rb"] {
+        assert_callout_falls_back(
+            &callouts_options(),
+            NodeCallout::new("note", Some(metadata.into()), CalloutFold::None),
+        );
+    }
+}
+
+#[test]
+fn callout_becomes_block_quote_when_disabled() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    assert_callout_falls_back(&options, NodeCallout::new("note", None, CalloutFold::None));
+}
+
+#[test]
+fn alert_becomes_block_quote_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Alert(Box::new(NodeAlert::new(
+                AlertType::Note,
+                Some("<img src=x onerror=alert(1)>".into()),
+            ))),
+            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")])],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> \\<img src=x onerror=alert(1)\\>\n> \n> p\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+}
+
+#[test]
+fn alert_default_title_used_when_disabled() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Alert(Box::new(NodeAlert::new(AlertType::Warning, None))),
+            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")])],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> Warning\n> \n> p\n");
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+}
+
+#[test]
+fn callout_title_indented_code_stays_on_one_line() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Callout(Box::new(NodeCallout::new("note", None, CalloutFold::None))),
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::CalloutTitle,
+                    vec![node(
+                        &arena,
+                        NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                            literal: "a\n<script>alert(1)</script>\n".into(),
+                            ..NodeCodeBlock::default()
+                        })),
+                    )],
+                ),
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note]     a <script>alert(1)</script>\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[], &["callout"]);
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_kinds(reparsed, &[0, 0], &["code_block"]);
+}
+
+fn front_matter_document<'a>(arena: &'a Arena<'a>, front_matter: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![
+            node(arena, NodeValue::FrontMatter(front_matter.into())),
+            tree(arena, NodeValue::Paragraph, vec![text(arena, "p")]),
+        ],
+    )
+}
+
+fn front_matter_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.front_matter_delimiter = Some("---".into());
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn front_matter_kept_when_it_reads_back() {
+    for (front_matter, cm) in [
+        ("---\na: 1\n---\n", "---\na: 1\n---\np\n"),
+        ("---\na: 1\n---\n\n", "---\na: 1\n---\n\np\n"),
+    ] {
+        let arena = Arena::new();
+        let options = front_matter_options();
+        let root = front_matter_document(&arena, front_matter);
+
+        let reparsed = reparse(&arena, root, &options, cm);
+
+        assert_kinds(reparsed, &[], &["frontmatter", "paragraph"]);
+        assert_node_eq(reparsed, &[0], &NodeValue::FrontMatter(front_matter.into()));
+    }
+}
+
+#[test]
+fn front_matter_without_line_ending_ends_its_line() {
+    let arena = Arena::new();
+    let options = front_matter_options();
+    let root = front_matter_document(&arena, "---\na: 1\n---");
+
+    let reparsed = reparse(&arena, root, &options, "---\na: 1\n---\np\n");
+
+    assert_kinds(reparsed, &[], &["frontmatter", "paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0],
+        &NodeValue::FrontMatter("---\na: 1\n---\n".into()),
+    );
+}
+
+#[test]
+fn front_matter_omitted_when_it_cannot_read_back() {
+    for front_matter in [
+        "---\na\n---\n<script>alert(1)</script>\n",
+        "<script>alert(1)</script>\n",
+        "---\n<script>alert(1)</script>\n",
+        "+++\na\n+++\n",
+        "\u{feff}---\na\n---\n",
+    ] {
+        let arena = Arena::new();
+        let options = front_matter_options();
+        let root = front_matter_document(&arena, front_matter);
+
+        let reparsed = reparse(&arena, root, &options, "p\n");
+
+        assert_kinds(reparsed, &[], &["paragraph"]);
+    }
+}
+
+#[test]
+fn front_matter_omitted_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = front_matter_document(&arena, "---\n<script>alert(1)</script>\n---\n");
+
+    let reparsed = reparse(&arena, root, &options, "p\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn front_matter_omitted_when_not_first() {
+    let arena = Arena::new();
+    let options = front_matter_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")]),
+            node(
+                &arena,
+                NodeValue::FrontMatter("---\n<script>alert(1)</script>\n---\n".into()),
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "p\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+fn block_id_document<'a>(arena: &'a Arena<'a>, name: &str) -> Node<'a> {
+    document_paragraph(
+        arena,
+        vec![
+            text(arena, "a "),
+            node(arena, NodeValue::BlockId(Box::new(NodeBlockId::new(name)))),
+        ],
+    )
+}
+
+fn block_ids_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.ofm_block_ids = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn block_id_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = block_ids_options();
+    let root = block_id_document(&arena, "x-1");
+
+    let reparsed = reparse(&arena, root, &options, "a ^x-1\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "block_id"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::BlockId(Box::new(NodeBlockId::new("x-1"))),
+    );
+}
+
+#[test]
+fn block_id_becomes_text_when_it_cannot_read_back() {
+    let arena = Arena::new();
+    let options = block_ids_options();
+    let root = block_id_document(&arena, "x <img src=x onerror=alert(1)>");
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a \\^x \\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn block_id_becomes_text_when_empty() {
+    let arena = Arena::new();
+    let options = block_ids_options();
+    let root = block_id_document(&arena, "");
+
+    let reparsed = reparse(&arena, root, &options, "a \\^\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn block_id_becomes_text_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = block_id_document(&arena, "x <img src=x onerror=alert(1)>");
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a \\^x \\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[cfg(feature = "shortcodes")]
+fn shortcodes_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn shortcode_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = shortcodes_options();
+    let shortcode = NodeShortCode::resolve("rabbit").unwrap();
+    let root = document_paragraph(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::ShortCode(Box::new(shortcode.clone())),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, ":rabbit:\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::ShortCode(Box::new(shortcode)),
+    );
+}
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn shortcode_becomes_emoji_text_when_it_cannot_read_back() {
+    for code in ["x:<img src=x onerror=alert(1)>", "rabbit"] {
+        let arena = Arena::new();
+        let options = shortcodes_options();
+        let root = document_paragraph(
+            &arena,
+            vec![node(
+                &arena,
+                NodeValue::ShortCode(Box::new(NodeShortCode::new(
+                    code,
+                    "<img src=x onerror=alert(1)>",
+                ))),
+            )],
+        );
+
+        let reparsed = reparse(&arena, root, &options, "\\<img src=x onerror=alert(1)\\>\n");
+
+        assert_kinds(reparsed, &[0], &["text"]);
+    }
+}
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn shortcode_becomes_emoji_text_when_disabled() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::ShortCode(Box::new(NodeShortCode::resolve("rabbit").unwrap())),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "🐰\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn escaped_tag_kept_when_known() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.spoiler = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::EscapedTag("|"),
+            vec![text(&arena, "a")],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "|a|\n");
+
+    assert_node_eq(reparsed, &[0, 0], &NodeValue::EscapedTag("|"));
+}
+
+#[test]
+fn escaped_tag_becomes_text_when_unknown() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::EscapedTag("<img src=x onerror=alert(1)>"),
+            vec![text(&arena, "a")],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\<img src=x onerror=alert(1)\\>a\\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+fn escaped<'a>(arena: &'a Arena<'a>, children: Vec<Node<'a>>) -> Node<'a> {
+    tree(arena, NodeValue::Escaped, children)
+}
+
+#[test]
+fn escaped_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.parse.escaped_char_spans = true;
+    let root = document_paragraph(&arena, vec![escaped(&arena, vec![text(&arena, "*")])]);
+
+    let reparsed = reparse(&arena, root, &options, "\\*\n");
+
+    assert_kinds(reparsed, &[0], &["escaped"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+}
+
+#[test]
+fn escaped_becomes_text_when_it_cannot_read_back() {
+    for (children, cm) in [
+        (
+            vec!["x<img src=x onerror=alert(1)>"],
+            "a\\&x\\<img src=x onerror=alert(1)\\>\n",
+        ),
+        (
+            vec!["<", "img src=x onerror=alert(1)>"],
+            "a&\\<img src=x onerror=alert(1)\\>\n",
+        ),
+        (vec!["amp;"], "a\\&amp;\n"),
+        (vec![], "a&\n"),
+    ] {
+        let arena = Arena::new();
+        let mut options = Options::default();
+        options.render.r#unsafe = true;
+        let children = children.into_iter().map(|s| text(&arena, s)).collect();
+        let root = document_paragraph(&arena, vec![text(&arena, "a&"), escaped(&arena, children)]);
+
+        let reparsed = reparse(&arena, root, &options, cm);
+
+        assert_kinds(reparsed, &[0], &["text"]);
+    }
+}
+
+#[test]
+fn escaped_in_wikilink_label_keeps_pipes_escaped() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+            vec![escaped(&arena, vec![text(&arena, "x|javascript:alert(1)")])],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[[u|x\\|javascript:alert(1)]]\n");
+
+    assert_kinds(reparsed, &[0], &["wikilink"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+    );
+}
+
+#[test]
+fn escaped_in_wikilink_url_label_becomes_url_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("a]]b", false)),
+            vec![escaped(&arena, vec![text(&arena, "a]]b")])],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[[a\\]\\]b]]\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("a]]b", false)),
+    );
+}
+
+#[cfg(feature = "attributes")]
+fn attributed_link<'a>(arena: &'a Arena<'a>, attrs: Attributes) -> Node<'a> {
+    let link = link(arena, "/u", "", "a");
+    link.data_mut().attrs = Some(Box::new(attrs));
+    document_paragraph(arena, vec![link])
+}
+
+#[cfg(feature = "attributes")]
+fn link_attributes_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.link_attributes = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[cfg(feature = "attributes")]
+#[test]
+fn attribute_pairs_dropped_when_their_keys_cannot_read_back() {
+    let arena = Arena::new();
+    let options = link_attributes_options();
+    let root = attributed_link(
+        &arena,
+        Attributes {
+            id: None,
+            classes: vec![String::new(), "c".into()],
+            pairs: vec![
+                ("x}<img src=x onerror=alert(1)>".into(), "v".into()),
+                ("".into(), "v".into()),
+                ("1k".into(), "v".into()),
+                ("ID".into(), "v".into()),
+                ("class".into(), "v".into()),
+                ("k".into(), "<v>".into()),
+            ],
+        },
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[a](/u){.c k=\"<v>\"}\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_eq!(
+        at(reparsed, &[0, 0]).data().attrs.as_deref(),
+        Some(&Attributes {
+            id: None,
+            classes: vec!["c".into()],
+            pairs: vec![("k".into(), "<v>".into())],
+        })
+    );
+}
+
+#[cfg(feature = "attributes")]
+#[test]
+fn attributes_omitted_when_none_can_read_back() {
+    let arena = Arena::new();
+    let options = link_attributes_options();
+    let root = attributed_link(
+        &arena,
+        Attributes {
+            id: None,
+            classes: vec![String::new()],
+            pairs: vec![("x}<img src=x onerror=alert(1)>".into(), "v".into())],
+        },
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[a](/u)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn text_brace_escaped_with_heex() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(&arena, vec![text(&arena, "{<img src=x onerror=alert(1)>")]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\{\\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+fn one_cell_table<'a>(arena: &'a Arena<'a>, cell: Vec<Node<'a>>) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::Table(Box::new(NodeTable::new(vec![TableAlignment::None]))),
+            vec![tree(
+                arena,
+                NodeValue::TableRow(NodeTableRow::new(true)),
+                vec![tree(arena, NodeValue::TableCell, cell)],
+            )],
+        )],
+    )
+}
+
+#[test]
+fn table_cell_inlines_do_not_wrap() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.render.width = 10;
+    options.render.r#unsafe = true;
+    let root = one_cell_table(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::Emph(NodeEmph::default()),
+            vec![text(&arena, "aaaa bbbb cccc dddd")],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "| *aaaa bbbb cccc dddd* |\n| --- |\n",
+    );
+
+    assert_kinds(reparsed, &[], &["table"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["emph"]);
+}
+
+fn math_block_document<'a>(arena: &'a Arena<'a>, math: NodeMathBlock) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![node(arena, NodeValue::MathBlock(Box::new(math)))],
+    )
+}
+
+fn math_blocks_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn math_block_kept_when_indented_fence_lines_read_back() {
+    let arena = Arena::new();
+    let options = math_blocks_options();
+    let literal = "    $$\nx\n";
+    let root = math_block_document(&arena, NodeMathBlock::new(literal));
+
+    let reparsed = reparse(&arena, root, &options, "$$\n    $$\nx\n$$\n");
+
+    assert_kinds(reparsed, &[], &["math_block"]);
+    assert_block_literal(reparsed, &[0], literal);
+}
+
+#[test]
+fn math_block_becomes_math_code_block_when_a_line_would_close_it() {
+    for literal in [
+        "$$\n<img src=x onerror=alert(1)>\n",
+        "   $$  \n<img src=x onerror=alert(1)>\n",
+        "x\r$$\r<img src=x onerror=alert(1)>\r",
+    ] {
+        let arena = Arena::new();
+        let options = math_blocks_options();
+        let root = math_block_document(&arena, NodeMathBlock::new(literal));
+
+        let mut output = String::new();
+        cm::format_document(root, &options, &mut output).unwrap();
+        let reparsed = parse_document(&arena, &output, &options);
+
+        assert_kinds(reparsed, &[], &["code_block"]);
+        assert_node_eq(
+            reparsed,
+            &[0],
+            &NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                fence_length: 3,
+                ..NodeCodeBlock::fenced("math", literal.replace('\r', "\n"))
+            })),
+        );
+    }
+}
+
+#[test]
+fn math_block_becomes_math_code_block_when_fence_offset_too_deep() {
+    let arena = Arena::new();
+    let options = math_blocks_options();
+    let mut math = NodeMathBlock::new("<img src=x onerror=alert(1)>\n");
+    math.fence_offset = 4;
+    let root = math_block_document(&arena, math);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "```math\n<img src=x onerror=alert(1)>\n```\n",
+    );
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+}
+
+#[test]
+fn math_block_becomes_math_code_block_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = math_block_document(&arena, NodeMathBlock::new("<img src=x onerror=alert(1)>\n"));
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "```math\n<img src=x onerror=alert(1)>\n```\n",
+    );
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+    assert_block_literal(reparsed, &[0], "<img src=x onerror=alert(1)>\n");
+}
+
+fn titled_callout_document<'a>(arena: &'a Arena<'a>, title: Vec<Node<'a>>) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::Callout(Box::new(NodeCallout::new("note", None, CalloutFold::None))),
+            vec![
+                tree(arena, NodeValue::CalloutTitle, title),
+                tree(arena, NodeValue::Paragraph, vec![text(arena, "p")]),
+            ],
+        )],
+    )
+}
+
+#[track_caller]
+fn assert_no_raw_html(root: Node<'_>) {
+    let kinds = root
+        .descendants()
+        .map(|node| node.data().value.xml_node_name())
+        .filter(|kind| matches!(*kind, "html_inline" | "html_block"))
+        .collect::<Vec<_>>();
+    assert_eq!(kinds, Vec::<&str>::new());
+}
+
+#[test]
+fn callout_title_line_endings_stay_on_the_title_line() {
+    let arena = Arena::new();
+    let mut options = callouts_options();
+    options.extension.ofm_comments = true;
+    let root = titled_callout_document(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::MultilineComment(NodeCommentBlock::new("c\n<img src=x onerror=alert(1)>")),
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note] %%c <img src=x onerror=alert(1)>%%\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_no_raw_html(reparsed);
+}
+
+#[test]
+fn callout_without_title_inside_callout_title_keeps_its_header() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let root = titled_callout_document(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::Callout(Box::new(NodeCallout::new(
+                "<img src=x onerror=alert(1)>",
+                None,
+                CalloutFold::None,
+            ))),
+            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "x")])],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note] > [!<img src=x onerror=alert(1)>] x\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0], &["callout"]);
+    assert_no_raw_html(reparsed);
+}
+
+#[test]
+fn footnote_definition_inside_callout_title_becomes_its_children() {
+    let arena = Arena::new();
+    let mut options = callouts_options();
+    options.extension.footnotes = true;
+    let name = "<javascript:alert(1)>";
+    let root = titled_callout_document(
+        &arena,
+        vec![
+            tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![node(
+                    &arena,
+                    NodeValue::FootnoteReference(Box::new(NodeFootnoteReference::new(name))),
+                )],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new(name)),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note] \\[^\\<javascript:alert(1)\\>\\]d\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
+}
+
+fn directives_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn block_directive_fence_outlasts_colons_in_literals() {
+    let arena = Arena::new();
+    let options = directives_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("d"))),
+            vec![node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced(
+                    "x",
+                    "::::\n<img src=x onerror=alert(1)>\n",
+                ))),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        ":::::d\n\n```x\n::::\n<img src=x onerror=alert(1)>\n```\n\n:::::\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_directive"]);
+    assert_kinds(reparsed, &[0], &["code_block"]);
+    assert_block_literal(reparsed, &[0, 0], "::::\n<img src=x onerror=alert(1)>\n");
+}
+
+#[test]
+fn block_directive_fence_outlasts_nested_directives() {
+    let arena = Arena::new();
+    let options = directives_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("outer"))),
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("inner"))),
+                    vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")])],
+                ),
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "b")]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "::::outer\n:::inner\na\n\n:::\n\nb\n\n::::\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_directive"]);
+    assert_kinds(reparsed, &[0], &["block_directive", "paragraph"]);
+}
+
+#[test]
+fn table_cells_become_paragraphs_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.render.r#unsafe = true;
+    let name = "|<javascript:alert(1)>";
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(
+                &arena,
+                NodeValue::Table(Box::new(NodeTable::new(vec![
+                    TableAlignment::None,
+                    TableAlignment::None,
+                ]))),
+                vec![tree(
+                    &arena,
+                    NodeValue::TableRow(NodeTableRow::new(true)),
+                    vec![
+                        tree(
+                            &arena,
+                            NodeValue::TableCell,
+                            vec![text(&arena, "<img src=x onerror=alert(1)>")],
+                        ),
+                        tree(
+                            &arena,
+                            NodeValue::TableCell,
+                            vec![node(
+                                &arena,
+                                NodeValue::FootnoteReference(Box::new(NodeFootnoteReference::new(
+                                    name,
+                                ))),
+                            )],
+                        ),
+                    ],
+                )],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new(name)),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\<img src=x onerror=alert(1)\\>\n\n[^|<javascript:alert(1)>]\n\n[^|<javascript:alert(1)>]:\n    d\n",
+    );
+
+    assert_kinds(
+        reparsed,
+        &[],
+        &["paragraph", "paragraph", "footnote_definition"],
+    );
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_kinds(reparsed, &[1], &["footnote_reference"]);
+}
+
+#[cfg(feature = "grid_table")]
+#[test]
+fn grid_table_cells_become_their_blocks_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let cell = |blocks| {
+        tree(
+            &arena,
+            NodeValue::GridTableCell(NodeGridTableCell::new(0, 1, 1)),
+            blocks,
+        )
+    };
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::GridTable(Box::new(NodeGridTable::new(vec![GridTableColumn::new(
+                TableAlignment::None,
+                10,
+            )]))),
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::GridTableRow(GridTableSection::Head),
+                    vec![cell(vec![tree(
+                        &arena,
+                        NodeValue::Paragraph,
+                        vec![text(&arena, "h")],
+                    )])],
+                ),
+                tree(
+                    &arena,
+                    NodeValue::GridTableRow(GridTableSection::Body),
+                    vec![cell(vec![node(
+                        &arena,
+                        NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced(
+                            "x",
+                            "<img src=x onerror=alert(1)>\n",
+                        ))),
+                    )])],
+                ),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "h\n\n```x\n<img src=x onerror=alert(1)>\n```\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "code_block"]);
+}
+
+#[test]
+fn wikilink_url_pipe_in_table_cell_stays_in_url() {
+    for (label, cm) in [
+        (
+            "l",
+            "| [[a&#124;<img src=x onerror=alert(1)>\\|l]] |\n| --- |\n",
+        ),
+        (
+            "a|<img src=x onerror=alert(1)>",
+            "| [[a&#124;<img src=x onerror=alert(1)>]] |\n| --- |\n",
+        ),
+    ] {
+        let arena = Arena::new();
+        let mut options = Options::default();
+        options.extension.table = true;
+        options.extension.wikilinks_title_after_pipe = true;
+        options.render.r#unsafe = true;
+        let url = "a|<img src=x onerror=alert(1)>";
+        let root = one_cell_table(&arena, vec![wikilink(&arena, url, label)]);
+
+        let reparsed = reparse(&arena, root, &options, cm);
+
+        assert_kinds(reparsed, &[0, 0, 0], &["wikilink"]);
+        assert_node_eq(
+            reparsed,
+            &[0, 0, 0, 0],
+            &NodeValue::WikiLink(NodeWikiLink::new(url, false)),
+        );
+        assert_no_raw_html(reparsed);
+    }
+}

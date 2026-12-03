@@ -39,7 +39,6 @@ fn math_dollars_inline(markdown: &str, html: &str) {
 #[test_case("$$a!$$", "<p><math>a!</math></p>\n")]
 #[test_case("$$x$$", "<p><math>x</math></p>\n")]
 #[test_case("$$20,000 and $$30,000", "<p><math>20,000 and </math>30,000</p>\n")]
-#[test_case("test $$\n2+2\n$$", "<p>test <math>\n2+2\n</math></p>\n")]
 #[test_case(
     "$$22+1$$ and $$22 + a^2$$",
     "<p><math>22+1</math> and <math>22 + a^2</math></p>\n"
@@ -73,23 +72,49 @@ fn math_dollars_escapes(markdown: &str, html: &str) {
     html_opts!([extension.math_dollars], markdown, &result);
 }
 
-#[test_case("$a\nb$", "<p><math>a\nb</math></p>\n")]
+#[track_caller]
+fn math_line_endings(options: &Options, markdown: &str, parsed: &str, cm: &str, reparsed: &str) {
+    let math = |html: &str| {
+        html.replace("<math>", "<span data-math-style=\"inline\">")
+            .replace("<math:display>", "<span data-math-style=\"display\">")
+            .replace("</math>", "</span>")
+    };
+
+    html_opts_w(markdown, &math(parsed), false, options);
+    commonmark(markdown, cm, Some(options));
+    html_opts_w(cm, &math(reparsed), true, options);
+}
+
+#[test_case(
+    "$a\nb$",
+    "<p><math>a\nb</math></p>\n",
+    "$a b$\n",
+    "<p><math>a b</math></p>\n"
+)]
 #[test_case(
     "> $a\n> b$",
-    "<blockquote>\n<p><math>a\nb</math></p>\n</blockquote>\n"
+    "<blockquote>\n<p><math>a\nb</math></p>\n</blockquote>\n",
+    "> $a b$\n",
+    "<blockquote>\n<p><math>a b</math></p>\n</blockquote>\n"
 )]
-#[test_case("- $a\n  b$", "<ul>\n<li><math>a\nb</math></li>\n</ul>\n")]
-fn math_dollars_inline_keeps_line_endings(markdown: &str, html: &str) {
-    let result = html
-        .replace("<math>", "<span data-math-style=\"inline\">")
-        .replace("</math>", "</span>");
-
-    html_opts!([extension.math_dollars], markdown, &result);
-    html_opts!(
-        [extension.math_dollars, extension.math_latex],
-        markdown,
-        &result
-    );
+#[test_case(
+    "- $a\n  b$",
+    "<ul>\n<li><math>a\nb</math></li>\n</ul>\n",
+    "- $a b$\n",
+    "<ul>\n<li><math>a b</math></li>\n</ul>\n"
+)]
+#[test_case(
+    "test $$\n2+2\n$$",
+    "<p>test <math:display>\n2+2\n</math></p>\n",
+    "test $$ 2+2 $$\n",
+    "<p>test <math:display> 2+2 </math></p>\n"
+)]
+fn math_dollars_inline_keeps_line_endings(markdown: &str, parsed: &str, cm: &str, reparsed: &str) {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    math_line_endings(&options, markdown, parsed, cm, reparsed);
+    options.extension.math_latex = true;
+    math_line_endings(&options, markdown, parsed, cm, reparsed);
 }
 
 #[test_case("\\(a\\\\)b\\)", "<p><math:inline>a\\\\)b</math></p>\n")]
@@ -113,13 +138,17 @@ fn math_latex_keeps_form_escaped_backslash_before_dollar() {
     );
 }
 
-#[test_case("$$\n2+2\n4+4\n$$", "<p><math>\n2+2\n4+4\n</math></p>\n")]
-fn math_dollars_block(markdown: &str, html: &str) {
-    let result = html
-        .replace("<math>", "<span data-math-style=\"display\">")
-        .replace("</math>", "</span>");
-
-    html_opts!([extension.math_dollars], markdown, &result);
+#[test]
+fn math_dollars_block() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    math_line_endings(
+        &options,
+        "$$\n2+2\n4+4\n$$",
+        "<p><math:display>\n2+2\n4+4\n</math></p>\n",
+        "$$ 2+2 4+4 $$\n",
+        "<p><math:display> 2+2 4+4 </math></p>\n",
+    );
 }
 
 #[test_case("\\(2+2\\)", "<p><math>2+2</math></p>\n")]
@@ -137,13 +166,25 @@ fn math_latex_inline(markdown: &str, html: &str) {
 }
 
 #[test_case("\\[2+2\\]", "<p><math>2+2</math></p>\n")]
-#[test_case("\\[\n2+2\n\\]", "<p><math>\n2+2\n</math></p>\n")]
 fn math_latex_display(markdown: &str, html: &str) {
     let result = html
         .replace("<math>", "<span data-math-style=\"display\">")
         .replace("</math>", "</span>");
 
     html_opts!([extension.math_latex], markdown, &result);
+}
+
+#[test]
+fn math_latex_display_line_endings() {
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    math_line_endings(
+        &options,
+        "\\[\n2+2\n\\]",
+        "<p><math:display>\n2+2\n</math></p>\n",
+        "\\[ 2+2 \\]\n",
+        "<p><math:display> 2+2 </math></p>\n",
+    );
 }
 
 #[test_case("`\\(2+2\\)`", "<p><code>\\(2+2\\)</code></p>\n")]
@@ -438,12 +479,17 @@ fn math_dollars_block_standalone(markdown: &str, html: &str) {
     );
 }
 
-#[test_case(
-    "$$\n1\n2\n$$\n",
-    "<p><span data-math-style=\"display\">\n1\n2\n</span></p>\n"
-)]
-fn math_dollars_block_disabled(markdown: &str, html: &str) {
-    html_opts!([extension.math_dollars], markdown, html);
+#[test]
+fn math_dollars_block_disabled() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    math_line_endings(
+        &options,
+        "$$\n1\n2\n$$\n",
+        "<p><math:display>\n1\n2\n</math></p>\n",
+        "$$ 1 2 $$\n",
+        "<p><math:display> 1 2 </math></p>\n",
+    );
 }
 
 #[test_case("   $$\n    $$\n   $$\n", " $$\n")]
@@ -478,14 +524,16 @@ fn math_block_indented_container_roundtrip(input: &str) {
 #[test_case(false)]
 #[test_case(true)]
 fn math_block_latex_display_roundtrip(block: bool) {
-    html_opts!(
-        [
-            extension.math_latex = true,
-            extension.math_dollars = true,
-            extension.math_dollars_block = block
-        ],
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = block;
+    math_line_endings(
+        &options,
         "\\[\nx\n\\]\n",
-        "<p><span data-math-style=\"display\">\nx\n</span></p>\n"
+        "<p><math:display>\nx\n</math></p>\n",
+        if block { "\\[ x \\]\n" } else { "$$ x $$\n" },
+        "<p><math:display> x </math></p>\n",
     );
 }
 

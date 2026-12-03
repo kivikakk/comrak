@@ -94,6 +94,14 @@ pub fn normalize_code(v: &str) -> Cow<'_, str> {
     }
 }
 
+pub fn line_endings_to_spaces(v: &str) -> Cow<'_, str> {
+    if v.contains(['\r', '\n']) {
+        v.replace("\r\n", " ").replace(['\r', '\n'], " ").into()
+    } else {
+        v.into()
+    }
+}
+
 pub fn remove_trailing_blank_lines(line: &mut String) {
     line.truncate(trailing_blank_lines_pos(line));
 }

@@ -17,6 +17,7 @@ mod cancel;
 mod cjk_friendly_emphasis;
 mod code;
 mod commonmark;
+mod commonmark_constructed;
 mod compact_html;
 mod constructors;
 mod core;
