@@ -1,7 +1,7 @@
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
-    Ast, LineColumn, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock,
+    Ast, LineColumn, NodeBlockDirective, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock,
     NodeFootnoteDefinition, NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
     NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
 };
@@ -1364,4 +1364,56 @@ fn multiline_comment_omitted_when_disabled() {
         "p\n",
         &["paragraph"],
     );
+}
+
+fn directive_document<'a>(arena: &'a Arena<'a>, info: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::BlockDirective(Box::new(NodeBlockDirective::new(info))),
+            vec![tree(arena, NodeValue::Paragraph, vec![text(arena, "p")])],
+        )],
+    )
+}
+
+#[test]
+fn block_directive_info_is_encoded() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    options.render.r#unsafe = true;
+    let info = ":x\n<script>alert(1)</script>\r&#58;\\";
+    let root = directive_document(&arena, info);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "::: :x&#10;<script>alert(1)</script>&#13;&amp;#58;\\\\\np\n\n:::\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_directive"]);
+    assert_kinds(reparsed, &[0], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0],
+        &NodeValue::BlockDirective(Box::new(NodeBlockDirective {
+            fence_length: 3,
+            ..NodeBlockDirective::new(info)
+        })),
+    );
+}
+
+#[test]
+fn block_directive_becomes_its_children_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = directive_document(&arena, "<img src=x onerror=alert(1)>");
+
+    let reparsed = reparse(&arena, root, &options, "p\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
 }

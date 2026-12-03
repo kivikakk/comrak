@@ -1758,6 +1758,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_block_directive(&mut self, nbd: &NodeBlockDirective, entering: bool) -> fmt::Result {
+        if !self.options.extension.block_directive {
+            return Ok(());
+        }
         if entering {
             let fence = ":".repeat(nbd.fence_length.max(3));
             if self.callout_title_depth > 0 {
@@ -1767,12 +1770,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     write!(self, "{fence}")?;
                     self.write_title_info(&nbd.info, true, false)?;
                 }
-            } else if nbd.info.is_empty() {
-                writeln!(self, "{fence}")?;
-            } else if nbd.info.starts_with(':') {
-                writeln!(self, "{fence} {}", nbd.info)?;
             } else {
-                writeln!(self, "{fence}{}", nbd.info)?;
+                write!(self, "{fence}")?;
+                if nbd.info.starts_with(':') {
+                    write!(self, " ")?;
+                }
+                self.write_title_info(&nbd.info, false, false)?;
+                writeln!(self)?;
             }
             self.begin_content = true;
         } else if self.callout_title_depth == 0 {
