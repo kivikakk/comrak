@@ -9,11 +9,13 @@ use std::str;
 
 use crate::Arena;
 use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace, isspace_char};
+use crate::entity;
 use crate::nodes::{
     CalloutFold, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective, NodeCallout,
     NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock,
     NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
+use crate::parser::AutolinkType;
 use crate::parser::block_ids;
 use crate::parser::options::{Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
@@ -1786,7 +1788,23 @@ fn is_autolink(node: Node<'_>, nl: &NodeLink) -> bool {
         },
     };
 
-    trim_start_match(&nl.url, "mailto:") == link_text
+    let candidate = trim_start_match(&nl.url, "mailto:");
+    if candidate != link_text {
+        return false;
+    }
+
+    let delimited = format!("{candidate}>");
+    let kind = match scanners::autolink_uri(&delimited) {
+        Some(len) if len == delimited.len() => AutolinkType::Uri,
+        Some(_) => return false,
+        None if scanners::autolink_email(&delimited) == Some(delimited.len()) => {
+            AutolinkType::Email
+        }
+        None => return false,
+    };
+
+    strings::clean_autolink(candidate, kind) == nl.url
+        && entity::unescape_html(candidate) == candidate
 }
 
 #[cfg(feature = "attributes")]

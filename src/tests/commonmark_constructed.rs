@@ -731,3 +731,113 @@ fn math_does_not_wrap() {
         Some(&options),
     );
 }
+
+#[test]
+fn autolink_form_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            link(&arena, "http://a?b=1&c=2", "", "http://a?b=1&c=2"),
+            text(&arena, " "),
+            link(&arena, "mailto:a@b.c", "", "a@b.c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "<http://a?b=1&c=2> <a@b.c>\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("http://a?b=1&c=2", ""))),
+    );
+    assert_node_eq(
+        reparsed,
+        &[0, 2],
+        &NodeValue::Link(Box::new(NodeLink::new("mailto:a@b.c", ""))),
+    );
+}
+
+#[test]
+fn autolink_form_not_used_when_url_ends_early() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let url = "http://a><img src=x onerror=alert(1)";
+    let root = document_paragraph(&arena, vec![link(&arena, url, "", url)]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[http://a\\>\\<img src=x onerror=alert(1)](http://a\\>\\<img%20src=x%20onerror=alert\\(1\\))\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text(url.into()));
+}
+
+#[test]
+fn autolink_form_not_used_when_url_has_line_ending() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let url = "http://a\r<script>alert(1)</script>";
+    let root = document_paragraph(&arena, vec![link(&arena, url, "", url)]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[http://a&#13;\\<script\\>alert(1)\\</script\\>](http://a%0D\\<script\\>alert\\(1\\)\\</script\\>)\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text(url.into()));
+}
+
+#[test]
+fn autolink_form_not_used_when_url_has_entity() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "http://a&amp;b", "", "http://a&amp;b")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[http://a\\&amp;b](http://a&amp;amp;b)\n",
+    );
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("http://a&amp;b", ""))),
+    );
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0],
+        &NodeValue::Text("http://a&amp;b".into()),
+    );
+}
+
+#[test]
+fn autolink_form_not_used_when_mailto_drops() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "mailto:x:y", "", "x:y")]);
+
+    let reparsed = reparse(&arena, root, &options, "[x:y](mailto:x:y)\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("mailto:x:y", ""))),
+    );
+}
