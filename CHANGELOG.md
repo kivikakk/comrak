@@ -17,6 +17,73 @@ Behind the scenes:
 
 -->
 
+# [v1.3.0] - 2026-12-03
+
+First up, we have two external advisories being published with their fixes this release.  Additionally, someone decided to run Mythos on Comrak, meaning we found even more quadratic bugs! (:
+
+There's also some new specs, features, and lots of fixes and cleanups all over the codebase from a wide range of contributors!
+
+Enjoy. :)
+
+Security:
+
+* Fix `format_commonmark` writing out CommonMark that reads back as a different document, published as [GHSA-4ph3-gfgp-5p93](https://github.com/kivikakk/comrak/security/advisories/GHSA-4ph3-gfgp-5p93).
+  * An entity in a link URL or title was decoded on reading, and a lone CR in a code block escaped its container; given untrusted input, and output later rendered with `unsafe`, that's HTML injection!  The entity case was easy to hit: `[t](javascript&amp;#58;alert(1))` read and written back out became a `javascript:` link. Comrak's own HTML formatter was unaffected. (reported by @enstyled, fixed by @kivikakk in https://github.com/kivikakk/comrak/pull/968)
+  * Looking further, we found and fixed many more cases of the same kind: line endings in link titles, wikilink URLs, code spans, callout titles and block directive info; autolinks whose URL would end early; footnote labels, block IDs, OFM comments, front matter, callout headers, shortcodes, escaped tags, escapes and attributes that wouldn't parse back; colon runs inside block directives; wikilink URL pipes in tables; and braces in text with HEEx.
+  * Where something can't be written such that it reads back, the CommonMark formatter now writes it as text, writes just its children, or drops it. The same goes for nodes whose extension is disabled: a wikilink becomes a link, a table's cells become paragraphs, a callout becomes a block quote, etc.
+* Fix quadratic time on unmatched HEEx inline openers, published as [GHSA-3cq8-vvcj-gq29](https://github.com/kivikakk/comrak/security/advisories/GHSA-3cq8-vvcj-gq29). (reported by @mappygrid, fixed by @kivikakk with @mappygrid and @leandrocp in https://github.com/kivikakk/comrak/pull/969)
+* Fix quadratic cases present since before v1. (by @kivikakk in https://github.com/kivikakk/comrak/pull/969)
+  * Link reference definitions with colliding hashes (present with no extensions turned on!); smart quotes past other quote, emphasis or spoiler openers; and long HEEx block tag names.
+* Further limit CommonMark output amplification. (by @kivikakk in https://github.com/kivikakk/comrak/pull/969)
+  * The CommonMark formatter now writes lazy continuation lines under long prefixes for every line ending in a paragraph or setext heading, including those inside inline HTML and HEEx. Setext headings regressed in 1.2.0; 20 KB of input could produce 50 MB (!).
+
+Parser changes:
+
+* Spoilers no longer need flanking: `|| test ||`, `(|| x ||)` and `a||b||c` are all spoilers now, per Discord, and `||` is now correctly exempt from the rule of 3. (by @liamwhite in https://github.com/kivikakk/comrak/pull/962 and https://github.com/kivikakk/comrak/pull/964)
+* Block directives allow `:` in the info string, such that `:::toggle Day 1: arrival` begins one. (reported by @bennobuilder in https://github.com/kivikakk/comrak/issues/967, fixed by @kivikakk in dfbabdbd)
+* The default info string is trimmed, and one of only whitespace is considered empty. (by @kivikakk in https://github.com/kivikakk/comrak/pull/955)
+* `parse.escaped_char_spans` keeps `Escaped` nodes in wikilink labels too, and their text's sourcepos covers only the escaped character. (by @kivikakk in https://github.com/kivikakk/comrak/pull/957)
+
+New APIs:
+
+* Add the `serde` feature, which derives `Serialize` and `Deserialize` for AST nodes and options. (by @jeremy-code in https://github.com/kivikakk/comrak/pull/963)
+
+Bug fixes:
+
+* An ordered list marker at the very end of the input, with no line ending (`1.`), now starts an empty list item. (by @kivikakk in https://github.com/kivikakk/comrak/pull/970)
+  * It used to be treated as continuation text!
+* `&#xE000;`, the first code point after the UTF-16 surrogates, no longer decodes to U+FFFD. (by @liamwhite in https://github.com/kivikakk/comrak/pull/958)
+* `full_info_string` only skips spaces and tabs after the language, keeping other whitespace in `data-meta`. (by @kivikakk in https://github.com/kivikakk/comrak/pull/959)
+* Compact HTML keeps the newline between tight text and a raw HTML or HEEx block. (by @kivikakk in https://github.com/kivikakk/comrak/pull/954)
+* The CommonMark formatter:
+  * never wraps inside tables, which `width` could break; (by @kivikakk in https://github.com/kivikakk/comrak/pull/968)
+  * keeps blocks in tight description details together; (by @kivikakk in https://github.com/kivikakk/comrak/pull/954)
+  * escapes code block info strings, and roundtrips indented code blocks with a default info string; (by @kivikakk in https://github.com/kivikakk/comrak/pull/955)
+  * keeps escaped characters in single-part wikilinks; (by @kivikakk in https://github.com/kivikakk/comrak/pull/957)
+  * writes breaks as a backslash with `hardbreaks`, giving output that is interpreted the same _without_ the option; (by @kivikakk in https://github.com/kivikakk/comrak/pull/961)
+  * no longer panics on an empty code span literal. (by @kivikakk in https://github.com/kivikakk/comrak/pull/968)
+
+Dependency updates:
+
+* Bump bon from 3.9.3 to 3.10.0. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/951)
+* Bump serde from 1.0.228 to 1.0.229. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/966)
+* Bump serde_json from 1.0.149 to 1.0.151. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/965)
+
+Documentation:
+
+* Document compact HTML, the default info string, escaped character spans, the full info string, and hardbreaks with care. (by @kivikakk in https://github.com/kivikakk/comrak/pull/954, https://github.com/kivikakk/comrak/pull/955, https://github.com/kivikakk/comrak/pull/957, https://github.com/kivikakk/comrak/pull/959, https://github.com/kivikakk/comrak/pull/961)
+* Document OFM callouts with care. (by @szdytom in https://github.com/kivikakk/comrak/pull/952)
+* Correct the rustdoc for `description_lists` and `render.full_info_string`, and the CLI help for `--full-info-string`. (by @kivikakk in 063f1853, https://github.com/kivikakk/comrak/pull/959, and https://github.com/kivikakk/comrak/pull/961)
+* Update the LLM policy in the README and `CONTRIBUTING.md`. (97b02579)
+
+Behind the scenes:
+
+* Simplify string helpers and entity parsing. (by @liamwhite in https://github.com/kivikakk/comrak/pull/953, https://github.com/kivikakk/comrak/pull/956, https://github.com/kivikakk/comrak/pull/958, https://github.com/kivikakk/comrak/pull/960)
+
+
+Diff: https://github.com/kivikakk/comrak/compare/v1.2.0...v1.3.0
+
+
 # [v1.2.0] - 2026-11-23
 
 We have two exciting bits of news today: there's some new quadratic features, which I've decided I don't like and am addressing (they are not features, they are bugs), and some newly specced extensions.
