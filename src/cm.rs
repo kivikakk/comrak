@@ -613,6 +613,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::Image(ref nl) => self.format_image(node, nl, entering)?,
             #[cfg(feature = "shortcodes")]
             NodeValue::ShortCode(ref ne) => self.format_shortcode(ne, entering)?,
+            NodeValue::Table(..) | NodeValue::TableRow(..) if !self.options.extension.table => (),
+            NodeValue::TableCell if !self.options.extension.table => {
+                self.format_paragraph(entering)
+            }
             NodeValue::Table(..) => self.format_table(entering),
             NodeValue::TableRow(..) => self.format_table_row(entering)?,
             NodeValue::TableCell => self.format_table_cell(node, entering)?,

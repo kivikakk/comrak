@@ -2393,3 +2393,66 @@ fn block_directive_fence_outlasts_nested_directives() {
     assert_kinds(reparsed, &[], &["block_directive"]);
     assert_kinds(reparsed, &[0], &["block_directive", "paragraph"]);
 }
+
+#[test]
+fn table_cells_become_paragraphs_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.render.r#unsafe = true;
+    let name = "|<javascript:alert(1)>";
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(
+                &arena,
+                NodeValue::Table(Box::new(NodeTable::new(vec![
+                    TableAlignment::None,
+                    TableAlignment::None,
+                ]))),
+                vec![tree(
+                    &arena,
+                    NodeValue::TableRow(NodeTableRow::new(true)),
+                    vec![
+                        tree(
+                            &arena,
+                            NodeValue::TableCell,
+                            vec![text(&arena, "<img src=x onerror=alert(1)>")],
+                        ),
+                        tree(
+                            &arena,
+                            NodeValue::TableCell,
+                            vec![node(
+                                &arena,
+                                NodeValue::FootnoteReference(Box::new(NodeFootnoteReference::new(
+                                    name,
+                                ))),
+                            )],
+                        ),
+                    ],
+                )],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new(name)),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\<img src=x onerror=alert(1)\\>\n\n[^|<javascript:alert(1)>]\n\n[^|<javascript:alert(1)>]:\n    d\n",
+    );
+
+    assert_kinds(
+        reparsed,
+        &[],
+        &["paragraph", "paragraph", "footnote_definition"],
+    );
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_kinds(reparsed, &[1], &["footnote_reference"]);
+}
