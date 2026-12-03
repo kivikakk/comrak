@@ -106,6 +106,13 @@ fn commonmark_multiline_heading_stays_setext(input: &str, cm: &str, expected: &s
     html(input, expected);
 }
 
+#[test]
+fn commonmark_heading_with_multiline_inline_html_stays_setext() {
+    let input = "a <!--\nb\n-->\n===\n";
+    commonmark(input, input, None);
+    html_opts!([render.r#unsafe], input, "<h1>a <!--\nb\n--></h1>\n");
+}
+
 #[test_case(
     "-\n\n- a\n",
     "- \n\n- a\n",
@@ -453,5 +460,83 @@ fn commonmark_prefixes_blank_line_after_block_ending_in_newline() {
         "> a\n>\n> <div>\n> </div>\n>\n> e\n",
         "> a\n> \n> <div>\n> </div>\n> \n> e\n",
         None,
+    );
+}
+
+#[track_caller]
+fn commonmark_reads_back(input: &str, expected: &str, options: &Options) {
+    commonmark(input, expected, Some(options));
+    assert_eq!(
+        markdown_to_html(expected, options),
+        markdown_to_html(input, options)
+    );
+}
+
+#[test]
+fn commonmark_indents_lazy_continuations() {
+    let options = Options::default();
+    let quotes = "> ".repeat(40);
+
+    commonmark_reads_back(
+        &format!("{quotes}a\nb\n"),
+        &format!("{quotes}a\n    b\n"),
+        &options,
+    );
+    commonmark_reads_back(
+        &format!("10. {quotes}a\nb\n"),
+        &format!("10. {quotes}a\n        b\n"),
+        &options,
+    );
+    commonmark_reads_back(
+        &format!("> - {quotes}a\nb\n"),
+        &format!("> - {quotes}a\n    b\n"),
+        &options,
+    );
+}
+
+#[test]
+fn commonmark_lazy_continuations_stay_in_their_paragraph() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let quotes = "> ".repeat(40);
+
+    commonmark_reads_back(
+        &format!("{quotes}a\n{quotes}<b>\n"),
+        &format!("{quotes}a\n    <b>\n"),
+        &options,
+    );
+    commonmark_reads_back(
+        &format!("{quotes}a <!--\n{quotes}*\n{quotes}-->\n"),
+        &format!("{quotes}a <!--\n    *\n    -->\n"),
+        &options,
+    );
+    commonmark_reads_back(
+        &format!("- {quotes}a <!--\n  {quotes}*\n  {quotes}-->\n"),
+        &format!("- {quotes}a <!--\n      *\n      -->\n"),
+        &options,
+    );
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn commonmark_lazy_continuations_stay_in_their_paragraph_before_heex() {
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let quotes = "> ".repeat(40);
+
+    commonmark_reads_back(
+        &format!("{quotes}a\n{quotes}{{x}}\n"),
+        &format!("{quotes}a\n    {{x}}\n"),
+        &options,
+    );
+    commonmark_reads_back(
+        &format!("{quotes}a\n{quotes}<%= x %>\n"),
+        &format!("{quotes}a\n    <%= x %>\n"),
+        &options,
+    );
+    commonmark_reads_back(
+        &format!("{quotes}a {{\n{quotes}{{x}}\n{quotes}}}\n"),
+        &format!("{quotes}a {{\n    {{x}}\n    }}\n"),
+        &options,
     );
 }

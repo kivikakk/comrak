@@ -43,7 +43,7 @@ use crate::scanners;
 use crate::strings::{self, Case, split_off_front_matter};
 
 pub(crate) const TAB_STOP: usize = 4;
-const CODE_INDENT: usize = 4;
+pub(crate) const CODE_INDENT: usize = 4;
 
 // Very deeply nested lists can cause quadratic performance issues.
 // This limits the ancestor count for lists, footnote definitions,

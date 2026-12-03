@@ -726,22 +726,110 @@ fn pathological_footnote_nesting_blank_lines() {
     assert_eq!(html.matches("<li id=\"fn-a\">").count(), 1);
 }
 
+fn lazily_continued_commonmark(input: &str, options: &Options) -> String {
+    let output = markdown_to_commonmark(input, options);
+    assert!(output.len() < 4 * input.len());
+    output
+}
+
+fn commonmark_continues_lazily(input: &str, options: &Options) {
+    let output = lazily_continued_commonmark(input, options);
+    assert_eq!(
+        markdown_to_html(&output, options),
+        markdown_to_html(input, options)
+    );
+}
+
+fn unsafe_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    options
+}
+
 #[test]
 #[timeout(4000)]
 fn pathological_commonmark_lazy_continuation() {
     let n = 5_000;
     let input = format!("{} a\n{}", ">".repeat(n), "b\n".repeat(n));
 
-    let arena = Arena::new();
-    let options = Options::default();
-    let root = parse_document(&arena, &input, &options);
-    let mut output = String::new();
-    cm::format_document(root, &options, &mut output).unwrap();
-    assert!(output.len() < 4 * input.len());
-    assert_eq!(
-        markdown_to_html(&output, &options),
-        markdown_to_html(&input, &options)
+    commonmark_continues_lazily(&input, &Options::default());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_continuation_in_wide_list_items() {
+    let n = 5_000;
+    let input = format!(
+        "{}{} a\n{}",
+        "123456789.    ".repeat(8),
+        ">".repeat(n),
+        "b\n".repeat(n)
     );
+
+    commonmark_continues_lazily(&input, &Options::default());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_inline_html_comment() {
+    let n = 5_000;
+    let input = format!("{} x <!--\n{}-->\n", ">".repeat(n), "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &unsafe_options());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_inline_html_attribute() {
+    let n = 5_000;
+    let input = format!("{} x <a b=\"\n{}\">\n", ">".repeat(n), "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &unsafe_options());
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_heex_inline() {
+    let n = 5_000;
+    let input = format!("{} x {{\n{}}}\n", ">".repeat(n), "b\n".repeat(n));
+
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    commonmark_continues_lazily(&input, &options);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_setext_heading() {
+    let n = 5_000;
+    let quotes = ">".repeat(n);
+    let input = format!("{quotes} a\n{}{quotes} ===\n", "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &Options::default());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_setext_heading_wrapped() {
+    let n = 5_000;
+    let quotes = ">".repeat(n);
+    let input = format!("{quotes} a\n{}{quotes} ===\n", "b\n".repeat(n));
+
+    let mut options = Options::default();
+    options.render.width = 20;
+    let output = lazily_continued_commonmark(&input, &options);
+    assert_eq!(markdown_to_commonmark(&output, &options), output);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_setext_heading_inline_html() {
+    let n = 5_000;
+    let quotes = ">".repeat(n);
+    let input = format!("{quotes} a <!--\n{}-->\n{quotes} ===\n", "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &unsafe_options());
 }
 
 #[test]
