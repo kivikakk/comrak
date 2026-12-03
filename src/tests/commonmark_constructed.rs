@@ -1,9 +1,9 @@
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
-    Ast, LineColumn, NodeCode, NodeCodeBlock, NodeFootnoteDefinition, NodeFootnoteReference,
-    NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeTable, NodeTableRow,
-    NodeWikiLink, TableAlignment,
+    Ast, LineColumn, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock,
+    NodeFootnoteDefinition, NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
+    NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
 };
 
 use super::*;
@@ -1232,5 +1232,136 @@ fn wikilink_label_with_non_text_children_becomes_text_in_table() {
         reparsed,
         &[0, 0, 0, 0],
         &NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+    );
+}
+
+fn comments_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.ofm_comments = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[track_caller]
+fn assert_inline_comment(options: &Options, literal: &str, cm: &str, kinds: &[&str]) {
+    let arena = Arena::new();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a "),
+            node(&arena, NodeValue::CommentInline(NodeComment::new(literal))),
+            text(&arena, " b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], kinds);
+}
+
+#[test]
+fn inline_comment_kept_when_it_reads_back() {
+    assert_inline_comment(
+        &comments_options(),
+        "x % y",
+        "a %%x % y%% b\n",
+        &["text", "comment", "text"],
+    );
+}
+
+#[test]
+fn inline_comment_omitted_when_it_cannot_read_back() {
+    let options = comments_options();
+    for literal in [
+        "a%%<img src=x onerror=alert(1)>",
+        "x\n<script>alert(1)</script>",
+        "x\r<script>alert(1)</script>",
+        "x%",
+    ] {
+        assert_inline_comment(&options, literal, "a  b\n", &["text"]);
+    }
+}
+
+#[test]
+fn inline_comment_omitted_when_disabled() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    assert_inline_comment(
+        &options,
+        "<img src=x onerror=alert(1)>",
+        "a  b\n",
+        &["text"],
+    );
+}
+
+#[track_caller]
+fn assert_multiline_comment(
+    options: &Options,
+    comment: NodeCommentBlock,
+    cm: &str,
+    kinds: &[&str],
+) {
+    let arena = Arena::new();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(&arena, NodeValue::MultilineComment(comment)),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[], kinds);
+}
+
+#[test]
+fn multiline_comment_kept_when_it_reads_back() {
+    let options = comments_options();
+    assert_multiline_comment(
+        &options,
+        NodeCommentBlock::new("\na % b\n"),
+        "%%\na % b\n%%p\n",
+        &["comment", "paragraph"],
+    );
+    assert_multiline_comment(
+        &options,
+        NodeCommentBlock {
+            closed: false,
+            ..NodeCommentBlock::new("\na\n")
+        },
+        "%%\na\n%%p\n",
+        &["comment", "paragraph"],
+    );
+}
+
+#[test]
+fn multiline_comment_omitted_when_it_cannot_read_back() {
+    let options = comments_options();
+    for literal in [
+        "\na%%\n<script>alert(1)</script>\n",
+        "%\n<script>alert(1)</script>\n",
+        "\na%",
+    ] {
+        assert_multiline_comment(
+            &options,
+            NodeCommentBlock::new(literal),
+            "p\n",
+            &["paragraph"],
+        );
+    }
+}
+
+#[test]
+fn multiline_comment_omitted_when_disabled() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    assert_multiline_comment(
+        &options,
+        NodeCommentBlock::new("\n<script>alert(1)</script>\n"),
+        "p\n",
+        &["paragraph"],
     );
 }

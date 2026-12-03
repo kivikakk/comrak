@@ -645,12 +645,18 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 }
             }
             NodeValue::CommentInline(ref comment) => {
-                if entering {
+                if entering
+                    && self.options.extension.ofm_comments
+                    && inline_comment_holds(&comment.literal)
+                {
                     write!(self, "%%{}%%", comment.literal)?;
                 }
             }
             NodeValue::MultilineComment(ref comment) => {
-                if entering {
+                if entering
+                    && self.options.extension.ofm_comments
+                    && multiline_comment_holds(&comment.literal)
+                {
                     let first_in_list_item = node.previous_sibling().is_none()
                         && parent_node.is_some_and(|parent| {
                             node_matches!(parent, NodeValue::Item(..) | NodeValue::TaskItem(..))
@@ -659,7 +665,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         self.blankline();
                     }
                     write!(self, "%%{}", comment.literal)?;
-                    if comment.closed {
+                    if comment.closed || node.next_sibling().is_some() {
                         write!(self, "%%")?;
                     }
                 }
@@ -2073,6 +2079,15 @@ fn latex_math_holds(literal: &str, display_math: bool) -> bool {
         }
     }
     !literal.is_empty() && i == literal.len()
+}
+
+fn inline_comment_holds(literal: &str) -> bool {
+    !literal.contains(['\n', '\r']) && !literal.contains("%%") && !literal.ends_with('%')
+}
+
+fn multiline_comment_holds(literal: &str) -> bool {
+    let first_line = literal.split(['\n', '\r']).next().unwrap();
+    !first_line.contains('%') && !literal.contains("%%") && !literal.ends_with('%')
 }
 
 fn footnote_label(name: &str, extension: &Extension) -> Option<String> {
