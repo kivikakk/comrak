@@ -11,6 +11,8 @@ use crate::nodes::{
 use crate::nodes::Attributes;
 #[cfg(feature = "shortcodes")]
 use crate::nodes::NodeShortCode;
+#[cfg(feature = "grid_table")]
+use crate::nodes::{GridTableColumn, GridTableSection, NodeGridTable, NodeGridTableCell};
 
 use super::*;
 
@@ -2455,4 +2457,61 @@ fn table_cells_become_paragraphs_when_disabled() {
     );
     assert_kinds(reparsed, &[0], &["text"]);
     assert_kinds(reparsed, &[1], &["footnote_reference"]);
+}
+
+#[cfg(feature = "grid_table")]
+#[test]
+fn grid_table_cells_become_their_blocks_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let cell = |blocks| {
+        tree(
+            &arena,
+            NodeValue::GridTableCell(NodeGridTableCell::new(0, 1, 1)),
+            blocks,
+        )
+    };
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::GridTable(Box::new(NodeGridTable::new(vec![GridTableColumn::new(
+                TableAlignment::None,
+                10,
+            )]))),
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::GridTableRow(GridTableSection::Head),
+                    vec![cell(vec![tree(
+                        &arena,
+                        NodeValue::Paragraph,
+                        vec![text(&arena, "h")],
+                    )])],
+                ),
+                tree(
+                    &arena,
+                    NodeValue::GridTableRow(GridTableSection::Body),
+                    vec![cell(vec![node(
+                        &arena,
+                        NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced(
+                            "x",
+                            "<img src=x onerror=alert(1)>\n",
+                        ))),
+                    )])],
+                ),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "h\n\n```x\n<img src=x onerror=alert(1)>\n```\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "code_block"]);
 }

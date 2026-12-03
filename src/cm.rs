@@ -621,6 +621,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::TableRow(..) => self.format_table_row(entering)?,
             NodeValue::TableCell => self.format_table_cell(node, entering)?,
             #[cfg(feature = "grid_table")]
+            NodeValue::GridTable(..) | NodeValue::GridTableRow(..)
+                if !self.options.extension.grid_table => {}
+            #[cfg(feature = "grid_table")]
             NodeValue::GridTable(..) => {
                 self.format_grid_table(node)?;
                 return Ok(false);
