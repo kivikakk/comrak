@@ -1007,3 +1007,14 @@ fn pathological_grid_table_consecutive_in_tight_list() {
     let html = markdown_to_html(&commonmark, &options);
     assert_eq!(html.matches("<table>").count(), n);
 }
+
+#[test]
+#[timeout(4000)]
+fn pathological_reference_label_hash_collisions() {
+    let n = 60_000;
+    let input: String = (0..n)
+        .map(|i| format!("[xdkr6g0l4hubvjx9{i:08}wcarad2o]:u\n"))
+        .collect();
+
+    assert_eq!(markdown_to_html(&input, &Options::default()), "");
+}

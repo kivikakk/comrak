@@ -2,7 +2,7 @@ mod cjk;
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::convert::TryFrom;
 use std::ops::Range;
 use std::str;
@@ -2501,7 +2501,7 @@ fn match_brackets(input: &str) -> FxHashMap<usize, usize> {
 }
 
 pub struct RefMap {
-    map: FxHashMap<String, RefMapEntry>,
+    map: HashMap<String, RefMapEntry>,
     pub(crate) max_ref_size: usize,
     ref_size: Cell<usize>,
 }
@@ -2514,7 +2514,7 @@ struct RefMapEntry {
 impl RefMap {
     pub fn new() -> Self {
         Self {
-            map: FxHashMap::default(),
+            map: HashMap::new(),
             max_ref_size: usize::MAX,
             ref_size: Cell::new(0),
         }
