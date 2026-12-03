@@ -570,3 +570,164 @@ fn code_span_does_not_wrap() {
         Some(&options),
     );
 }
+
+fn math_paragraph<'a>(arena: &'a Arena<'a>, literal: &str, display_math: bool) -> Node<'a> {
+    document_paragraph(
+        arena,
+        vec![
+            text(arena, "a "),
+            node(arena, NodeValue::Math(NodeMath::new(literal, display_math))),
+        ],
+    )
+}
+
+#[track_caller]
+fn assert_math_survives(
+    options: &Options,
+    literal: &str,
+    display_math: bool,
+    cm: &str,
+    reparsed_literal: &str,
+) {
+    let arena = Arena::new();
+    let root = math_paragraph(&arena, literal, display_math);
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[0], &["text", "math"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::Math(NodeMath::new(reparsed_literal, display_math)),
+    );
+}
+
+#[track_caller]
+fn assert_math_becomes_text(
+    options: &Options,
+    literal: &str,
+    display_math: bool,
+    cm: &str,
+    reparsed_text: &str,
+) {
+    let arena = Arena::new();
+    let root = math_paragraph(&arena, literal, display_math);
+
+    let reparsed = reparse(&arena, root, options, cm);
+
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(reparsed_text.to_string().into()),
+    );
+}
+
+#[test]
+fn math_with_unescaped_dollar_becomes_text_without_latex() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.render.r#unsafe = true;
+
+    assert_math_becomes_text(
+        &options,
+        "x$<img src=x onerror=alert(1)>",
+        false,
+        "a \\$x\\$\\<img src=x onerror=alert(1)\\>\\$\n",
+        "a $x$<img src=x onerror=alert(1)>$",
+    );
+    assert_math_becomes_text(
+        &options,
+        "x$$<img src=x onerror=alert(1)>",
+        true,
+        "a \\$\\$x\\$\\$\\<img src=x onerror=alert(1)\\>\\$\\$\n",
+        "a $$x$$<img src=x onerror=alert(1)>$$",
+    );
+}
+
+#[test]
+fn math_with_unescaped_dollar_uses_latex() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_latex = true;
+
+    assert_math_survives(&options, "x$y", false, "a \\(x$y\\)\n", "x$y");
+    assert_math_survives(&options, "x$$y", true, "a \\[x$$y\\]\n", "x$$y");
+}
+
+#[test]
+fn math_with_latex_closer_becomes_text_without_dollars() {
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    options.render.r#unsafe = true;
+
+    assert_math_becomes_text(
+        &options,
+        "x\\)<img src=x onerror=alert(1)>",
+        false,
+        "a $x\\\\)\\<img src=x onerror=alert(1)\\>$\n",
+        "a $x\\)<img src=x onerror=alert(1)>$",
+    );
+    assert_math_becomes_text(&options, "x\\", true, "a $$x\\\\$$\n", "a $$x\\$$");
+}
+
+#[test]
+fn math_with_latex_closer_uses_dollars() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_latex = true;
+
+    assert_math_survives(&options, "x\\)y", false, "a $x\\)y$\n", "x\\)y");
+}
+
+#[test]
+fn math_becomes_text_without_math_extensions() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+
+    assert_math_becomes_text(
+        &options,
+        "<img src=x onerror=alert(1)>",
+        false,
+        "a $\\<img src=x onerror=alert(1)\\>$\n",
+        "a $<img src=x onerror=alert(1)>$",
+    );
+}
+
+#[test]
+fn math_line_endings_become_spaces() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.render.r#unsafe = true;
+
+    assert_math_survives(
+        &options,
+        "x\n<script>alert(1)</script>\r# y",
+        false,
+        "a $x <script>alert(1)</script> # y$\n",
+        "x <script>alert(1)</script> # y",
+    );
+    assert_math_survives(&options, "\r\n- x\n\n", true, "a $$ - x  $$\n", " - x  ");
+}
+
+#[test]
+fn display_math_with_escaped_dollar_pair_survives() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+
+    assert_math_survives(&options, "\\$$x", true, "a $$\\$$x$$\n", "\\$$x");
+}
+
+#[test]
+fn math_does_not_wrap() {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.render.width = 20;
+    options.render.r#unsafe = true;
+
+    commonmark(
+        "$aaaaaaaaaaaaaaaaaa <script>alert(1)</script>$ b\n",
+        "$aaaaaaaaaaaaaaaaaa <script>alert(1)</script>$\nb\n",
+        Some(&options),
+    );
+}

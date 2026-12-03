@@ -1508,33 +1508,45 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_math(&mut self, math: &NodeMath, node: Node<'a>, entering: bool) -> fmt::Result {
-        if entering {
-            let literal = &math.literal;
-            if !math.dollar_math {
-                self.output("$", false, Escaping::Literal)?;
-                self.write_code_span(literal)?;
-                return self.output("$", false, Escaping::Literal);
-            }
-            let latex = self.options.extension.math_latex
-                && ((math.display_math && self.options.extension.math_dollars_block)
-                    || !(self.options.extension.math_dollars
-                        && dollar_math_holds(
-                            math,
-                            node.next_sibling(),
-                            self.options.extension.math_code,
-                        )));
-            let (start_fence, end_fence) = match (math.display_math, latex) {
-                (true, true) => ("\\[", "\\]"),
-                (false, true) => ("\\(", "\\)"),
-                (true, false) => ("$$", "$$"),
-                (false, false) => ("$", "$"),
-            };
-
-            self.output(start_fence, false, Escaping::Literal)?;
-            self.output(literal, true, Escaping::Literal)?;
-            self.output(end_fence, false, Escaping::Literal)?;
+        if !entering {
+            return Ok(());
         }
-        Ok(())
+
+        if !math.dollar_math {
+            self.output("$", false, Escaping::Literal)?;
+            self.write_code_span(&math.literal)?;
+            return self.output("$", false, Escaping::Literal);
+        }
+
+        let literal = &*strings::line_endings_to_spaces(&math.literal);
+        let extension = &self.options.extension;
+        let dollars = extension.math_dollars
+            && dollar_math_holds(
+                literal,
+                math.display_math,
+                node.next_sibling(),
+                extension.math_code,
+            );
+        let latex = extension.math_latex && latex_math_holds(literal, math.display_math);
+        let use_latex = latex && ((math.display_math && extension.math_dollars_block) || !dollars);
+        let (start_fence, end_fence) = match (math.display_math, use_latex) {
+            (true, true) => ("\\[", "\\]"),
+            (false, true) => ("\\(", "\\)"),
+            (true, false) => ("$$", "$$"),
+            (false, false) => ("$", "$"),
+        };
+
+        if use_latex || dollars {
+            self.output(start_fence, false, Escaping::Literal)?;
+            self.output(literal, false, Escaping::Literal)?;
+            self.output(end_fence, false, Escaping::Literal)
+        } else {
+            self.output(
+                &format!("{start_fence}{literal}{end_fence}"),
+                false,
+                Escaping::Normal,
+            )
+        }
     }
 
     fn format_math_block(
@@ -1936,18 +1948,16 @@ pub fn escape_link_destination(url: &str) -> String {
     result
 }
 
-fn dollar_math_holds(math: &NodeMath, next: Option<Node<'_>>, math_code: bool) -> bool {
-    let literal = math.literal.as_bytes();
+fn dollar_math_holds(
+    literal: &str,
+    display_math: bool,
+    next: Option<Node<'_>>,
+    math_code: bool,
+) -> bool {
+    let literal = literal.as_bytes();
     let (Some(&first), Some(&last)) = (literal.first(), literal.last()) else {
         return false;
     };
-    if math.display_math {
-        return first != b'$' && last != b'$' && !math.literal.contains("$$");
-    }
-    let next_is_digit = next.is_some_and(|next| match next.data().value {
-        NodeValue::Text(ref t) => t.as_bytes().first().is_some_and(|&b| isdigit(b)),
-        _ => false,
-    });
     let escaped = |end: usize| {
         literal[..end]
             .iter()
@@ -1957,15 +1967,43 @@ fn dollar_math_holds(math: &NodeMath, next: Option<Node<'_>>, math_code: bool) -
             % 2
             == 1
     };
+    if first == b'$' || escaped(literal.len()) {
+        return false;
+    }
+    if display_math {
+        return literal.iter().enumerate().all(|(i, &b)| {
+            b != b'$' || escaped(i) || literal.get(i + 1).is_some_and(|&n| n != b'$')
+        });
+    }
+    let next_is_digit = next.is_some_and(|next| match next.data().value {
+        NodeValue::Text(ref t) => t.as_bytes().first().is_some_and(|&b| isdigit(b)),
+        _ => false,
+    });
     !isspace(first)
         && (!math_code || first != b'`')
         && !isspace(last)
-        && !escaped(literal.len())
         && !next_is_digit
         && literal
             .iter()
             .enumerate()
             .all(|(i, &b)| b != b'$' || escaped(i))
+}
+
+fn latex_math_holds(literal: &str, display_math: bool) -> bool {
+    let closer = if display_math { b']' } else { b')' };
+    let literal = literal.as_bytes();
+    let mut i = 0;
+    while i < literal.len() {
+        if literal[i] == b'\\' {
+            if literal.get(i + 1) == Some(&closer) {
+                return false;
+            }
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    !literal.is_empty() && i == literal.len()
 }
 
 fn tight_container(node: Node<'_>) -> bool {
