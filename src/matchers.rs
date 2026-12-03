@@ -21,3 +21,9 @@ pub fn backslash_matcher() -> &'static MemchrN {
     static MATCHER: OnceLock<MemchrN> = OnceLock::new();
     MATCHER.get_or_init(|| MemchrN::new(b"\\"))
 }
+
+#[cfg(feature = "phoenix_heex")]
+pub fn heex_inline_mark_matcher() -> &'static MemchrN {
+    static MATCHER: OnceLock<MemchrN> = OnceLock::new();
+    MATCHER.get_or_init(|| MemchrN::new(b"{}\"'>%-"))
+}

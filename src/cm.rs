@@ -23,7 +23,7 @@ use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 use crate::parser::phoenix_heex::NodeHeexBlock;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::NodeShortCode;
-use crate::parser::{block_ids, is_math_block_fence};
+use crate::parser::{CODE_INDENT, block_ids, is_math_block_fence};
 use crate::scanners;
 use crate::strings::{Case, trim_start_match};
 use crate::{node_matches, strings};
@@ -107,7 +107,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     grid_area: Rc<Cell<Option<usize>>>,
     custom_escape: Option<fn(Node<'a>, char) -> bool>,
     in_table: bool,
-    in_paragraph: bool,
+    lazy_continuations: bool,
     lazy_line: bool,
     width: usize,
     footnote_ix: u32,
@@ -162,7 +162,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             grid_area: Rc::default(),
             custom_escape: None,
             in_table: false,
-            in_paragraph: false,
+            lazy_continuations: false,
             lazy_line: false,
             width: options.render.width,
             footnote_ix: 0,
@@ -285,7 +285,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
             if self.begin_line {
                 if self.lazy_line {
-                    self.column = 0;
+                    let indent = self.lazy_indent();
+                    if self.width == 0 {
+                        self.output.write_str(&indent)?;
+                    } else {
+                        self.wrap_buffer.push_str(&indent);
+                    }
+                    self.column = indent.len();
                 } else {
                     self.write_prefix()?;
                     self.column = self.prefix.len();
@@ -320,6 +326,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.column += 1;
                 } else if bytes[i] == b'\n' || bytes[i] == b'\r' {
                     self.write("\n")?;
+                    self.lazy_line = self.lazy_prefix();
                 } else {
                     let cs = char::to_string(&c);
                     self.write(&cs)?;
@@ -344,7 +351,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     .write_str(&self.wrap_buffer[..self.last_breakable])?;
                 self.output.write_str("\n")?;
                 strings::remove_from_start(&mut self.wrap_buffer, self.last_breakable + 1);
-                if !self.lazy_prefix() {
+                if self.lazy_prefix() {
+                    let indent = self.lazy_indent();
+                    self.wrap_buffer.insert_str(0, &indent);
+                } else {
                     self.wrap_buffer.insert_str(0, &self.prefix);
                 }
                 self.column = self.wrap_buffer.len();
@@ -870,10 +880,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_heading(&mut self, nh: &NodeHeading, node: Node<'a>, entering: bool) -> fmt::Result {
-        let setext = nh.level <= 2
-            && node
-                .descendants()
-                .any(|n| node_matches!(n, NodeValue::SoftBreak | NodeValue::LineBreak));
+        let setext = nh.level <= 2 && node.descendants().any(ends_line);
         if entering {
             if !setext {
                 for _ in 0..nh.level {
@@ -882,12 +889,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 write!(self, " ")?;
                 self.no_linebreaks = true;
             }
+            self.continue_lazily(setext);
             self.begin_content = true;
             self.escape_braces = self.header_attributes();
         } else {
             self.escape_braces = false;
             #[cfg(feature = "attributes")]
             self.format_attributes(node, self.header_attributes(), true)?;
+            self.continue_lazily(false);
             if setext {
                 self.cr();
                 self.write_str(if nh.level == 1 { "===" } else { "---" })?;
@@ -1028,14 +1037,34 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_paragraph(&mut self, entering: bool) {
-        self.in_paragraph = entering;
+        self.continue_lazily(entering);
         if !entering {
             self.blankline();
         }
     }
 
+    fn continue_lazily(&mut self, lazily: bool) {
+        self.lazy_continuations = lazily;
+        self.lazy_line = false;
+    }
+
     fn lazy_prefix(&self) -> bool {
-        self.in_paragraph && self.prefix.len() > LAZY_PREFIX_THRESHOLD
+        self.lazy_continuations && self.prefix.len() > LAZY_PREFIX_THRESHOLD
+    }
+
+    fn lazy_indent(&self) -> String {
+        let outer = self
+            .prefix
+            .bytes()
+            .take(LAZY_PREFIX_THRESHOLD)
+            .take_while(|&b| b == b' ')
+            .count();
+        let width = if outer + CODE_INDENT > LAZY_PREFIX_THRESHOLD {
+            0
+        } else {
+            outer + CODE_INDENT
+        };
+        " ".repeat(width)
     }
 
     fn format_text(&mut self, literal: &str, node: Node<'a>, entering: bool) -> fmt::Result {
@@ -2358,6 +2387,18 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
                     _ => false,
                 })
     })
+}
+
+fn ends_line(node: Node<'_>) -> bool {
+    match node.data().value {
+        NodeValue::SoftBreak | NodeValue::LineBreak => true,
+        NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => {
+            literal.contains(['\r', '\n'])
+        }
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexInline(ref literal) => literal.contains(['\r', '\n']),
+        _ => false,
+    }
 }
 
 fn tight_container(node: Node<'_>) -> bool {

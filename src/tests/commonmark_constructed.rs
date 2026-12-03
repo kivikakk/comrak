@@ -3,8 +3,8 @@ use pretty_assertions::assert_eq;
 use crate::nodes::{
     AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeBlockId,
     NodeCallout, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock, NodeEmph,
-    NodeFootnoteDefinition, NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
-    NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
+    NodeFootnoteDefinition, NodeFootnoteReference, NodeHeading, NodeHtmlBlock, NodeLink, NodeList,
+    NodeMath, NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
 };
 
 #[cfg(feature = "attributes")]
@@ -2546,4 +2546,62 @@ fn wikilink_url_pipe_in_table_cell_stays_in_url() {
         );
         assert_no_raw_html(reparsed);
     }
+}
+
+fn deeply_quoted<'a>(arena: &'a Arena<'a>, depth: usize, blocks: Vec<Node<'a>>) -> Node<'a> {
+    let mut quote = tree(arena, NodeValue::BlockQuote, blocks);
+    for _ in 1..depth {
+        quote = tree(arena, NodeValue::BlockQuote, vec![quote]);
+    }
+    tree(arena, NodeValue::Document, vec![quote])
+}
+
+#[test]
+fn lazy_continuation_ends_with_its_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let depth = 40;
+    let root = deeply_quoted(
+        &arena,
+        depth,
+        vec![
+            tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![text(&arena, "a"), node(&arena, NodeValue::SoftBreak)],
+            ),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "b")]),
+        ],
+    );
+
+    let prefix = "> ".repeat(depth);
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        &format!("{prefix}a\n{prefix}\n{prefix}b\n"),
+    );
+
+    assert_kinds(reparsed, &vec![0; depth], &["paragraph", "paragraph"]);
+}
+
+#[test]
+fn lazy_continuation_ends_before_setext_underline() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let depth = 40;
+    let root = deeply_quoted(
+        &arena,
+        depth,
+        vec![tree(
+            &arena,
+            NodeValue::Heading(NodeHeading::new(1)),
+            vec![text(&arena, "a"), node(&arena, NodeValue::SoftBreak)],
+        )],
+    );
+
+    let prefix = "> ".repeat(depth);
+    let reparsed = reparse(&arena, root, &options, &format!("{prefix}a\n{prefix}===\n"));
+
+    assert_kinds(reparsed, &vec![0; depth], &["heading"]);
 }

@@ -595,49 +595,6 @@ pub fn phoenix_self_closing_tag_end(s: &str) -> Option<usize> {
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_directive(s: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    let len = s.len();
-
-    if s.len() < 4 || bytes[0] != b'<' || bytes[1] != b'%' {
-        return None;
-    }
-
-    if bytes[2] == b'!' && s.len() >= 7 {
-        let mut cursor = 0;
-        let mut marker = 0;
-/*!re2c
-        '<%!--' ([^\xff-] | '-' [^\xff-] | '--' [^\xff%])* '--%>' { return Some(cursor); }
-        * { return None; }
-*/
-    }
-
-    if bytes[2] == b'#' {
-        let mut cursor = 0;
-        let mut marker = 0;
-/*!re2c
-        '<%#' ([^\xff%] | '%' [^\xff>])* '%>' { return Some(cursor); }
-        * { return None; }
-*/
-    }
-
-    let mut cursor = 2;
-    while cursor + 1 < len {
-        match bytes[cursor] {
-            b'"' | b'\'' => {
-                cursor = crate::strings::skip_quoted_string(s, cursor + 1, bytes[cursor]);
-            }
-            b'%' if bytes[cursor + 1] == b'>' => {
-                return Some(cursor + 2);
-            }
-            _ => cursor += 1,
-        }
-    }
-
-    None
-}
-
-#[cfg(feature = "phoenix_heex")]
 pub fn phoenix_block_directive_start(s: &str) -> Option<usize> {
     let bytes = s.as_bytes();
     if bytes.len() >= 2 && bytes[0] == b'<' && bytes[1] == b'%' {

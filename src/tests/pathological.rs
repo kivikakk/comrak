@@ -637,6 +637,149 @@ fn pathological_skip_char_flanking() {
 }
 
 #[cfg(feature = "phoenix_heex")]
+fn heex_unclosed_inlines(unit: &str, unit_html: &str) {
+    let n = 50_000;
+    let input = format!("x{}", format!(" {unit}").repeat(n));
+    let exp = format!("<p>x{}</p>\n", format!(" {unit_html}").repeat(n));
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
+fn heex_unclosed_inlines_in_strings(opener: &str, opener_html: &str) {
+    let n = 50_000;
+    let input = format!(
+        "x {opener}\"{}\"{}",
+        format!("{opener}\\\"").repeat(n),
+        "a".repeat(n)
+    );
+    let exp = format!(
+        "<p>x {opener_html}&quot;{}&quot;{}</p>\n",
+        format!("{opener_html}&quot;").repeat(n),
+        "a".repeat(n)
+    );
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_expressions() {
+    heex_unclosed_inlines("{ a", "{ a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_nested_unclosed_inline_expressions() {
+    heex_unclosed_inlines("{", "{");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_tags() {
+    heex_unclosed_inlines("<A b", "&lt;A b");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_tags_with_expressions() {
+    heex_unclosed_inlines("<A b={", "&lt;A b={");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_directives() {
+    heex_unclosed_inlines("<% a", "&lt;% a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_comments() {
+    heex_unclosed_inlines("<%# a", "&lt;%# a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_multiline_comments() {
+    heex_unclosed_inlines("<%!-- a", "&lt;%!-- a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_expressions_in_strings() {
+    heex_unclosed_inlines_in_strings("{", "{");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_tags_in_strings() {
+    heex_unclosed_inlines_in_strings("<A ", "&lt;A ");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_directives_in_strings() {
+    heex_unclosed_inlines_in_strings("<% ", "&lt;% ");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_inline_expressions_shallower_each_string() {
+    let groups = 600;
+    let n = 100_000;
+    let input = format!(
+        "x {{\"{}\"{}",
+        (1..=groups)
+            .rev()
+            .map(|depth| format!("{}\\\"", "{".repeat(depth)))
+            .collect::<String>(),
+        "a".repeat(n)
+    );
+    let exp = format!(
+        "<p>x {{&quot;{}&quot;{}</p>\n",
+        (1..=groups)
+            .rev()
+            .map(|depth| format!("{}&quot;", "{".repeat(depth)))
+            .collect::<String>(),
+        "a".repeat(n)
+    );
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_multiline_comments_before_false_closer() {
+    let n = 50_000;
+    let input = format!("x{} --%x", " <%!-- a".repeat(n));
+    let exp = format!("<p>x{} --%x</p>\n", " &lt;%!-- a".repeat(n));
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_block_long_tag_name() {
+    let n = 1_000_000;
+    let input = format!("<{}>\n{}", "A".repeat(n), "\n".repeat(n));
+
+    html_opts!([extension.phoenix_heex], &input, &input);
+}
+
+#[cfg(feature = "phoenix_heex")]
 #[test]
 #[timeout(4000)]
 fn pathological_heex_unclosed_directive_paragraph() {
@@ -726,22 +869,110 @@ fn pathological_footnote_nesting_blank_lines() {
     assert_eq!(html.matches("<li id=\"fn-a\">").count(), 1);
 }
 
+fn lazily_continued_commonmark(input: &str, options: &Options) -> String {
+    let output = markdown_to_commonmark(input, options);
+    assert!(output.len() < 4 * input.len());
+    output
+}
+
+fn commonmark_continues_lazily(input: &str, options: &Options) {
+    let output = lazily_continued_commonmark(input, options);
+    assert_eq!(
+        markdown_to_html(&output, options),
+        markdown_to_html(input, options)
+    );
+}
+
+fn unsafe_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    options
+}
+
 #[test]
 #[timeout(4000)]
 fn pathological_commonmark_lazy_continuation() {
     let n = 5_000;
     let input = format!("{} a\n{}", ">".repeat(n), "b\n".repeat(n));
 
-    let arena = Arena::new();
-    let options = Options::default();
-    let root = parse_document(&arena, &input, &options);
-    let mut output = String::new();
-    cm::format_document(root, &options, &mut output).unwrap();
-    assert!(output.len() < 4 * input.len());
-    assert_eq!(
-        markdown_to_html(&output, &options),
-        markdown_to_html(&input, &options)
+    commonmark_continues_lazily(&input, &Options::default());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_continuation_in_wide_list_items() {
+    let n = 5_000;
+    let input = format!(
+        "{}{} a\n{}",
+        "123456789.    ".repeat(8),
+        ">".repeat(n),
+        "b\n".repeat(n)
     );
+
+    commonmark_continues_lazily(&input, &Options::default());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_inline_html_comment() {
+    let n = 5_000;
+    let input = format!("{} x <!--\n{}-->\n", ">".repeat(n), "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &unsafe_options());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_inline_html_attribute() {
+    let n = 5_000;
+    let input = format!("{} x <a b=\"\n{}\">\n", ">".repeat(n), "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &unsafe_options());
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_heex_inline() {
+    let n = 5_000;
+    let input = format!("{} x {{\n{}}}\n", ">".repeat(n), "b\n".repeat(n));
+
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    commonmark_continues_lazily(&input, &options);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_setext_heading() {
+    let n = 5_000;
+    let quotes = ">".repeat(n);
+    let input = format!("{quotes} a\n{}{quotes} ===\n", "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &Options::default());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_setext_heading_wrapped() {
+    let n = 5_000;
+    let quotes = ">".repeat(n);
+    let input = format!("{quotes} a\n{}{quotes} ===\n", "b\n".repeat(n));
+
+    let mut options = Options::default();
+    options.render.width = 20;
+    let output = lazily_continued_commonmark(&input, &options);
+    assert_eq!(markdown_to_commonmark(&output, &options), output);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_setext_heading_inline_html() {
+    let n = 5_000;
+    let quotes = ">".repeat(n);
+    let input = format!("{quotes} a <!--\n{}-->\n{quotes} ===\n", "b\n".repeat(n));
+
+    commonmark_continues_lazily(&input, &unsafe_options());
 }
 
 #[test]
@@ -1006,4 +1237,49 @@ fn pathological_grid_table_consecutive_in_tight_list() {
     let commonmark = markdown_to_commonmark(&input, &options);
     let html = markdown_to_html(&commonmark, &options);
     assert_eq!(html.matches("<table>").count(), n);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_reference_label_hash_collisions() {
+    let n = 60_000;
+    let input: String = (0..n)
+        .map(|i| format!("[xdkr6g0l4hubvjx9{i:08}wcarad2o]:u\n"))
+        .collect();
+
+    assert_eq!(markdown_to_html(&input, &Options::default()), "");
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_smart_quotes_past_other_quote_openers() {
+    let n = 40_000;
+    let input = "\"a ".repeat(n) + &"'b\" ".repeat(n);
+    let exp = format!(
+        "<p>{}{}</p>\n",
+        "“a ".repeat(n),
+        "’b” ".repeat(n).trim_end()
+    );
+
+    html_opts!([parse.smart], &input, &exp);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_smart_quotes_past_emphasis_openers() {
+    let n = 40_000;
+    let input = "\"* ".repeat(n) + "x" + &" *\"".repeat(n);
+    let exp = format!("<p>{}x{}</p>\n", "“* ".repeat(n), " *”".repeat(n));
+
+    html_opts!([parse.smart], &input, &exp);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_smart_quotes_past_spoiler_openers() {
+    let n = 40_000;
+    let input = "'a|".repeat(n) + "x" + &"|a'".repeat(n);
+    let exp = format!("<p>{}x{}</p>\n", "‘a|".repeat(n), "|a’".repeat(n));
+
+    html_opts!([parse.smart, extension.spoiler], &input, &exp);
 }

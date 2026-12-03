@@ -43,7 +43,7 @@ use crate::scanners;
 use crate::strings::{self, Case, split_off_front_matter};
 
 pub(crate) const TAB_STOP: usize = 4;
-const CODE_INDENT: usize = 4;
+pub(crate) const CODE_INDENT: usize = 4;
 
 // Very deeply nested lists can cause quadratic performance issues.
 // This limits the ancestor count for lists, footnote definitions,
@@ -1586,6 +1586,20 @@ where
     }
 
     #[cfg(feature = "phoenix_heex")]
+    fn heex_block_matches_end(&mut self, line: &str, node: &phoenix_heex::HeexNode) -> bool {
+        let rest = &line[self.first_nonspace..];
+        match node {
+            phoenix_heex::HeexNode::Tag(tag_name) => self.heex_tag_matches_end(line, tag_name),
+            phoenix_heex::HeexNode::Directive => scanners::phoenix_block_directive_end(rest),
+            phoenix_heex::HeexNode::Comment => scanners::phoenix_block_comment_end(rest),
+            phoenix_heex::HeexNode::MultilineComment => {
+                scanners::phoenix_block_multiline_comment_end(rest)
+            }
+            phoenix_heex::HeexNode::Expression => scanners::phoenix_block_expression_end(rest),
+        }
+    }
+
+    #[cfg(feature = "phoenix_heex")]
     fn heex_tag_matches_end(&mut self, line: &str, tag_name: &str) -> bool {
         if self.is_heex_opening_same_name_tag(line, tag_name) {
             self.heex_block_depth += 1;
@@ -2331,7 +2345,9 @@ where
                 NodeValue::CodeBlock(..) | NodeValue::MathBlock(..) => AddTextResult::LiteralText,
                 NodeValue::HtmlBlock(ref nhb) => AddTextResult::HtmlBlock(nhb.block_type),
                 #[cfg(feature = "phoenix_heex")]
-                NodeValue::HeexBlock(ref nhb) => AddTextResult::HeexBlock(nhb.clone()),
+                NodeValue::HeexBlock(ref nhb) => {
+                    AddTextResult::HeexBlock(self.heex_block_matches_end(line, &nhb.node))
+                }
                 NodeValue::MultilineComment(..) => AddTextResult::CommentBlock,
                 #[cfg(feature = "grid_table")]
                 NodeValue::GridTable(..) => AddTextResult::GridTable,
@@ -2363,28 +2379,8 @@ where
                     }
                 }
                 #[cfg(feature = "phoenix_heex")]
-                AddTextResult::HeexBlock(nhb) => {
+                AddTextResult::HeexBlock(matches_end) => {
                     self.add_line(container, line);
-
-                    let matches_end = match nhb.node {
-                        phoenix_heex::HeexNode::Tag(ref tag_name) => {
-                            self.heex_tag_matches_end(line, tag_name)
-                        }
-                        phoenix_heex::HeexNode::Directive => {
-                            scanners::phoenix_block_directive_end(&line[self.first_nonspace..])
-                        }
-                        phoenix_heex::HeexNode::Comment => {
-                            scanners::phoenix_block_comment_end(&line[self.first_nonspace..])
-                        }
-                        phoenix_heex::HeexNode::MultilineComment => {
-                            scanners::phoenix_block_multiline_comment_end(
-                                &line[self.first_nonspace..],
-                            )
-                        }
-                        phoenix_heex::HeexNode::Expression => {
-                            scanners::phoenix_block_expression_end(&line[self.first_nonspace..])
-                        }
-                    };
 
                     if matches_end {
                         container = self.finalize(container).unwrap();
@@ -3420,7 +3416,7 @@ enum AddTextResult {
     LiteralText,
     HtmlBlock(u8),
     #[cfg(feature = "phoenix_heex")]
-    HeexBlock(Box<phoenix_heex::NodeHeexBlock>),
+    HeexBlock(bool),
     #[cfg(feature = "grid_table")]
     GridTable,
     CommentBlock,
