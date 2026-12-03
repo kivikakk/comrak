@@ -2055,3 +2055,22 @@ fn attributes_omitted_when_none_can_read_back() {
 
     assert_kinds(reparsed, &[0], &["link"]);
 }
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn text_brace_escaped_with_heex() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(&arena, vec![text(&arena, "{<img src=x onerror=alert(1)>")]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\{\\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}

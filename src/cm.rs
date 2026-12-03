@@ -383,7 +383,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         && c == '$')
                     || (self.options.extension.ofm_comments && c == '%' && nextb == b'%')
                     || (c == '&' && isalpha(nextb))
-                    || (c == '{' && self.escape_braces)
+                    || (c == '{'
+                        && (self.escape_braces || phoenix_heex(&self.options.extension)))
                     || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
                     || (c == '!' && nextb == 0x5b)
                     || (self.begin_content
