@@ -7,6 +7,9 @@ use crate::nodes::{
     NodeTableRow, NodeWikiLink, TableAlignment,
 };
 
+#[cfg(feature = "shortcodes")]
+use crate::nodes::NodeShortCode;
+
 use super::*;
 
 fn node<'a>(arena: &'a Arena<'a>, value: NodeValue) -> Node<'a> {
@@ -1773,6 +1776,78 @@ fn block_id_becomes_text_when_disabled() {
         &options,
         "a \\^x \\<img src=x onerror=alert(1)\\>\n",
     );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[cfg(feature = "shortcodes")]
+fn shortcodes_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn shortcode_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = shortcodes_options();
+    let shortcode = NodeShortCode::resolve("rabbit").unwrap();
+    let root = document_paragraph(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::ShortCode(Box::new(shortcode.clone())),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, ":rabbit:\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::ShortCode(Box::new(shortcode)),
+    );
+}
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn shortcode_becomes_emoji_text_when_it_cannot_read_back() {
+    for code in ["x:<img src=x onerror=alert(1)>", "rabbit"] {
+        let arena = Arena::new();
+        let options = shortcodes_options();
+        let root = document_paragraph(
+            &arena,
+            vec![node(
+                &arena,
+                NodeValue::ShortCode(Box::new(NodeShortCode::new(
+                    code,
+                    "<img src=x onerror=alert(1)>",
+                ))),
+            )],
+        );
+
+        let reparsed = reparse(&arena, root, &options, "\\<img src=x onerror=alert(1)\\>\n");
+
+        assert_kinds(reparsed, &[0], &["text"]);
+    }
+}
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn shortcode_becomes_emoji_text_when_disabled() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::ShortCode(Box::new(NodeShortCode::resolve("rabbit").unwrap())),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "🐰\n");
 
     assert_kinds(reparsed, &[0], &["text"]);
 }

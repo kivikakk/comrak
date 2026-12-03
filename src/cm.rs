@@ -1487,12 +1487,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     #[cfg(feature = "shortcodes")]
     fn format_shortcode(&mut self, ne: &NodeShortCode, entering: bool) -> fmt::Result {
-        if entering {
-            write!(self, ":")?;
-            self.output(&ne.code, false, Escaping::Literal)?;
-            write!(self, ":")?;
+        if !entering {
+            return Ok(());
         }
-        Ok(())
+        if self.options.extension.shortcodes
+            && NodeShortCode::resolve(&ne.code).as_ref() == Some(ne)
+        {
+            write!(self, ":{}:", ne.code)
+        } else {
+            self.output(&ne.emoji, false, Escaping::Normal)
+        }
     }
 
     fn format_table(&mut self, entering: bool) {
