@@ -2,7 +2,8 @@ use pretty_assertions::assert_eq;
 
 use crate::nodes::{
     Ast, LineColumn, NodeCode, NodeCodeBlock, NodeFootnoteDefinition, NodeFootnoteReference,
-    NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeWikiLink,
+    NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeTable, NodeTableRow,
+    NodeWikiLink, TableAlignment,
 };
 
 use super::*;
@@ -1104,4 +1105,132 @@ fn footnote_name_angle_brackets_escaped_with_heex() {
     let reparsed = reparse(&arena, root, &options, "[^a\\<b>]\n\n[^a\\<b>]:\n    d\n");
 
     assert_footnote_reference(reparsed, &[0, 0], "a\\<b>");
+}
+
+#[test]
+fn wikilink_becomes_link_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let url = "<img src=x onerror=alert(1)>";
+    let root = document_paragraph(
+        &arena,
+        vec![wikilink(&arena, url, "t"), wikilink(&arena, url, url)],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[t](\\<img%20src=x%20onerror=alert\\(1\\)\\>)[\\<img src=x onerror=alert(1)\\>](\\<img%20src=x%20onerror=alert\\(1\\)\\>)\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["link", "link"]);
+    assert_node_eq(reparsed, &[0, 1, 0], &NodeValue::Text(url.into()));
+}
+
+#[test]
+fn embedded_wikilink_becomes_image_when_disabled() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("u", true)),
+            vec![text(&arena, "t")],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "![t](u)\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("u", ""))),
+    );
+}
+
+#[test]
+fn wikilink_label_with_non_text_children_becomes_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+            vec![
+                node(
+                    &arena,
+                    NodeValue::Code(NodeCode::new("a]]<img src=x onerror=alert(1)>")),
+                ),
+                tree(
+                    &arena,
+                    NodeValue::Emph(Default::default()),
+                    vec![text(&arena, "b|c")],
+                ),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[[u|a\\]\\]\\<img src=x onerror=alert(1)\\>b\\|c]]\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["wikilink"]);
+    let label = at(reparsed, &[0, 0]).collect_text();
+    assert_eq!(label, "a]]<img src=x onerror=alert(1)>b|c");
+}
+
+#[test]
+fn wikilink_label_with_non_text_children_becomes_text_in_table() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_before_pipe = true;
+    options.extension.table = true;
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Table(Box::new(NodeTable::new(vec![TableAlignment::None]))),
+            vec![tree(
+                &arena,
+                NodeValue::TableRow(NodeTableRow::new(true)),
+                vec![tree(
+                    &arena,
+                    NodeValue::TableCell,
+                    vec![tree(
+                        &arena,
+                        NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+                        vec![node(
+                            &arena,
+                            NodeValue::Code(NodeCode::new("a]]<img src=x onerror=alert(1)>")),
+                        )],
+                    )],
+                )],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "| [[a\\]\\]\\<img src=x onerror=alert(1)\\>\\|u]] |\n| --- |\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0, 0], &["wikilink"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+    );
 }

@@ -1311,6 +1311,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         nl: &NodeWikiLink,
         entering: bool,
     ) -> Result<bool, fmt::Error> {
+        let Some(mode) = self.options.extension.wikilinks() else {
+            if entering {
+                write!(self, "{}[", if nl.embed { "!" } else { "" })?;
+            } else {
+                write!(self, "](")?;
+                self.output(&nl.url, false, Escaping::Url)?;
+                write!(self, ")")?;
+            }
+            return Ok(true);
+        };
         let title_is_url = node.first_child().is_some()
             && node
                 .children()
@@ -1337,12 +1347,25 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if !self.in_table {
                 self.custom_escape = Some(wikilink_title_escape);
             }
-            if self.options.extension.wikilinks() == Some(WikiLinksMode::UrlFirst) {
+            if mode == WikiLinksMode::UrlFirst {
                 self.output(&nl.url, false, Escaping::WikilinkUrl)?;
                 write!(self, "|")?;
             }
+            let plain_label = node
+                .children()
+                .all(|child| node_matches!(child, NodeValue::Text(_) | NodeValue::Escaped));
+            if !plain_label {
+                for (i, segment) in node.collect_text().split('|').enumerate() {
+                    if i > 0 {
+                        write!(self, "\\|")?;
+                    }
+                    self.output(segment, false, Escaping::Normal)?;
+                }
+                self.format_wikilink(node, nl, false)?;
+                return Ok(false);
+            }
         } else {
-            if self.options.extension.wikilinks() == Some(WikiLinksMode::TitleFirst) {
+            if mode == WikiLinksMode::TitleFirst {
                 write!(self, "|")?;
                 self.output(&nl.url, false, Escaping::WikilinkUrl)?;
             }
