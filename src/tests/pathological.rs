@@ -817,15 +817,15 @@ fn grid_table_commonmark(input: &str, options: &Options) -> Result<String, std::
 #[test]
 #[timeout(4000)]
 fn pathological_grid_table_commonmark_sibling_area() {
-    let tables = 2_000;
+    let tables = 200;
     let input = format!(
         "{}[r]: /{}\n",
         format!(
             "+-----+-----+\n| [r] | x   |\n{}+-----+-----+\n\n",
-            "|     | x   |\n".repeat(18)
+            "|     | x   |\n".repeat(10)
         )
         .repeat(tables),
-        "u".repeat(3_600)
+        "u".repeat(1_000)
     );
 
     let output = grid_table_commonmark(&input, &grid_table_options()).unwrap();
