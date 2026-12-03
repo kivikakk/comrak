@@ -30,6 +30,10 @@ pub(crate) fn is_id_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'-'
 }
 
+pub(crate) fn is_id(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(is_id_byte)
+}
+
 /// The identifier ending a block's raw content, if it ends with one, which is
 /// also cut off `content` so that it doesn't end up in the block's text.
 pub(crate) fn take_trailing_marker(content: &mut String) -> Option<TrailingMarker> {

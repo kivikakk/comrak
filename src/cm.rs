@@ -641,7 +641,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::BlockDirective(ref nbd) => self.format_block_directive(nbd, entering)?,
             NodeValue::BlockId(ref n) => {
                 if entering {
-                    write!(self, "^{}", n.name)?;
+                    if self.options.extension.ofm_block_ids && block_ids::is_id(&n.name) {
+                        write!(self, "^{}", n.name)?;
+                    } else {
+                        self.output("\\^", false, Escaping::Literal)?;
+                        self.output(&n.name, false, Escaping::Normal)?;
+                    }
                 }
             }
             NodeValue::CommentInline(ref comment) => {

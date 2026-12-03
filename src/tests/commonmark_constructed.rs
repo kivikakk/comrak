@@ -1,10 +1,10 @@
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
-    AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeCallout, NodeCode,
-    NodeCodeBlock, NodeComment, NodeCommentBlock, NodeFootnoteDefinition, NodeFootnoteReference,
-    NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeTable, NodeTableRow,
-    NodeWikiLink, TableAlignment,
+    AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeBlockId,
+    NodeCallout, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock, NodeFootnoteDefinition,
+    NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeTable,
+    NodeTableRow, NodeWikiLink, TableAlignment,
 };
 
 use super::*;
@@ -1696,4 +1696,83 @@ fn front_matter_omitted_when_not_first() {
     let reparsed = reparse(&arena, root, &options, "p\n");
 
     assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+fn block_id_document<'a>(arena: &'a Arena<'a>, name: &str) -> Node<'a> {
+    document_paragraph(
+        arena,
+        vec![
+            text(arena, "a "),
+            node(arena, NodeValue::BlockId(Box::new(NodeBlockId::new(name)))),
+        ],
+    )
+}
+
+fn block_ids_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.ofm_block_ids = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn block_id_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = block_ids_options();
+    let root = block_id_document(&arena, "x-1");
+
+    let reparsed = reparse(&arena, root, &options, "a ^x-1\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "block_id"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::BlockId(Box::new(NodeBlockId::new("x-1"))),
+    );
+}
+
+#[test]
+fn block_id_becomes_text_when_it_cannot_read_back() {
+    let arena = Arena::new();
+    let options = block_ids_options();
+    let root = block_id_document(&arena, "x <img src=x onerror=alert(1)>");
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a \\^x \\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn block_id_becomes_text_when_empty() {
+    let arena = Arena::new();
+    let options = block_ids_options();
+    let root = block_id_document(&arena, "");
+
+    let reparsed = reparse(&arena, root, &options, "a \\^\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn block_id_becomes_text_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = block_id_document(&arena, "x <img src=x onerror=alert(1)>");
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a \\^x \\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
 }
