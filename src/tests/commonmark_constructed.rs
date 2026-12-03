@@ -1894,3 +1894,94 @@ fn escaped_tag_becomes_text_when_unknown() {
 
     assert_kinds(reparsed, &[0], &["text"]);
 }
+
+fn escaped<'a>(arena: &'a Arena<'a>, children: Vec<Node<'a>>) -> Node<'a> {
+    tree(arena, NodeValue::Escaped, children)
+}
+
+#[test]
+fn escaped_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.parse.escaped_char_spans = true;
+    let root = document_paragraph(&arena, vec![escaped(&arena, vec![text(&arena, "*")])]);
+
+    let reparsed = reparse(&arena, root, &options, "\\*\n");
+
+    assert_kinds(reparsed, &[0], &["escaped"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+}
+
+#[test]
+fn escaped_becomes_text_when_it_cannot_read_back() {
+    for (children, cm) in [
+        (
+            vec!["x<img src=x onerror=alert(1)>"],
+            "a\\&x\\<img src=x onerror=alert(1)\\>\n",
+        ),
+        (
+            vec!["<", "img src=x onerror=alert(1)>"],
+            "a&\\<img src=x onerror=alert(1)\\>\n",
+        ),
+        (vec!["amp;"], "a\\&amp;\n"),
+        (vec![], "a&\n"),
+    ] {
+        let arena = Arena::new();
+        let mut options = Options::default();
+        options.render.r#unsafe = true;
+        let children = children.into_iter().map(|s| text(&arena, s)).collect();
+        let root = document_paragraph(&arena, vec![text(&arena, "a&"), escaped(&arena, children)]);
+
+        let reparsed = reparse(&arena, root, &options, cm);
+
+        assert_kinds(reparsed, &[0], &["text"]);
+    }
+}
+
+#[test]
+fn escaped_in_wikilink_label_keeps_pipes_escaped() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+            vec![escaped(&arena, vec![text(&arena, "x|javascript:alert(1)")])],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[[u|x\\|javascript:alert(1)]]\n");
+
+    assert_kinds(reparsed, &[0], &["wikilink"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("u", false)),
+    );
+}
+
+#[test]
+fn escaped_in_wikilink_url_label_becomes_url_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::WikiLink(NodeWikiLink::new("a]]b", false)),
+            vec![escaped(&arena, vec![text(&arena, "a]]b")])],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[[a\\]\\]b]]\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new("a]]b", false)),
+    );
+}

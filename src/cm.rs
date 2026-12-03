@@ -457,7 +457,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             .next_sibling()
             .map_or(0, |next| match &next.data().value {
                 NodeValue::Text(text) => text.as_bytes().first().copied().unwrap_or(0),
-                NodeValue::Escaped => b'\\',
+                NodeValue::Escaped if escaped_char(next).is_some() => b'\\',
+                NodeValue::Escaped => next.collect_text().as_bytes().first().copied().unwrap_or(0),
                 NodeValue::CommentInline(_) => b'%',
                 _ => 0,
             })
@@ -624,7 +625,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             NodeValue::MultilineBlockQuote(..) => self.format_block_quote(entering)?,
             NodeValue::Escaped => {
-                self.format_escaped(node)?;
+                self.format_escaped(node, Escaping::Normal)?;
                 return Ok(false);
             }
             NodeValue::Math(ref math) => self.format_math(math, node, entering)?,
@@ -1292,12 +1293,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_escaped(&mut self, node: Node<'a>) -> fmt::Result {
-        let child = node.first_child().unwrap();
-        let NodeValue::Text(ref literal) = child.data().value else {
-            unreachable!()
-        };
-        write!(self, "\\{}", literal)
+    fn format_escaped(&mut self, node: Node<'a>, escaping: Escaping) -> fmt::Result {
+        match escaped_char(node) {
+            Some(c) => write!(self, "\\{c}"),
+            None => self.output(&node.collect_text(), false, escaping),
+        }
     }
 
     fn format_escaped_tag(&mut self, net: &str) -> fmt::Result {
@@ -1369,7 +1369,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         NodeValue::Text(ref text) => {
                             self.output(text, false, Escaping::WikilinkUrl)?
                         }
-                        NodeValue::Escaped => self.format_escaped(child)?,
+                        NodeValue::Escaped => self.format_escaped(child, Escaping::WikilinkUrl)?,
                         _ => unreachable!(),
                     }
                 }
@@ -1967,8 +1967,21 @@ fn attribute_value(value: &str) -> String {
     quoted
 }
 
+fn escaped_char(node: Node<'_>) -> Option<char> {
+    let child = node
+        .first_child()
+        .filter(|child| child.next_sibling().is_none())?;
+    match child.data().value {
+        NodeValue::Text(ref literal) => match *literal.as_bytes() {
+            [b] if ispunct(b) => Some(b as char),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn wikilink_title_escape(node: Node<'_>, c: char) -> bool {
-    c == '|' && !node_matches!(node, NodeValue::WikiLink(..) | NodeValue::Escaped)
+    c == '|' && !node_matches!(node, NodeValue::WikiLink(..))
 }
 
 fn table_escape(node: Node<'_>, c: char) -> bool {
