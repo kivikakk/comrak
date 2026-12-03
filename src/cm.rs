@@ -636,7 +636,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::EscapedTag(net) => self.format_escaped_tag(net)?,
             NodeValue::Alert(ref alert) => self.format_alert(alert, entering)?,
             NodeValue::Callout(ref nc) => self.format_callout(node, nc, entering)?,
-            NodeValue::CalloutTitle => self.format_callout_title(entering)?,
+            NodeValue::CalloutTitle => self.format_callout_title(node, entering)?,
             NodeValue::Subtext => self.format_subtext(entering)?,
             NodeValue::BlockDirective(ref nbd) => self.format_block_directive(nbd, entering)?,
             NodeValue::BlockId(ref n) => {
@@ -889,11 +889,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.format_attributes(node, self.fenced_code_attributes(), !info.is_empty())?;
             } else {
                 write!(self, "    ")?;
-                let mut content = ncb.literal.clone();
-                if content.ends_with('\n') {
-                    content.pop();
-                }
-                self.write_str(&content)?;
+                let content = ncb.literal.strip_suffix('\n').unwrap_or(&ncb.literal);
+                self.write_str(&strings::line_endings_to_spaces(content))?;
             }
         } else {
             let keeps_default_off = !ncb.fenced
@@ -1649,6 +1646,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_alert(&mut self, alert: &NodeAlert, entering: bool) -> fmt::Result {
+        if !self.options.extension.alerts {
+            if entering {
+                self.format_block_quote(true)?;
+                let title = alert
+                    .title
+                    .as_deref()
+                    .unwrap_or(alert.alert_type.default_title());
+                self.output(title, false, Escaping::Normal)?;
+                self.blankline();
+                return Ok(());
+            }
+            return self.format_block_quote(false);
+        }
         if entering {
             write!(
                 self,
@@ -1671,9 +1681,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
+    fn callout_header_holds(&self, nc: &NodeCallout) -> bool {
+        let header_safe = |s: &str| !s.contains([']', '\r', '\n']);
+        self.options.extension.ofm_callouts
+            && header_safe(&nc.callout_type)
+            && nc.metadata.as_deref().is_none_or(header_safe)
+    }
+
     fn format_callout(&mut self, node: Node<'a>, nc: &NodeCallout, entering: bool) -> fmt::Result {
+        if !self.callout_header_holds(nc) {
+            return self.format_block_quote(entering);
+        }
         if entering {
-            let mut header = String::from("> [!");
+            let mut header = String::from("[!");
             header.push_str(&nc.callout_type);
             match &nc.metadata {
                 Some(meta) => {
@@ -1692,6 +1712,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 CalloutFold::Collapsed => header.push('-'),
                 CalloutFold::None => {}
             }
+            write!(self, "> ")?;
             self.output(&header, false, Escaping::Literal)?;
             self.begin_content = true;
             write!(self.prefix, "> ")?;
@@ -1710,7 +1731,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_callout_title(&mut self, entering: bool) -> fmt::Result {
+    fn format_callout_title(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
+        let transparent = node
+            .parent()
+            .is_some_and(|parent| match parent.data().value {
+                NodeValue::Callout(ref nc) => !self.callout_header_holds(nc),
+                _ => false,
+            });
+        if transparent {
+            return Ok(());
+        }
         if entering {
             // Save state and enter single-line title mode.
             self.callout_title_state_stack.push((

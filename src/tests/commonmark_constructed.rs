@@ -1,9 +1,10 @@
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
-    Ast, LineColumn, NodeBlockDirective, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock,
-    NodeFootnoteDefinition, NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
-    NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
+    AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeCallout, NodeCode,
+    NodeCodeBlock, NodeComment, NodeCommentBlock, NodeFootnoteDefinition, NodeFootnoteReference,
+    NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeTable, NodeTableRow,
+    NodeWikiLink, TableAlignment,
 };
 
 use super::*;
@@ -1416,4 +1417,180 @@ fn block_directive_becomes_its_children_when_disabled() {
     let reparsed = reparse(&arena, root, &options, "p\n");
 
     assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+fn callout_document<'a>(arena: &'a Arena<'a>, callout: NodeCallout) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::Callout(Box::new(callout)),
+            vec![
+                tree(
+                    arena,
+                    NodeValue::CalloutTitle,
+                    vec![tree(arena, NodeValue::Paragraph, vec![text(arena, "t")])],
+                ),
+                tree(arena, NodeValue::Paragraph, vec![text(arena, "p")]),
+            ],
+        )],
+    )
+}
+
+#[track_caller]
+fn assert_callout_falls_back(options: &Options, callout: NodeCallout) {
+    let arena = Arena::new();
+    let root = callout_document(&arena, callout);
+
+    let reparsed = reparse(&arena, root, options, "> t\n> \n> p\n");
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["paragraph", "paragraph"]);
+}
+
+fn callouts_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.ofm_callouts = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn callout_header_kept_when_it_reads_back() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let callout = NodeCallout::new("note", Some("m&#58;".into()), CalloutFold::Collapsed);
+    let root = callout_document(&arena, callout.clone());
+
+    let reparsed = reparse(&arena, root, &options, "> [!note|m&#58;]- t\n> p\n");
+
+    assert_kinds(reparsed, &[], &["callout"]);
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_node_eq(reparsed, &[0], &NodeValue::Callout(Box::new(callout)));
+}
+
+#[test]
+fn callout_type_closing_bracket_falls_back() {
+    assert_callout_falls_back(
+        &callouts_options(),
+        NodeCallout::new("x]<img src=x onerror=alert(1)>", None, CalloutFold::None),
+    );
+}
+
+#[test]
+fn callout_metadata_closing_bracket_falls_back() {
+    assert_callout_falls_back(
+        &callouts_options(),
+        NodeCallout::new(
+            "note",
+            Some("x]<img src=x onerror=alert(1)>".into()),
+            CalloutFold::None,
+        ),
+    );
+}
+
+#[test]
+fn callout_metadata_line_ending_falls_back() {
+    for metadata in ["a\nb", "a\rb"] {
+        assert_callout_falls_back(
+            &callouts_options(),
+            NodeCallout::new("note", Some(metadata.into()), CalloutFold::None),
+        );
+    }
+}
+
+#[test]
+fn callout_becomes_block_quote_when_disabled() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    assert_callout_falls_back(&options, NodeCallout::new("note", None, CalloutFold::None));
+}
+
+#[test]
+fn alert_becomes_block_quote_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Alert(Box::new(NodeAlert::new(
+                AlertType::Note,
+                Some("<img src=x onerror=alert(1)>".into()),
+            ))),
+            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")])],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> \\<img src=x onerror=alert(1)\\>\n> \n> p\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+}
+
+#[test]
+fn alert_default_title_used_when_disabled() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Alert(Box::new(NodeAlert::new(AlertType::Warning, None))),
+            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")])],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> Warning\n> \n> p\n");
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+}
+
+#[test]
+fn callout_title_indented_code_stays_on_one_line() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Callout(Box::new(NodeCallout::new("note", None, CalloutFold::None))),
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::CalloutTitle,
+                    vec![node(
+                        &arena,
+                        NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                            literal: "a\n<script>alert(1)</script>\n".into(),
+                            ..NodeCodeBlock::default()
+                        })),
+                    )],
+                ),
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note]     a <script>alert(1)</script>\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[], &["callout"]);
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_kinds(reparsed, &[0, 0], &["code_block"]);
 }
