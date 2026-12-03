@@ -32,6 +32,8 @@ macro_rules! node_matches {
 // <https://users.rust-lang.org/t/how-to-deserialize-a-struct-from-json-which-contains-static-str/92859/8>
 type StaticStr = &'static str;
 
+pub(crate) const ESCAPED_TAGS: [&str; 5] = ["~", "~~", "==", "++", "|"];
+
 /// Deserializes the tag of [`NodeValue::EscapedTag`] into a `'static' string`.
 /// Possible tags are in `parser::inlines::Subject::insert_emph`.
 #[cfg(feature = "serde")]
@@ -40,12 +42,9 @@ where
     D: serde::Deserializer<'de>,
 {
     let tag = <String as serde::Deserialize>::deserialize(deserializer)?;
-    ["~", "~~", "==", "++", "|"]
-        .into_iter()
-        .find(|t| *t == tag)
-        .ok_or_else(|| {
-            <D::Error as serde::de::Error>::custom(format!("unknown escaped tag: {tag:?}"))
-        })
+    ESCAPED_TAGS.into_iter().find(|t| *t == tag).ok_or_else(|| {
+        <D::Error as serde::de::Error>::custom(format!("unknown escaped tag: {tag:?}"))
+    })
 }
 
 #[cfg(feature = "serde")]

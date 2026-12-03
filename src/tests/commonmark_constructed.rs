@@ -1851,3 +1851,46 @@ fn shortcode_becomes_emoji_text_when_disabled() {
 
     assert_kinds(reparsed, &[0], &["text"]);
 }
+
+#[test]
+fn escaped_tag_kept_when_known() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.spoiler = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::EscapedTag("|"),
+            vec![text(&arena, "a")],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "|a|\n");
+
+    assert_node_eq(reparsed, &[0, 0], &NodeValue::EscapedTag("|"));
+}
+
+#[test]
+fn escaped_tag_becomes_text_when_unknown() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::EscapedTag("<img src=x onerror=alert(1)>"),
+            vec![text(&arena, "a")],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\<img src=x onerror=alert(1)\\>a\\<img src=x onerror=alert(1)\\>\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}

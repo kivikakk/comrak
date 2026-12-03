@@ -11,9 +11,9 @@ use crate::Arena;
 use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace, isspace_char};
 use crate::entity;
 use crate::nodes::{
-    CalloutFold, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective, NodeCallout,
-    NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock,
-    NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
+    CalloutFold, ESCAPED_TAGS, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective,
+    NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
+    NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
 use crate::parser::block_ids;
@@ -1301,7 +1301,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_escaped_tag(&mut self, net: &str) -> fmt::Result {
-        self.output(net, false, Escaping::Literal)
+        if ESCAPED_TAGS.contains(&net) {
+            self.output(net, false, Escaping::Literal)
+        } else {
+            self.output(net, false, Escaping::Normal)
+        }
     }
 
     fn format_link(
