@@ -2,9 +2,9 @@ use pretty_assertions::assert_eq;
 
 use crate::nodes::{
     AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeBlockId,
-    NodeCallout, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock, NodeFootnoteDefinition,
-    NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeTable,
-    NodeTableRow, NodeWikiLink, TableAlignment,
+    NodeCallout, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock, NodeEmph,
+    NodeFootnoteDefinition, NodeFootnoteReference, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
+    NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
 };
 
 #[cfg(feature = "attributes")]
@@ -2073,4 +2073,47 @@ fn text_brace_escaped_with_heex() {
     );
 
     assert_kinds(reparsed, &[0], &["text"]);
+}
+
+fn one_cell_table<'a>(arena: &'a Arena<'a>, cell: Vec<Node<'a>>) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::Table(Box::new(NodeTable::new(vec![TableAlignment::None]))),
+            vec![tree(
+                arena,
+                NodeValue::TableRow(NodeTableRow::new(true)),
+                vec![tree(arena, NodeValue::TableCell, cell)],
+            )],
+        )],
+    )
+}
+
+#[test]
+fn table_cell_inlines_do_not_wrap() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.render.width = 10;
+    options.render.r#unsafe = true;
+    let root = one_cell_table(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::Emph(NodeEmph::default()),
+            vec![text(&arena, "aaaa bbbb cccc dddd")],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "| *aaaa bbbb cccc dddd* |\n| --- |\n",
+    );
+
+    assert_kinds(reparsed, &[], &["table"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["emph"]);
 }

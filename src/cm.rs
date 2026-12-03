@@ -565,8 +565,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let next_is_block = node
             .next_sibling()
             .is_none_or(|next| next.data().value.block());
-        let text_in_cell = node_matches!(node, NodeValue::Text(..))
-            && parent_node.is_some_and(|n| node_matches!(n, NodeValue::TableCell));
 
         match node.data().value {
             NodeValue::Document => (),
@@ -585,9 +583,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::HeexBlock(ref nhb) => self.format_heex_block(nhb, entering)?,
             NodeValue::ThematicBreak(..) => self.format_thematic_break(entering)?,
             NodeValue::Paragraph => self.format_paragraph(entering),
-            NodeValue::Text(ref literal) => {
-                self.format_text(literal, node, entering, !text_in_cell)?
-            }
+            NodeValue::Text(ref literal) => self.format_text(literal, node, entering)?,
             NodeValue::LineBreak => self.format_line_break(entering, next_is_block)?,
             NodeValue::SoftBreak => self.format_soft_break(entering, next_is_block)?,
             NodeValue::Code(ref code) => self.format_code(node, &code.literal, entering)?,
@@ -1018,13 +1014,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.in_paragraph && self.prefix.len() > LAZY_PREFIX_THRESHOLD
     }
 
-    fn format_text(
-        &mut self,
-        literal: &str,
-        node: Node<'a>,
-        entering: bool,
-        wrap: bool,
-    ) -> fmt::Result {
+    fn format_text(&mut self, literal: &str, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
             // Entity encode a leading or trailing whitespace character if this
             // is the first or last child of an emphasis node respectively,
@@ -1076,7 +1066,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     .previous_sibling()
                     .is_some_and(|previous| self.takes_inline_attributes(previous))
             {
-                self.output("\\{", wrap, Escaping::Literal)?;
+                self.output("\\{", true, Escaping::Literal)?;
                 body = &body[1..];
             }
             match block_ids::trailing_marker_caret(body).filter(|_| {
@@ -1084,11 +1074,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     && node.parent().is_some_and(|p| p.data().value.block())
             }) {
                 Some(caret) => {
-                    self.output(&body[..caret], wrap, Escaping::Normal)?;
-                    self.output("\\^", wrap, Escaping::Literal)?;
-                    self.output(&body[caret + 1..], wrap, Escaping::Normal)?;
+                    self.output(&body[..caret], true, Escaping::Normal)?;
+                    self.output("\\^", true, Escaping::Literal)?;
+                    self.output(&body[caret + 1..], true, Escaping::Normal)?;
                 }
-                None => self.output(body, wrap, Escaping::Normal)?,
+                None => self.output(body, true, Escaping::Normal)?,
             }
 
             if let Some(trailing) = trailing {
@@ -1495,6 +1485,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_table(&mut self, entering: bool) {
         self.in_table = entering;
+        self.no_linebreaks = entering;
         if entering {
             self.custom_escape = Some(table_escape);
         } else {
