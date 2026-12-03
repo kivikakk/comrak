@@ -568,7 +568,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
         match node.data().value {
             NodeValue::Document => (),
-            NodeValue::FrontMatter(ref fm) => self.format_front_matter(fm, entering)?,
+            NodeValue::FrontMatter(ref fm) => self.format_front_matter(node, fm, entering)?,
             NodeValue::BlockQuote => self.format_block_quote(entering)?,
             NodeValue::List(..) => self.format_list(node, entering)?,
             NodeValue::Item(..) => self.format_item(node, entering)?,
@@ -674,11 +674,31 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(true)
     }
 
-    fn format_front_matter(&mut self, front_matter: &str, entering: bool) -> fmt::Result {
-        if entering {
+    fn format_front_matter(
+        &mut self,
+        node: Node<'a>,
+        front_matter: &str,
+        entering: bool,
+    ) -> fmt::Result {
+        if entering && self.front_matter_holds(node, front_matter) {
             self.output(front_matter, false, Escaping::Literal)?;
+            self.cr();
         }
         Ok(())
+    }
+
+    fn front_matter_holds(&self, node: Node<'a>, front_matter: &str) -> bool {
+        node.previous_sibling().is_none()
+            && node
+                .parent()
+                .is_some_and(|parent| node_matches!(parent, NodeValue::Document))
+            && self
+                .options
+                .extension
+                .front_matter_delimiter
+                .as_deref()
+                .and_then(|delimiter| strings::split_off_front_matter(front_matter, delimiter))
+                == Some((front_matter, ""))
     }
 
     fn format_block_quote(&mut self, entering: bool) -> fmt::Result {

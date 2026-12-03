@@ -1594,3 +1594,106 @@ fn callout_title_indented_code_stays_on_one_line() {
     assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
     assert_kinds(reparsed, &[0, 0], &["code_block"]);
 }
+
+fn front_matter_document<'a>(arena: &'a Arena<'a>, front_matter: &str) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![
+            node(arena, NodeValue::FrontMatter(front_matter.into())),
+            tree(arena, NodeValue::Paragraph, vec![text(arena, "p")]),
+        ],
+    )
+}
+
+fn front_matter_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.front_matter_delimiter = Some("---".into());
+    options.render.r#unsafe = true;
+    options
+}
+
+#[test]
+fn front_matter_kept_when_it_reads_back() {
+    for (front_matter, cm) in [
+        ("---\na: 1\n---\n", "---\na: 1\n---\np\n"),
+        ("---\na: 1\n---\n\n", "---\na: 1\n---\n\np\n"),
+    ] {
+        let arena = Arena::new();
+        let options = front_matter_options();
+        let root = front_matter_document(&arena, front_matter);
+
+        let reparsed = reparse(&arena, root, &options, cm);
+
+        assert_kinds(reparsed, &[], &["frontmatter", "paragraph"]);
+        assert_node_eq(reparsed, &[0], &NodeValue::FrontMatter(front_matter.into()));
+    }
+}
+
+#[test]
+fn front_matter_without_line_ending_ends_its_line() {
+    let arena = Arena::new();
+    let options = front_matter_options();
+    let root = front_matter_document(&arena, "---\na: 1\n---");
+
+    let reparsed = reparse(&arena, root, &options, "---\na: 1\n---\np\n");
+
+    assert_kinds(reparsed, &[], &["frontmatter", "paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0],
+        &NodeValue::FrontMatter("---\na: 1\n---\n".into()),
+    );
+}
+
+#[test]
+fn front_matter_omitted_when_it_cannot_read_back() {
+    for front_matter in [
+        "---\na\n---\n<script>alert(1)</script>\n",
+        "<script>alert(1)</script>\n",
+        "---\n<script>alert(1)</script>\n",
+        "+++\na\n+++\n",
+        "\u{feff}---\na\n---\n",
+    ] {
+        let arena = Arena::new();
+        let options = front_matter_options();
+        let root = front_matter_document(&arena, front_matter);
+
+        let reparsed = reparse(&arena, root, &options, "p\n");
+
+        assert_kinds(reparsed, &[], &["paragraph"]);
+    }
+}
+
+#[test]
+fn front_matter_omitted_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = front_matter_document(&arena, "---\n<script>alert(1)</script>\n---\n");
+
+    let reparsed = reparse(&arena, root, &options, "p\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn front_matter_omitted_when_not_first() {
+    let arena = Arena::new();
+    let options = front_matter_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")]),
+            node(
+                &arena,
+                NodeValue::FrontMatter("---\n<script>alert(1)</script>\n---\n".into()),
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "p\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
