@@ -17,13 +17,13 @@ use crate::nodes::{
 };
 use crate::parser::AutolinkType;
 use crate::parser::block_ids;
-use crate::parser::options::{Options, Plugins, WikiLinksMode};
+use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex::NodeHeexBlock;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::NodeShortCode;
 use crate::scanners;
-use crate::strings::trim_start_match;
+use crate::strings::{Case, trim_start_match};
 use crate::{node_matches, strings};
 
 #[cfg(feature = "grid_table")]
@@ -109,6 +109,8 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     lazy_line: bool,
     width: usize,
     footnote_ix: u32,
+    footnote_labels: HashSet<String>,
+    escape_after_footnote_reference: bool,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
     callout_title_depth: usize,
@@ -161,6 +163,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             lazy_line: false,
             width: options.render.width,
             footnote_ix: 0,
+            footnote_labels: if options.extension.footnotes {
+                written_footnote_labels(node, &options.extension)
+            } else {
+                HashSet::new()
+            },
+            escape_after_footnote_reference: false,
             ol_stack: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
@@ -312,6 +320,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.begin_content = self.begin_content && isdigit(bytes[i]);
             }
 
+            self.escape_after_footnote_reference = false;
+
             if self.width > 0
                 && self.column > self.width
                 && !self.begin_line
@@ -374,6 +384,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || (self.options.extension.ofm_comments && c == '%' && nextb == b'%')
                     || (c == '&' && isalpha(nextb))
                     || (c == '{' && self.escape_braces)
+                    || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
                     || (c == '!' && nextb == 0x5b)
                     || (self.begin_content
                         && (self.options.extension.block_directive
@@ -421,6 +432,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 format!("%{:02X}", c as u8)
             } else if c == '[' && self.options.extension.math_latex {
                 "&#91;".to_string()
+            } else if c == '(' && self.options.extension.math_latex {
+                "&#40;".to_string()
             } else if ispunct_char(c) {
                 format!("\\{}", c)
             } else if c == '\0' {
@@ -1489,9 +1502,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_footnote_definition(&mut self, name: &str, entering: bool) -> fmt::Result {
+        if !self.options.extension.footnotes {
+            return Ok(());
+        }
+        let Some(label) = footnote_label(name, &self.options.extension) else {
+            return Ok(());
+        };
         if entering {
             self.footnote_ix += 1;
-            writeln!(self, "[^{}]:", name)?;
+            writeln!(self, "[^{}]:", label)?;
             write!(self.prefix, "    ")?;
         } else {
             let new_len = self.prefix.len() - 4;
@@ -1500,13 +1519,22 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_footnote_reference(&mut self, r: &str, entering: bool) -> fmt::Result {
-        if entering {
-            self.write_str("[^")?;
-            self.write_str(r)?;
-            self.write_str("]")?;
+    fn format_footnote_reference(&mut self, name: &str, entering: bool) -> fmt::Result {
+        if !entering {
+            return Ok(());
         }
-        Ok(())
+        let label = footnote_label(name, &self.options.extension).filter(|label| {
+            self.footnote_labels
+                .contains(&strings::normalize_label(label, Case::Fold))
+        });
+        match label {
+            Some(label) => {
+                write!(self, "[^{}]", label)?;
+                self.escape_after_footnote_reference = true;
+                Ok(())
+            }
+            None => self.output(&format!("[^{name}]"), false, Escaping::Normal),
+        }
     }
 
     fn format_math(&mut self, math: &NodeMath, node: Node<'a>, entering: bool) -> fmt::Result {
@@ -2022,6 +2050,70 @@ fn latex_math_holds(literal: &str, display_math: bool) -> bool {
         }
     }
     !literal.is_empty() && i == literal.len()
+}
+
+fn footnote_label(name: &str, extension: &Extension) -> Option<String> {
+    if name.is_empty() || name.contains([']', ' ', '\t', '\r', '\n']) {
+        return None;
+    }
+    let escape_backticks = !backtick_runs_pair(name);
+    let mut label = String::with_capacity(name.len());
+    for (i, c) in name.char_indices() {
+        let escape = match c {
+            '[' | '\\' => true,
+            '<' => phoenix_heex(extension) || angle_may_span(&name[i + 1..]),
+            '`' => escape_backticks,
+            '$' => extension.math_dollars || extension.math_code,
+            '%' => extension.ofm_comments,
+            '{' | '}' => phoenix_heex(extension),
+            _ => false,
+        };
+        if escape {
+            label.push('\\');
+        }
+        label.push(c);
+    }
+    Some(label)
+}
+
+#[cfg(feature = "phoenix_heex")]
+fn phoenix_heex(extension: &Extension) -> bool {
+    extension.phoenix_heex
+}
+
+#[cfg(not(feature = "phoenix_heex"))]
+fn phoenix_heex(_extension: &Extension) -> bool {
+    false
+}
+
+fn angle_may_span(after: &str) -> bool {
+    after.starts_with(['!', '?'])
+        || (scanners::scheme(after).is_some() && scanners::autolink_uri(after).is_none())
+}
+
+fn backtick_runs_pair(s: &str) -> bool {
+    let mut runs = s
+        .as_bytes()
+        .chunk_by(|a, b| a == b)
+        .filter(|run| run[0] == b'`')
+        .map(<[u8]>::len);
+    while let Some(open) = runs.next() {
+        if !runs.any(|close| close == open) {
+            return false;
+        }
+    }
+    true
+}
+
+fn written_footnote_labels(node: Node<'_>, extension: &Extension) -> HashSet<String> {
+    let root = node.ancestors().last().unwrap();
+    root.descendants()
+        .filter_map(|node| match node.data().value {
+            NodeValue::FootnoteDefinition(ref nfd) => footnote_label(&nfd.name, extension)
+                .map(|label| strings::normalize_label(&label, Case::Fold)),
+            _ => None,
+        })
+        .collect()
 }
 
 fn tight_container(node: Node<'_>) -> bool {

@@ -1,8 +1,8 @@
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
-    Ast, LineColumn, NodeCode, NodeCodeBlock, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
-    NodeMathBlock, NodeWikiLink,
+    Ast, LineColumn, NodeCode, NodeCodeBlock, NodeFootnoteDefinition, NodeFootnoteReference,
+    NodeHtmlBlock, NodeLink, NodeList, NodeMath, NodeMathBlock, NodeWikiLink,
 };
 
 use super::*;
@@ -840,4 +840,268 @@ fn autolink_form_not_used_when_mailto_drops() {
         &[0, 0],
         &NodeValue::Link(Box::new(NodeLink::new("mailto:x:y", ""))),
     );
+}
+
+fn footnote_reference<'a>(arena: &'a Arena<'a>, name: &str) -> Node<'a> {
+    node(
+        arena,
+        NodeValue::FootnoteReference(Box::new(NodeFootnoteReference::new(name))),
+    )
+}
+
+fn footnote_document<'a>(
+    arena: &'a Arena<'a>,
+    inlines: Vec<Node<'a>>,
+    definition_name: &str,
+) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![
+            tree(arena, NodeValue::Paragraph, inlines),
+            tree(
+                arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new(definition_name)),
+                vec![tree(arena, NodeValue::Paragraph, vec![text(arena, "d")])],
+            ),
+        ],
+    )
+}
+
+fn footnotes_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[track_caller]
+fn assert_footnote_reference(root: Node<'_>, location: &[usize], name: &str) {
+    match at(root, location).data().value {
+        NodeValue::FootnoteReference(ref nfr) => assert_eq!(nfr.name, name),
+        ref value => panic!("unexpected {value:?}"),
+    }
+}
+
+#[test]
+fn footnote_name_with_bracket_becomes_text() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "a]<img src=x onerror=alert(1)>";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\[^a\\]\\<img src=x onerror=alert(1)\\>\\]\n\nd\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(format!("[^{name}]").into()),
+    );
+}
+
+#[test]
+fn footnote_reference_without_definition_becomes_text() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "a<img/src=x/onerror=alert(1)>";
+    let root = document_paragraph(&arena, vec![footnote_reference(&arena, name)]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\[^a\\<img/src=x/onerror=alert(1)\\>\\]\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(format!("[^{name}]").into()),
+    );
+}
+
+#[test]
+fn footnotes_become_text_and_blocks_when_disabled() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let name = "<img/src=x/onerror=alert(1)>";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "\\[^\\<img/src=x/onerror=alert(1)\\>\\]\n\nd\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn footnote_name_with_spanning_characters_is_escaped() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.math_dollars = true;
+    let name = "a`b<?c[d$e\\";
+    let root = footnote_document(
+        &arena,
+        vec![footnote_reference(&arena, name), text(&arena, " ` ?> $ x")],
+        name,
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^a\\`b\\<?c\\[d\\$e\\\\] \\` ?\\> \\$ x\n\n[^a\\`b\\<?c\\[d\\$e\\\\]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "footnote_definition"]);
+    assert_kinds(reparsed, &[0], &["footnote_reference", "text"]);
+    assert_footnote_reference(reparsed, &[0, 0], "a\\`b\\<?c\\[d\\$e\\\\");
+}
+
+#[test]
+fn footnote_name_with_paired_backticks_is_kept() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "`a`b``c``";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^`a`b``c``]\n\n[^`a`b``c``]:\n    d\n",
+    );
+
+    assert_footnote_reference(reparsed, &[0, 0], name);
+}
+
+#[test]
+fn footnote_reference_does_not_join_following_text() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let root = footnote_document(
+        &arena,
+        vec![
+            footnote_reference(&arena, "x"),
+            text(&arena, ": (javascript:alert(1))"),
+            footnote_reference(&arena, "x"),
+            text(&arena, "(javascript:alert(1))"),
+            footnote_reference(&arena, "x"),
+            text(&arena, "[x]"),
+        ],
+        "x",
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^x]\\: (javascript:alert(1))[^x]\\(javascript:alert(1))[^x]\\[x\\]\n\n[^x]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "footnote_definition"]);
+    assert_kinds(
+        reparsed,
+        &[0],
+        &[
+            "footnote_reference",
+            "text",
+            "footnote_reference",
+            "text",
+            "footnote_reference",
+            "text",
+        ],
+    );
+}
+
+#[test]
+fn footnote_reference_escape_avoids_latex_math() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.math_latex = true;
+    let root = footnote_document(
+        &arena,
+        vec![
+            footnote_reference(&arena, "x"),
+            text(&arena, "(javascript:alert(1)\\)"),
+        ],
+        "x",
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^x]&#40;javascript:alert(1)\\\\)\n\n[^x]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["footnote_reference", "text"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::Text("(javascript:alert(1)\\)".into()),
+    );
+}
+
+#[test]
+fn footnote_name_angle_brackets_escaped_only_when_they_may_span() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let names = [
+        "\"><script>alert(1)</script>",
+        "a<b@c.d",
+        "a<http:x>y",
+        "a<http:x",
+        "a<!x",
+    ];
+    let labels = [
+        "\"><script>alert(1)</script>",
+        "a<b@c.d",
+        "a<http:x>y",
+        "a\\<http:x",
+        "a\\<!x",
+    ];
+    for (name, label) in names.iter().zip(labels) {
+        let root = footnote_document(
+            &arena,
+            vec![footnote_reference(&arena, name), text(&arena, "x>")],
+            name,
+        );
+
+        let reparsed = reparse(
+            &arena,
+            root,
+            &options,
+            &format!("[^{label}]x\\>\n\n[^{label}]:\n    d\n"),
+        );
+
+        assert_kinds(reparsed, &[0], &["footnote_reference", "text"]);
+        assert_footnote_reference(reparsed, &[0, 0], label);
+    }
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn footnote_name_angle_brackets_escaped_with_heex() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.phoenix_heex = true;
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, "a<b>")], "a<b>");
+
+    let reparsed = reparse(&arena, root, &options, "[^a\\<b>]\n\n[^a\\<b>]:\n    d\n");
+
+    assert_footnote_reference(reparsed, &[0, 0], "a\\<b>");
 }
