@@ -487,3 +487,86 @@ fn empty_code_math_renders() {
 
     assert_kinds(reparsed, &[0], &["math"]);
 }
+
+#[test]
+fn code_span_line_endings_become_spaces() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(
+                &arena,
+                NodeValue::Code(NodeCode::new("x\n<script>alert(1)</script>\r# y\r\n\r\nz")),
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a`x <script>alert(1)</script> # y  z`\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::Code(NodeCode {
+            num_backticks: 1,
+            literal: "x <script>alert(1)</script> # y  z".into(),
+        }),
+    );
+}
+
+#[test]
+fn code_span_edge_line_endings_keep_padding() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![node(&arena, NodeValue::Code(NodeCode::new("\n- x\r")))],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> `  - x  `\n");
+
+    assert_kinds(reparsed, &[0], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0, 0],
+        &NodeValue::Code(NodeCode {
+            num_backticks: 1,
+            literal: " - x ".into(),
+        }),
+    );
+}
+
+#[test]
+fn code_span_does_not_wrap() {
+    let mut options = Options::default();
+    options.render.width = 20;
+    options.render.r#unsafe = true;
+
+    commonmark(
+        "`aaaaaaaaaaaaaaaaaa <script>alert(1)</script>` b\n",
+        "`aaaaaaaaaaaaaaaaaa <script>alert(1)</script>`\nb\n",
+        Some(&options),
+    );
+    commonmark(
+        "> `aaaaaaaaaaaaaaaaaa # foo`\n",
+        "> `aaaaaaaaaaaaaaaaaa # foo`\n",
+        Some(&options),
+    );
+}

@@ -1084,15 +1084,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn write_code_span(&mut self, literal: &str) -> fmt::Result {
+        let literal = &*strings::line_endings_to_spaces(literal);
         let literal_bytes = literal.as_bytes();
         let numticks = shortest_unused_sequence(literal_bytes, b'`');
         for _ in 0..numticks {
             write!(self, "`")?;
         }
 
-        let all_space = literal_bytes
-            .iter()
-            .all(|&c| c == b' ' || c == b'\r' || c == b'\n');
+        let all_space = literal_bytes.iter().all(|&c| c == b' ');
         let has_edge_space = literal.starts_with(' ') || literal.ends_with(' ');
         let has_edge_backtick = literal.starts_with('`') || literal.ends_with('`');
 
@@ -1100,7 +1099,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if pad {
             write!(self, " ")?
         }
-        self.output(literal, true, Escaping::Literal)?;
+        self.output(literal, false, Escaping::Literal)?;
         if pad {
             write!(self, " ")?;
         }
