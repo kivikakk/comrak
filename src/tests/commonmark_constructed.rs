@@ -7,6 +7,8 @@ use crate::nodes::{
     NodeTableRow, NodeWikiLink, TableAlignment,
 };
 
+#[cfg(feature = "attributes")]
+use crate::nodes::Attributes;
 #[cfg(feature = "shortcodes")]
 use crate::nodes::NodeShortCode;
 
@@ -1984,4 +1986,72 @@ fn escaped_in_wikilink_url_label_becomes_url_text() {
         &[0, 0],
         &NodeValue::WikiLink(NodeWikiLink::new("a]]b", false)),
     );
+}
+
+#[cfg(feature = "attributes")]
+fn attributed_link<'a>(arena: &'a Arena<'a>, attrs: Attributes) -> Node<'a> {
+    let link = link(arena, "/u", "", "a");
+    link.data_mut().attrs = Some(Box::new(attrs));
+    document_paragraph(arena, vec![link])
+}
+
+#[cfg(feature = "attributes")]
+fn link_attributes_options() -> Options<'static> {
+    let mut options = Options::default();
+    options.extension.link_attributes = true;
+    options.render.r#unsafe = true;
+    options
+}
+
+#[cfg(feature = "attributes")]
+#[test]
+fn attribute_pairs_dropped_when_their_keys_cannot_read_back() {
+    let arena = Arena::new();
+    let options = link_attributes_options();
+    let root = attributed_link(
+        &arena,
+        Attributes {
+            id: None,
+            classes: vec![String::new(), "c".into()],
+            pairs: vec![
+                ("x}<img src=x onerror=alert(1)>".into(), "v".into()),
+                ("".into(), "v".into()),
+                ("1k".into(), "v".into()),
+                ("ID".into(), "v".into()),
+                ("class".into(), "v".into()),
+                ("k".into(), "<v>".into()),
+            ],
+        },
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[a](/u){.c k=\"<v>\"}\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_eq!(
+        at(reparsed, &[0, 0]).data().attrs.as_deref(),
+        Some(&Attributes {
+            id: None,
+            classes: vec!["c".into()],
+            pairs: vec![("k".into(), "<v>".into())],
+        })
+    );
+}
+
+#[cfg(feature = "attributes")]
+#[test]
+fn attributes_omitted_when_none_can_read_back() {
+    let arena = Arena::new();
+    let options = link_attributes_options();
+    let root = attributed_link(
+        &arena,
+        Attributes {
+            id: None,
+            classes: vec![String::new()],
+            pairs: vec![("x}<img src=x onerror=alert(1)>".into(), "v".into())],
+        },
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[a](/u)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
 }

@@ -1468,20 +1468,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     #[cfg(feature = "attributes")]
     fn format_attributes(&mut self, node: Node<'a>, enabled: bool, space: bool) -> fmt::Result {
-        if !enabled || !has_attributes(node) {
+        let parts = attribute_parts(node);
+        if !enabled || parts.is_empty() {
             return Ok(());
-        }
-        let ast = node.data();
-        let attrs = ast.attrs.as_deref().unwrap();
-        let mut parts = vec![];
-        if let Some(id) = &attrs.id {
-            parts.push(format!("#{}", attribute_value(id)));
-        }
-        for class in &attrs.classes {
-            parts.push(format!(".{}", attribute_value(class)));
-        }
-        for (key, value) in &attrs.pairs {
-            parts.push(format!("{key}={}", attribute_value(value)));
         }
         if space {
             self.write_str(" ")?;
@@ -1933,14 +1922,46 @@ fn is_autolink(node: Node<'_>, nl: &NodeLink) -> bool {
 
 #[cfg(feature = "attributes")]
 fn has_attributes(node: Node<'_>) -> bool {
-    node.data().attrs.as_deref().is_some_and(|attrs| {
-        attrs.id.is_some() || !attrs.classes.is_empty() || !attrs.pairs.is_empty()
-    })
+    !attribute_parts(node).is_empty()
+}
+
+#[cfg(feature = "attributes")]
+fn attribute_parts(node: Node<'_>) -> Vec<String> {
+    let ast = node.data();
+    let Some(attrs) = ast.attrs.as_deref() else {
+        return vec![];
+    };
+    let id = attrs
+        .id
+        .iter()
+        .map(|id| format!("#{}", attribute_value(id)));
+    let classes = attrs
+        .classes
+        .iter()
+        .filter(|class| !class.is_empty())
+        .map(|class| format!(".{}", attribute_value(class)));
+    let pairs = attrs
+        .pairs
+        .iter()
+        .filter(|(key, _)| attribute_key_holds(key))
+        .map(|(key, value)| format!("{key}={}", attribute_value(value)));
+    id.chain(classes).chain(pairs).collect()
 }
 
 #[cfg(not(feature = "attributes"))]
 fn has_attributes(_node: Node<'_>) -> bool {
     false
+}
+
+#[cfg(feature = "attributes")]
+fn attribute_key_holds(key: &str) -> bool {
+    let mut chars = key.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | ':'))
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'))
+        && !key.eq_ignore_ascii_case("id")
+        && !key.eq_ignore_ascii_case("class")
 }
 
 #[cfg(feature = "attributes")]
