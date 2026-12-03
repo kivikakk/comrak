@@ -1018,3 +1018,37 @@ fn pathological_reference_label_hash_collisions() {
 
     assert_eq!(markdown_to_html(&input, &Options::default()), "");
 }
+
+#[test]
+#[timeout(4000)]
+fn pathological_smart_quotes_past_other_quote_openers() {
+    let n = 40_000;
+    let input = "\"a ".repeat(n) + &"'b\" ".repeat(n);
+    let exp = format!(
+        "<p>{}{}</p>\n",
+        "“a ".repeat(n),
+        "’b” ".repeat(n).trim_end()
+    );
+
+    html_opts!([parse.smart], &input, &exp);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_smart_quotes_past_emphasis_openers() {
+    let n = 40_000;
+    let input = "\"* ".repeat(n) + "x" + &" *\"".repeat(n);
+    let exp = format!("<p>{}x{}</p>\n", "“* ".repeat(n), " *”".repeat(n));
+
+    html_opts!([parse.smart], &input, &exp);
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_smart_quotes_past_spoiler_openers() {
+    let n = 40_000;
+    let input = "'a|".repeat(n) + "x" + &"|a'".repeat(n);
+    let exp = format!("<p>{}x{}</p>\n", "‘a|".repeat(n), "|a’".repeat(n));
+
+    html_opts!([parse.smart, extension.spoiler], &input, &exp);
+}

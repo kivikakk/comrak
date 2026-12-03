@@ -39,7 +39,6 @@ const MAX_INLINE_FOOTNOTE_DEPTH: usize = 5;
 pub(crate) struct ByteTables {
     pub(crate) special: MemchrN,
     pub(crate) skip: [bool; 256],
-    pub(crate) emph: [bool; 256],
     pub(crate) colon_needs_slashes: bool,
 }
 
@@ -47,7 +46,6 @@ impl ByteTables {
     pub(crate) fn new(options: &Options) -> Self {
         let mut special = ByteSet::from_bytes(b"\n_*\"`\\&<[]!");
         let mut skip = [false; 256];
-        let mut emph = [false; 256];
         let mut colon_needs_slashes = false;
         if options.extension.math_dollars || options.extension.math_code {
             special.add(b'$');
@@ -63,12 +61,10 @@ impl ByteTables {
         if options.extension.strikethrough || options.extension.subscript {
             special.add(b'~');
             skip[b'~' as usize] = true;
-            emph[b'~' as usize] = true;
         }
         if options.extension.highlight {
             special.add(b'=');
             skip[b'=' as usize] = true;
-            emph[b'=' as usize] = true;
         }
         if options.extension.ofm_comments {
             special.add(b'%');
@@ -76,13 +72,9 @@ impl ByteTables {
         if options.extension.insert {
             special.add(b'+');
             skip[b'+' as usize] = true;
-            emph[b'+' as usize] = true;
         }
         if options.extension.superscript || options.extension.inline_footnotes {
             special.add(b'^');
-        }
-        if options.extension.superscript {
-            emph[b'^' as usize] = true;
         }
         #[cfg(feature = "shortcodes")]
         if options.extension.shortcodes {
@@ -94,20 +86,15 @@ impl ByteTables {
         }
         if options.extension.spoiler {
             special.add(b'|');
-            emph[b'|' as usize] = true;
         }
         #[cfg(feature = "phoenix_heex")]
         if options.extension.phoenix_heex {
             special.add(b'{');
             special.add(b'<');
         }
-        for &b in b"*_" {
-            emph[b as usize] = true;
-        }
         ByteTables {
             special: MemchrN::from_byte_set(special),
             skip,
-            emph,
             colon_needs_slashes,
         }
     }
@@ -1486,7 +1473,8 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         // This array is an important optimization that prevents searching down
         // the stack for openers we've previously searched for and know don't
         // exist, preventing exponential blowup on pathological cases.
-        let mut openers_bottom: [usize; 54] = [stack_bottom; 54];
+        let mut openers_bottom: [usize; 42] = [stack_bottom; 42];
+        let mut quote_openers: [Vec<&'d Delimiter<'a, 'd>>; 2] = [vec![], vec![]];
 
         // This is traversing the stack from the top to the bottom, setting `closer` to
         // the delimiter directly above `stack_bottom`. In the case where we are processing
@@ -1503,7 +1491,28 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             if self.cancellation.step() {
                 break;
             }
-            if c.can_close {
+            let quote = match c.delim_byte {
+                b'"' => Some(("“", "”", 0)),
+                b'\'' => Some(("‘", "’", 1)),
+                _ => None,
+            };
+            if let Some((left, right, kind)) = quote {
+                closer = c.next.get();
+                if c.can_close {
+                    *c.inl.data_mut().value.text_mut().unwrap() = right.into();
+                    if let Some(opener) = quote_openers[kind].pop() {
+                        *opener.inl.data_mut().value.text_mut().unwrap() = left.into();
+                        self.remove_delimiter(opener);
+                        self.remove_delimiter(c);
+                        continue;
+                    }
+                }
+                if c.can_open {
+                    quote_openers[kind].push(c);
+                } else {
+                    self.remove_delimiter(c);
+                }
+            } else if c.can_close {
                 // Each time through the outer `closer` loop we reset the opener
                 // to the element below the closer, and search down the stack
                 // for a matching opener.
@@ -1515,12 +1524,10 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                     b'|' => 0,
                     b'~' => 1,
                     b'^' => 2,
-                    b'"' => 3,
-                    b'\'' => 4,
-                    b'_' => 5,
-                    b'*' => 6,
-                    b'=' => 7,
-                    b'+' => 8,
+                    b'_' => 3,
+                    b'*' => 4,
+                    b'=' => 5,
+                    b'+' => 6,
                     _ => unreachable!(),
                 };
                 let ix = base * 6 + (c.can_open as usize) * 3 + c.length % 3;
@@ -1565,47 +1572,32 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
 
                 let old_c = c;
 
-                // There's a case here for every possible delimiter. If we found
-                // a matching opening delimiter for our closing delimiter, they
-                // both get passed.
-                if self.tables.emph[c.delim_byte as usize] {
-                    if opener_found {
-                        // Finally, here's the happy case where the delimiters
-                        // match and they are inserted. We get a new closer
-                        // delimiter and go around the loop again.
-                        //
-                        // Note that for "***" and "___" delimiters of length
-                        // greater than 2, insert_emph will create a `Strong`
-                        // node (i.e. "**"), then _truncate_ the delimiters in
-                        // place, turning them into e.g. "*" delimiters, and
-                        // hand us back the same mutated closer to be matched
-                        // again.
-                        //
-                        // In general though the closer will be the next
-                        // delimiter up the stack.
-                        closer = self.insert_emph(opener.unwrap(), c);
-                    } else {
-                        // When no matching opener is found we move the closer
-                        // up the stack, do some bookkeeping with old_closer
-                        // (below), try again.
-                        closer = c.next.get();
+                if opener_found {
+                    // Finally, here's the happy case where the delimiters
+                    // match and they are inserted. We get a new closer
+                    // delimiter and go around the loop again.
+                    //
+                    // Note that for "***" and "___" delimiters of length
+                    // greater than 2, insert_emph will create a `Strong`
+                    // node (i.e. "**"), then _truncate_ the delimiters in
+                    // place, turning them into e.g. "*" delimiters, and
+                    // hand us back the same mutated closer to be matched
+                    // again.
+                    //
+                    // In general though the closer will be the next
+                    // delimiter up the stack.
+                    let opener = opener.unwrap();
+                    for openers in &mut quote_openers {
+                        while openers.last().is_some_and(|q| q.position > opener.position) {
+                            openers.pop();
+                        }
                     }
-                } else if c.delim_byte == b'\'' || c.delim_byte == b'"' {
-                    *c.inl.data_mut().value.text_mut().unwrap() =
-                        if c.delim_byte == b'\'' { "’" } else { "”" }.into();
+                    closer = self.insert_emph(opener, c);
+                } else {
+                    // When no matching opener is found we move the closer
+                    // up the stack, do some bookkeeping with old_closer
+                    // (below), try again.
                     closer = c.next.get();
-
-                    if opener_found {
-                        *opener.unwrap().inl.data_mut().value.text_mut().unwrap() =
-                            if old_c.delim_byte == b'\'' {
-                                "‘"
-                            } else {
-                                "“"
-                            }
-                            .into();
-                        self.remove_delimiter(opener.unwrap());
-                        self.remove_delimiter(old_c);
-                    }
                 }
 
                 // If the search for an opener was unsuccessful, then record
