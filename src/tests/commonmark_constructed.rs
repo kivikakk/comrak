@@ -1,7 +1,8 @@
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
-    Ast, LineColumn, NodeCodeBlock, NodeHtmlBlock, NodeLink, NodeList, NodeMathBlock, NodeWikiLink,
+    Ast, LineColumn, NodeCode, NodeCodeBlock, NodeHtmlBlock, NodeLink, NodeList, NodeMath,
+    NodeMathBlock, NodeWikiLink,
 };
 
 use super::*;
@@ -450,4 +451,39 @@ fn math_block_lone_cr_stays_in_block_quote() {
     assert_kinds(reparsed, &[], &["block_quote"]);
     assert_kinds(reparsed, &[0], &["math_block"]);
     assert_block_literal(reparsed, &[0, 0], "x\n<script>alert(1)</script>\n");
+}
+
+#[test]
+fn empty_code_span_renders() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![node(&arena, NodeValue::Code(NodeCode::new("")))],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "`  `\n");
+
+    assert_kinds(reparsed, &[0], &["code"]);
+}
+
+#[test]
+fn empty_code_math_renders() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_code = true;
+    let root = document_paragraph(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::Math(NodeMath {
+                dollar_math: false,
+                ..NodeMath::new("", false)
+            }),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "$`  `$\n");
+
+    assert_kinds(reparsed, &[0], &["math"]);
 }

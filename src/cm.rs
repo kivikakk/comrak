@@ -1093,10 +1093,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let all_space = literal_bytes
             .iter()
             .all(|&c| c == b' ' || c == b'\r' || c == b'\n');
-        let has_edge_space =
-            literal_bytes[0] == b' ' || literal_bytes[literal_bytes.len() - 1] == b' ';
-        let has_edge_backtick =
-            literal_bytes[0] == b'`' || literal_bytes[literal_bytes.len() - 1] == b'`';
+        let has_edge_space = literal.starts_with(' ') || literal.ends_with(' ');
+        let has_edge_backtick = literal.starts_with('`') || literal.ends_with('`');
 
         let pad = literal.is_empty() || has_edge_backtick || (!all_space && has_edge_space);
         if pad {
