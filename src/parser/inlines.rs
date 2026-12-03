@@ -25,6 +25,8 @@ use crate::nodes::{
 use crate::parser::attributes;
 use crate::parser::inlines::cjk::FlankingCheckHelper;
 use crate::parser::options::{BrokenLinkReference, WikiLinksMode};
+#[cfg(feature = "phoenix_heex")]
+use crate::parser::phoenix_heex;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::NodeShortCode;
 use crate::parser::{AutolinkType, Cancellation, Options, ResolvedReference, autolink};
@@ -128,6 +130,8 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     latex_math_no_closer_from: [usize; 2],
     #[cfg(feature = "attributes")]
     rejected_attribute_openers: attributes::RejectedOpeners,
+    #[cfg(feature = "phoenix_heex")]
+    heex_inline_ends: phoenix_heex::InlineEnds,
     before_char_walk: Cell<(usize, usize)>,
     two_before_char_walk: Cell<(usize, usize)>,
     after_char_walk: Cell<(usize, usize)>,
@@ -183,6 +187,8 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             latex_math_no_closer_from: [usize::MAX; 2],
             #[cfg(feature = "attributes")]
             rejected_attribute_openers: attributes::RejectedOpeners::default(),
+            #[cfg(feature = "phoenix_heex")]
+            heex_inline_ends: phoenix_heex::InlineEnds::default(),
             before_char_walk: Cell::new((0, 0)),
             two_before_char_walk: Cell::new((0, 0)),
             after_char_walk: Cell::new((usize::MAX, 0)),
@@ -270,7 +276,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                 let mut res = None;
 
                 if self.options.extension.phoenix_heex {
-                    res = self.handle_heex_inline_expression(line_offsets);
+                    res = self.handle_heex_inline(self.scanner.pos, line_offsets);
                 }
 
                 if res.is_none() {
@@ -651,18 +657,10 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         }
 
         #[cfg(feature = "phoenix_heex")]
-        if self.options.extension.phoenix_heex {
-            let scanners = [
-                scanners::phoenix_directive,
-                strings::phoenix_inline_tag,
-                scanners::phoenix_closing_tag,
-            ];
-
-            for scanner in scanners {
-                if let Some(inl) = self.make_heex_inline(scanner, parent_line_offsets) {
-                    return inl;
-                }
-            }
+        if self.options.extension.phoenix_heex
+            && let Some(inl) = self.handle_heex_inline(self.scanner.pos - 1, parent_line_offsets)
+        {
+            return inl;
         }
 
         if let Some(matchlen) = scanners::autolink_uri(&self.input[self.scanner.pos..]) {
@@ -896,33 +894,19 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
     }
 
     #[cfg(feature = "phoenix_heex")]
-    fn make_heex_inline<F>(&mut self, scanner: F, parent_line_offsets: &[usize]) -> Option<Node<'a>>
-    where
-        F: Fn(&str) -> Option<usize>,
-    {
-        let matchlen = scanner(&self.input[self.scanner.pos - 1..])?;
-        let start_pos = self.scanner.pos - 1;
-        self.scanner.pos = self.scanner.pos - 1 + matchlen;
+    fn handle_heex_inline(
+        &mut self,
+        start_pos: usize,
+        parent_line_offsets: &[usize],
+    ) -> Option<Node<'a>> {
+        let end_pos = self.heex_inline_ends.end(&self.input, start_pos)?;
+        self.scanner.pos = end_pos;
         let inl = self.make_inline(
-            NodeValue::HeexInline(self.input[start_pos..self.scanner.pos].to_string()),
+            NodeValue::HeexInline(self.input[start_pos..end_pos].to_string()),
             start_pos,
-            self.scanner.pos - 1,
+            end_pos - 1,
         );
-        self.adjust_node_newlines(inl, matchlen, 0, parent_line_offsets);
-        Some(inl)
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn handle_heex_inline_expression(&mut self, parent_line_offsets: &[usize]) -> Option<Node<'a>> {
-        let matchlen = strings::phoenix_inline_expression(&self.input[self.scanner.pos..])?;
-        let start_pos = self.scanner.pos;
-        self.scanner.pos += matchlen;
-        let inl = self.make_inline(
-            NodeValue::HeexInline(self.input[start_pos..self.scanner.pos].to_string()),
-            start_pos,
-            self.scanner.pos - 1,
-        );
-        self.adjust_node_newlines(inl, matchlen, 0, parent_line_offsets);
+        self.adjust_node_newlines(inl, end_pos - start_pos, 0, parent_line_offsets);
         Some(inl)
     }
 

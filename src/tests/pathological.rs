@@ -637,6 +637,139 @@ fn pathological_skip_char_flanking() {
 }
 
 #[cfg(feature = "phoenix_heex")]
+fn heex_unclosed_inlines(unit: &str, unit_html: &str) {
+    let n = 50_000;
+    let input = format!("x{}", format!(" {unit}").repeat(n));
+    let exp = format!("<p>x{}</p>\n", format!(" {unit_html}").repeat(n));
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
+fn heex_unclosed_inlines_in_strings(opener: &str, opener_html: &str) {
+    let n = 50_000;
+    let input = format!(
+        "x {opener}\"{}\"{}",
+        format!("{opener}\\\"").repeat(n),
+        "a".repeat(n)
+    );
+    let exp = format!(
+        "<p>x {opener_html}&quot;{}&quot;{}</p>\n",
+        format!("{opener_html}&quot;").repeat(n),
+        "a".repeat(n)
+    );
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_expressions() {
+    heex_unclosed_inlines("{ a", "{ a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_nested_unclosed_inline_expressions() {
+    heex_unclosed_inlines("{", "{");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_tags() {
+    heex_unclosed_inlines("<A b", "&lt;A b");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_tags_with_expressions() {
+    heex_unclosed_inlines("<A b={", "&lt;A b={");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_directives() {
+    heex_unclosed_inlines("<% a", "&lt;% a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_comments() {
+    heex_unclosed_inlines("<%# a", "&lt;%# a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_multiline_comments() {
+    heex_unclosed_inlines("<%!-- a", "&lt;%!-- a");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_expressions_in_strings() {
+    heex_unclosed_inlines_in_strings("{", "{");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_tags_in_strings() {
+    heex_unclosed_inlines_in_strings("<A ", "&lt;A ");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_unclosed_inline_directives_in_strings() {
+    heex_unclosed_inlines_in_strings("<% ", "&lt;% ");
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_inline_expressions_shallower_each_string() {
+    let groups = 600;
+    let n = 100_000;
+    let input = format!(
+        "x {{\"{}\"{}",
+        (1..=groups)
+            .rev()
+            .map(|depth| format!("{}\\\"", "{".repeat(depth)))
+            .collect::<String>(),
+        "a".repeat(n)
+    );
+    let exp = format!(
+        "<p>x {{&quot;{}&quot;{}</p>\n",
+        (1..=groups)
+            .rev()
+            .map(|depth| format!("{}&quot;", "{".repeat(depth)))
+            .collect::<String>(),
+        "a".repeat(n)
+    );
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
+fn pathological_heex_multiline_comments_before_false_closer() {
+    let n = 50_000;
+    let input = format!("x{} --%x", " <%!-- a".repeat(n));
+    let exp = format!("<p>x{} --%x</p>\n", " &lt;%!-- a".repeat(n));
+
+    html_opts!([extension.phoenix_heex], &input, &exp);
+}
+
+#[cfg(feature = "phoenix_heex")]
 #[test]
 #[timeout(4000)]
 fn pathological_heex_unclosed_directive_paragraph() {
