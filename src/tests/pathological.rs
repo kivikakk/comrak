@@ -772,6 +772,16 @@ fn pathological_heex_multiline_comments_before_false_closer() {
 #[cfg(feature = "phoenix_heex")]
 #[test]
 #[timeout(4000)]
+fn pathological_heex_block_long_tag_name() {
+    let n = 1_000_000;
+    let input = format!("<{}>\n{}", "A".repeat(n), "\n".repeat(n));
+
+    html_opts!([extension.phoenix_heex], &input, &input);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+#[timeout(4000)]
 fn pathological_heex_unclosed_directive_paragraph() {
     let n = 40_000;
     let input = format!("a <%\n{}", "a\n".repeat(n));
