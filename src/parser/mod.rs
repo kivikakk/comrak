@@ -3501,12 +3501,16 @@ fn parse_list_marker(
 
         pos += 1;
 
-        if pos == bytes.len() || !isspace(bytes[pos]) {
+        if !bytes.get(pos).is_none_or(|&b| isspace(b)) {
             return None;
         }
 
         if interrupts_paragraph {
             let mut i = pos;
+            if i == bytes.len() {
+                return None;
+            }
+
             while strings::is_space_or_tab(bytes[i]) {
                 i += 1;
                 if i == bytes.len() {

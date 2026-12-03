@@ -357,3 +357,17 @@ fn tab_indented_fence_in_block_quote_keeps_columns() {
         ),
     );
 }
+
+#[test_case("1.", "<ol>\n<li></li>\n</ol>\n")]
+#[test_case("1)", "<ol>\n<li></li>\n</ol>\n")]
+#[test_case("1. a\n2.", "<ol>\n<li>a</li>\n<li></li>\n</ol>\n")]
+#[test_case("1. a\n\n2.", "<ol>\n<li>\n<p>a</p>\n</li>\n<li></li>\n</ol>\n")]
+#[test_case(
+    "> 1. a\n> 2.",
+    "<blockquote>\n<ol>\n<li>a</li>\n<li></li>\n</ol>\n</blockquote>\n"
+)]
+#[test_case("foo\n1.", "<p>foo\n1.</p>\n")]
+#[test_case("- a\n  1.", "<ul>\n<li>a\n1.</li>\n</ul>\n")]
+fn empty_ordered_item_at_end_of_input(markdown: &str, expected: &str) {
+    html(markdown, expected);
+}
