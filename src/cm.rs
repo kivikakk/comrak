@@ -261,6 +261,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let mut it = s.char_indices();
 
         while let Some((mut i, c)) = it.next() {
+            if escaping == Escaping::Literal && c == '\r' && bytes.get(i + 1) == Some(&b'\n') {
+                continue;
+            }
+
             if self.begin_line {
                 if self.lazy_line {
                     self.column = 0;
@@ -291,7 +295,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     }
                 }
             } else if escaping == Escaping::Literal {
-                if bytes[i] == b'\n' {
+                if bytes[i] == b'\n' || bytes[i] == b'\r' {
                     self.write("\n")?;
                 } else {
                     let cs = char::to_string(&c);

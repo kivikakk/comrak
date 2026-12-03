@@ -1,4 +1,8 @@
-use crate::nodes::{Ast, LineColumn, NodeLink, NodeWikiLink};
+use pretty_assertions::assert_eq;
+
+use crate::nodes::{
+    Ast, LineColumn, NodeCodeBlock, NodeHtmlBlock, NodeLink, NodeList, NodeMathBlock, NodeWikiLink,
+};
 
 use super::*;
 
@@ -40,6 +44,34 @@ fn image<'a>(arena: &'a Arena<'a>, url: &str, title: &str, alt: &str) -> Node<'a
         NodeValue::Image(Box::new(NodeLink::new(url, title))),
         vec![text(arena, alt)],
     )
+}
+
+fn at<'a>(root: Node<'a>, location: &[usize]) -> Node<'a> {
+    location
+        .iter()
+        .fold(root, |node, &n| node.children().nth(n).unwrap())
+}
+
+#[track_caller]
+fn assert_kinds(root: Node<'_>, location: &[usize], kinds: &[&str]) {
+    let actual = at(root, location)
+        .children()
+        .map(|child| child.data().value.xml_node_name())
+        .collect::<Vec<_>>();
+    assert_eq!(actual, kinds);
+}
+
+#[track_caller]
+fn assert_block_literal(root: Node<'_>, location: &[usize], expected: &str) {
+    let node = at(root, location);
+    let ast = node.data();
+    let actual = match ast.value {
+        NodeValue::CodeBlock(ref ncb) => &ncb.literal,
+        NodeValue::HtmlBlock(ref nhb) => &nhb.literal,
+        NodeValue::MathBlock(ref nmb) => &nmb.literal,
+        ref value => panic!("unexpected {value:?}"),
+    };
+    assert_eq!(actual, expected);
 }
 
 #[track_caller]
@@ -272,4 +304,150 @@ fn wikilink_url_matching_title_line_endings_stay_in_url() {
         &NodeValue::WikiLink(NodeWikiLink::new("a\n\n# b", false)),
     );
     assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("a\n\n# b".into()));
+}
+
+#[test]
+fn code_block_lone_cr_stays_in_block_quote() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced(
+                    "",
+                    "x\r<img src=x onerror=alert(1)>\n",
+                ))),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> \n> \n>     x\n>     <img src=x onerror=alert(1)>\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["code_block"]);
+    assert_block_literal(reparsed, &[0, 0], "x\n<img src=x onerror=alert(1)>\n");
+}
+
+#[test]
+fn indented_code_block_lone_cr_stays_indented() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![node(
+            &arena,
+            NodeValue::CodeBlock(Box::new(NodeCodeBlock::indented(
+                "xyz\r<img src=x onerror=alert(1)>\n",
+            ))),
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "    xyz\n    <img src=x onerror=alert(1)>\n",
+    );
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+    assert_block_literal(reparsed, &[0], "xyz\n<img src=x onerror=alert(1)>\n");
+}
+
+#[test]
+fn code_block_crlf_stays_in_list_item() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let list = NodeList::bullet(b'-', false);
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::List(list.clone()),
+            vec![tree(
+                &arena,
+                NodeValue::Item(list),
+                vec![node(
+                    &arena,
+                    NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced("", "a\r\n\r\nb\r"))),
+                )],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- ```\n  a\n  \n  b\n  ```\n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["code_block"]);
+    assert_block_literal(reparsed, &[0, 0, 0], "a\n\nb\n");
+}
+
+#[test]
+fn html_block_lone_cr_stays_in_block_quote() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![node(
+                &arena,
+                NodeValue::HtmlBlock(NodeHtmlBlock::new("<div>\r\r# x\n")),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> \n> \n> <div>\n> \n> # x\n");
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["html_block", "heading"]);
+}
+
+#[test]
+fn math_block_lone_cr_stays_in_block_quote() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::BlockQuote,
+            vec![node(
+                &arena,
+                NodeValue::MathBlock(Box::new(NodeMathBlock::new(
+                    "x\r<script>alert(1)</script>\r",
+                ))),
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> \n> \n> $$\n> x\n> <script>alert(1)</script>\n> $$\n",
+    );
+
+    assert_kinds(reparsed, &[], &["block_quote"]);
+    assert_kinds(reparsed, &[0], &["math_block"]);
+    assert_block_literal(reparsed, &[0, 0], "x\n<script>alert(1)</script>\n");
 }
