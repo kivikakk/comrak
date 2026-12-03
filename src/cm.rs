@@ -305,7 +305,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     }
                 }
             } else if escaping == Escaping::Literal {
-                if bytes[i] == b'\n' || bytes[i] == b'\r' {
+                if (bytes[i] == b'\n' || bytes[i] == b'\r') && self.callout_title_depth > 0 {
+                    self.write(" ")?;
+                    self.column += 1;
+                } else if bytes[i] == b'\n' || bytes[i] == b'\r' {
                     self.write("\n")?;
                 } else {
                     let cs = char::to_string(&c);
@@ -615,7 +618,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             #[cfg(feature = "grid_table")]
             NodeValue::GridTableCell(..) => (),
             NodeValue::FootnoteDefinition(ref nfd) => {
-                self.format_footnote_definition(&nfd.name, entering)?
+                self.format_footnote_definition(node, &nfd.name, entering)?
             }
             NodeValue::FootnoteReference(ref nfr) => {
                 self.format_footnote_reference(&nfr.name, entering)?
@@ -913,7 +916,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             } else {
                 write!(self, "    ")?;
                 let content = ncb.literal.strip_suffix('\n').unwrap_or(&ncb.literal);
-                self.write_str(&strings::line_endings_to_spaces(content))?;
+                self.write_str(content)?;
             }
         } else {
             let keeps_default_off = !ncb.fenced
@@ -1541,11 +1544,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_footnote_definition(&mut self, name: &str, entering: bool) -> fmt::Result {
-        if !self.options.extension.footnotes {
-            return Ok(());
-        }
-        let Some(label) = footnote_label(name, &self.options.extension) else {
+    fn format_footnote_definition(
+        &mut self,
+        node: Node<'a>,
+        name: &str,
+        entering: bool,
+    ) -> fmt::Result {
+        let Some(label) = written_footnote_definition_label(node, name, &self.options.extension)
+        else {
             return Ok(());
         };
         if entering {
@@ -1710,15 +1716,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn callout_header_holds(&self, nc: &NodeCallout) -> bool {
-        let header_safe = |s: &str| !s.contains([']', '\r', '\n']);
-        self.options.extension.ofm_callouts
-            && header_safe(&nc.callout_type)
-            && nc.metadata.as_deref().is_none_or(header_safe)
-    }
-
     fn format_callout(&mut self, node: Node<'a>, nc: &NodeCallout, entering: bool) -> fmt::Result {
-        if !self.callout_header_holds(nc) {
+        if !callout_header_holds(nc, &self.options.extension) {
             return self.format_block_quote(entering);
         }
         if entering {
@@ -1749,7 +1748,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let has_title = node
                 .first_child()
                 .is_some_and(|ch| node_matches!(ch, NodeValue::CalloutTitle));
-            if !has_title {
+            if !has_title && self.callout_title_depth > 0 {
+                write!(self, " ")?;
+            } else if !has_title {
                 self.cr();
             }
         } else {
@@ -1764,7 +1765,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let transparent = node
             .parent()
             .is_some_and(|parent| match parent.data().value {
-                NodeValue::Callout(ref nc) => !self.callout_header_holds(nc),
+                NodeValue::Callout(ref nc) => !callout_header_holds(nc, &self.options.extension),
                 _ => false,
             });
         if transparent {
@@ -2255,11 +2256,43 @@ fn written_footnote_labels(node: Node<'_>, extension: &Extension) -> HashSet<Str
     let root = node.ancestors().last().unwrap();
     root.descendants()
         .filter_map(|node| match node.data().value {
-            NodeValue::FootnoteDefinition(ref nfd) => footnote_label(&nfd.name, extension)
-                .map(|label| strings::normalize_label(&label, Case::Fold)),
+            NodeValue::FootnoteDefinition(ref nfd) => {
+                written_footnote_definition_label(node, &nfd.name, extension)
+                    .map(|label| strings::normalize_label(&label, Case::Fold))
+            }
             _ => None,
         })
         .collect()
+}
+
+fn written_footnote_definition_label(
+    node: Node<'_>,
+    name: &str,
+    extension: &Extension,
+) -> Option<String> {
+    if !extension.footnotes || in_callout_title(node, extension) {
+        return None;
+    }
+    footnote_label(name, extension)
+}
+
+fn callout_header_holds(nc: &NodeCallout, extension: &Extension) -> bool {
+    let header_safe = |s: &str| !s.contains([']', '\r', '\n']);
+    extension.ofm_callouts
+        && header_safe(&nc.callout_type)
+        && nc.metadata.as_deref().is_none_or(header_safe)
+}
+
+fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
+    node.ancestors().any(|ancestor| {
+        node_matches!(ancestor, NodeValue::CalloutTitle)
+            && ancestor
+                .parent()
+                .is_some_and(|parent| match parent.data().value {
+                    NodeValue::Callout(ref nc) => callout_header_holds(nc, extension),
+                    _ => false,
+                })
+    })
 }
 
 fn tight_container(node: Node<'_>) -> bool {

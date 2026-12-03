@@ -2209,3 +2209,116 @@ fn math_block_becomes_math_code_block_when_disabled() {
     assert_kinds(reparsed, &[], &["code_block"]);
     assert_block_literal(reparsed, &[0], "<img src=x onerror=alert(1)>\n");
 }
+
+fn titled_callout_document<'a>(arena: &'a Arena<'a>, title: Vec<Node<'a>>) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::Callout(Box::new(NodeCallout::new("note", None, CalloutFold::None))),
+            vec![
+                tree(arena, NodeValue::CalloutTitle, title),
+                tree(arena, NodeValue::Paragraph, vec![text(arena, "p")]),
+            ],
+        )],
+    )
+}
+
+#[track_caller]
+fn assert_no_raw_html(root: Node<'_>) {
+    let kinds = root
+        .descendants()
+        .map(|node| node.data().value.xml_node_name())
+        .filter(|kind| matches!(*kind, "html_inline" | "html_block"))
+        .collect::<Vec<_>>();
+    assert_eq!(kinds, Vec::<&str>::new());
+}
+
+#[test]
+fn callout_title_line_endings_stay_on_the_title_line() {
+    let arena = Arena::new();
+    let mut options = callouts_options();
+    options.extension.ofm_comments = true;
+    let root = titled_callout_document(
+        &arena,
+        vec![node(
+            &arena,
+            NodeValue::MultilineComment(NodeCommentBlock::new("c\n<img src=x onerror=alert(1)>")),
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note] %%c <img src=x onerror=alert(1)>%%\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_no_raw_html(reparsed);
+}
+
+#[test]
+fn callout_without_title_inside_callout_title_keeps_its_header() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let root = titled_callout_document(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::Callout(Box::new(NodeCallout::new(
+                "<img src=x onerror=alert(1)>",
+                None,
+                CalloutFold::None,
+            ))),
+            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "x")])],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note] > [!<img src=x onerror=alert(1)>] x\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0], &["callout"]);
+    assert_no_raw_html(reparsed);
+}
+
+#[test]
+fn footnote_definition_inside_callout_title_becomes_its_children() {
+    let arena = Arena::new();
+    let mut options = callouts_options();
+    options.extension.footnotes = true;
+    let name = "<javascript:alert(1)>";
+    let root = titled_callout_document(
+        &arena,
+        vec![
+            tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![node(
+                    &arena,
+                    NodeValue::FootnoteReference(Box::new(NodeFootnoteReference::new(name))),
+                )],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new(name)),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "> [!note] \\[^\\<javascript:alert(1)\\>\\]d\n> p\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
+}
