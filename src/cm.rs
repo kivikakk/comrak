@@ -293,7 +293,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             self.lazy_line = false;
 
-            if self.custom_escape.is_some_and(|f| f(self.node, c)) {
+            if self.custom_escape.is_some_and(|f| f(self.node, c))
+                && !(escaping == Escaping::WikilinkUrl && c == '|')
+            {
                 self.write("\\")?;
             }
 
@@ -440,6 +442,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             // (c as u64) < 256 is implied.
             let out = if begins_entity && escaping != Escaping::Normal {
                 "&amp;".to_string()
+            } else if escaping == Escaping::WikilinkUrl && c == '|' && self.in_table {
+                "&#124;".to_string()
             } else if escaping == Escaping::Url && isspace_char(c) {
                 format!("%{:02X}", c as u8)
             } else if c == '[' && self.options.extension.math_latex {

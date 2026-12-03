@@ -2515,3 +2515,35 @@ fn grid_table_cells_become_their_blocks_when_disabled() {
 
     assert_kinds(reparsed, &[], &["paragraph", "code_block"]);
 }
+
+#[test]
+fn wikilink_url_pipe_in_table_cell_stays_in_url() {
+    for (label, cm) in [
+        (
+            "l",
+            "| [[a&#124;<img src=x onerror=alert(1)>\\|l]] |\n| --- |\n",
+        ),
+        (
+            "a|<img src=x onerror=alert(1)>",
+            "| [[a&#124;<img src=x onerror=alert(1)>]] |\n| --- |\n",
+        ),
+    ] {
+        let arena = Arena::new();
+        let mut options = Options::default();
+        options.extension.table = true;
+        options.extension.wikilinks_title_after_pipe = true;
+        options.render.r#unsafe = true;
+        let url = "a|<img src=x onerror=alert(1)>";
+        let root = one_cell_table(&arena, vec![wikilink(&arena, url, label)]);
+
+        let reparsed = reparse(&arena, root, &options, cm);
+
+        assert_kinds(reparsed, &[0, 0, 0], &["wikilink"]);
+        assert_node_eq(
+            reparsed,
+            &[0, 0, 0, 0],
+            &NodeValue::WikiLink(NodeWikiLink::new(url, false)),
+        );
+        assert_no_raw_html(reparsed);
+    }
+}
