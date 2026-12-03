@@ -1,3 +1,31 @@
+# [v1.3.0] - 2026-12-03
+
+## What's Changed
+* build(deps): bump bon from 3.9.3 to 3.10.0 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/951
+* Enrich document for OFM Callout by @szdytom in https://github.com/kivikakk/comrak/pull/952
+* Simplify string helpers by @liamwhite in https://github.com/kivikakk/comrak/pull/953
+* compact HTML: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/954
+* default info: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/955
+* Simplify entity parsing by @liamwhite in https://github.com/kivikakk/comrak/pull/956
+* escaped character spans: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/957
+* Entity fixes by @liamwhite in https://github.com/kivikakk/comrak/pull/958
+* full info string: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/959
+* More strings cleanups by @liamwhite in https://github.com/kivikakk/comrak/pull/960
+* hardbreak: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/961
+* Fix Discord-flavored spoiler syntax by @liamwhite in https://github.com/kivikakk/comrak/pull/962
+* Fix Discord-flavor spoilers again by @liamwhite in https://github.com/kivikakk/comrak/pull/964
+* Add serde support for AST nodes and options by @jeremy-code in https://github.com/kivikakk/comrak/pull/963
+* build(deps): bump serde from 1.0.228 to 1.0.229 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/966
+* build(deps): bump serde_json from 1.0.149 to 1.0.151 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/965
+* commonmark bonanza by @kivikakk in https://github.com/kivikakk/comrak/pull/968
+* quadratic encore. by @kivikakk in https://github.com/kivikakk/comrak/pull/969
+* parser: handle list at EOF w/o EOL. by @kivikakk in https://github.com/kivikakk/comrak/pull/970
+
+
+**Full Changelog**: https://github.com/kivikakk/comrak/compare/v1.2.0...v1.3.0
+
+---snip---
+
 <!--
 
 Categories to use in this document, and the order in which to give them:

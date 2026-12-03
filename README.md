@@ -17,7 +17,7 @@ Specify it as a requirement in `Cargo.toml`:
 
 ```toml
 [dependencies]
-comrak = "1.2"
+comrak = "1.3"
 ```
 
 Comrak's library supports Rust <span class="msrv">1.89</span>+.
@@ -92,7 +92,7 @@ Options:
           Use GitHub-style "<pre lang>" for code blocks
 
       --full-info-string
-          Include words following the code block info string in a data-meta attribute
+          Put the rest of the code block info string, after the first word, in a data-meta attribute
 
       --gfm
           Enable GitHub-flavored markdown extensions: strikethrough, table, autolink, and tasklist.
@@ -521,7 +521,7 @@ fact ever change.
 
 ## Contributors
 
-[![Small chart showing Comrak contributors.](https://opencollective.com/comrak/contributors.svg?width=890&button=false)](https://github.com/kivikakk/comrak/graphs/contributors)
+[![Small chart showing Comrak contributors.](https://opencollective.com/comrak/contributors.svg?width=890&amp;button=false)](https://github.com/kivikakk/comrak/graphs/contributors)
 
 ## Contact
 
