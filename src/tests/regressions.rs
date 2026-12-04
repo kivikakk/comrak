@@ -371,3 +371,22 @@ fn tab_indented_fence_in_block_quote_keeps_columns() {
 fn empty_ordered_item_at_end_of_input(markdown: &str, expected: &str) {
     html(markdown, expected);
 }
+
+#[test_case("[[a](b)[x]](c)")]
+#[test_case("[[a](b)[x][y]](c)")]
+#[test_case("[[[a](b)[x]](c)[y]](d)")]
+#[test_case("[![[a](b)[x]](c)](d)")]
+fn links_stay_out_of_links_after_unmatched_bracket(input: &str) {
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &Options::default());
+
+    let links: Vec<_> = root
+        .descendants()
+        .filter(|node| node_matches!(node, NodeValue::Link(..)))
+        .collect();
+
+    let [link] = links[..] else {
+        panic!("{} links", links.len());
+    };
+    assert_node_eq(link, &[0], &NodeValue::Text("a".into()));
+}
