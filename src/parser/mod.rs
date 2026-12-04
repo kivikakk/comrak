@@ -3377,7 +3377,7 @@ where
         } else {
             scanners::link_title(&content[scanner.pos..])
         };
-        let title = match title_search {
+        let mut title = match title_search {
             Some(matchlen) => {
                 let t = &content[scanner.pos..scanner.pos + matchlen];
                 scanner.pos += matchlen;
@@ -3392,6 +3392,7 @@ where
         scanner.skip_spaces(content);
         if !scanner.skip_line_end(content) {
             if !title.is_empty() {
+                title = "";
                 scanner.pos = beforetitle;
                 scanner.skip_spaces(content);
                 if !scanner.skip_line_end(content) {

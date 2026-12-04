@@ -390,3 +390,15 @@ fn links_stay_out_of_links_after_unmatched_bracket(input: &str) {
     };
     assert_node_eq(link, &[0], &NodeValue::Text("a".into()));
 }
+
+#[test]
+fn reference_title_followed_by_text_is_not_a_title() {
+    let arena = Arena::new();
+    let root = parse_document(&arena, "[a]: /b\n\"c\" d\n\n[a]\n", &Options::default());
+
+    assert_node_eq(
+        root,
+        &[1, 0],
+        &NodeValue::Link(Box::new(nodes::NodeLink::new("/b", ""))),
+    );
+}
