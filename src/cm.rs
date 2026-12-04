@@ -34,6 +34,8 @@ mod grid_table;
 
 const LAZY_PREFIX_THRESHOLD: usize = 64;
 
+const THEMATIC_BREAK_LENGTH: usize = 3;
+
 /// Formats an AST as CommonMark, modified by the given options.
 pub fn format_document(root: Node<'_>, options: &Options, output: &mut dyn Write) -> fmt::Result {
     // Formatting an ill-formed AST might lead to invalid output. However, we don't want to pay for
@@ -917,6 +919,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if parent.list_type == ListType::Bullet {
                 let bullet = char::from(self.options.render.list_style as u8);
                 write!(self, "{}{}", bullet, " ".repeat(marker_width - 1)).unwrap();
+                if bare_bullets(node) >= THEMATIC_BREAK_LENGTH {
+                    self.cr();
+                }
             } else {
                 self.write_str(&listmarker)?;
             }
@@ -2524,6 +2529,20 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
 enum LineStart {
     Block,
     Continuation,
+}
+
+fn bare_bullets(item: Node<'_>) -> usize {
+    let Some(first) = item.first_child() else {
+        return 1;
+    };
+    let nested = match first.data().value {
+        NodeValue::List(ref nl) if nl.list_type == ListType::Bullet => first.first_child(),
+        _ => None,
+    };
+    match nested.map(bare_bullets) {
+        Some(bullets) if bullets > 0 => bullets + 1,
+        _ => 0,
+    }
 }
 
 fn is_empty_text(node: Node<'_>) -> bool {
