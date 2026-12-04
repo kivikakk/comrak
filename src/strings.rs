@@ -293,17 +293,13 @@ pub fn normalize_label(i: &str, casing: Case) -> String {
 }
 
 pub fn split_off_front_matter<'s>(s: &'s str, delimiter: &str) -> Option<(&'s str, &'s str)> {
-    if delimiter.is_empty() {
+    if !opens_front_matter(s, delimiter) {
         return None;
     }
 
     let s = trim_start_match(s, "\u{feff}");
     let mut lines = LinesWithEndings::new(s);
-
-    let opener = lines.next()?;
-    if newlines_of(opener) == 0 || !is_front_matter_delimiter_line(opener, delimiter) {
-        return None;
-    }
+    lines.next();
 
     lines.find(|line| is_front_matter_delimiter_line(line, delimiter))?;
     let mut end = lines.pos();
@@ -315,6 +311,15 @@ pub fn split_off_front_matter<'s>(s: &'s str, delimiter: &str) -> Option<(&'s st
     }
 
     Some((&s[..end], &s[end..]))
+}
+
+pub fn opens_front_matter(s: &str, delimiter: &str) -> bool {
+    !delimiter.is_empty()
+        && LinesWithEndings::new(trim_start_match(s, "\u{feff}"))
+            .next()
+            .is_some_and(|line| {
+                newlines_of(line) > 0 && is_front_matter_delimiter_line(line, delimiter)
+            })
 }
 
 fn is_front_matter_delimiter_line(line: &str, delimiter: &str) -> bool {
