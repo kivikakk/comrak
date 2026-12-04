@@ -3282,3 +3282,67 @@ fn autolink_after_line_break_stays_link() {
     assert_kinds(reparsed, &[], &["paragraph"]);
     assert_kinds(reparsed, &[0], &["text", "softbreak", "link"]);
 }
+
+#[test]
+fn html_inline_tag_alone_in_paragraph_is_kept() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![html_inline(&arena, "<a>")]);
+
+    let reparsed = reparse(&arena, root, &options, "<a>\n");
+
+    assert_kinds(reparsed, &[], &["html_block"]);
+}
+
+#[test]
+fn html_inline_tag_alone_in_setext_heading_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Heading(NodeHeading::new(2)),
+            vec![
+                node(&arena, NodeValue::SoftBreak),
+                html_inline(&arena, "<a>"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<a\\>\n---\n");
+
+    assert_kinds(reparsed, &[], &["heading"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_tag_alone_before_tight_sibling_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(
+            &arena,
+            1,
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::Paragraph,
+                    vec![html_inline(&arena, "<a>")],
+                ),
+                bullets(
+                    &arena,
+                    1,
+                    vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "b")])],
+                ),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- \\<a\\>\n  - b\n");
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
+}
