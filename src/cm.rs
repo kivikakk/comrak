@@ -10,7 +10,7 @@ use std::str;
 
 use crate::Arena;
 use crate::arena_tree::NodeEdge;
-use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace, isspace_char};
+use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace};
 use crate::entity;
 use crate::nodes::{
     AstNode, CalloutFold, ESCAPED_TAGS, ListDelimType, ListType, Node, NodeAlert,
@@ -494,7 +494,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     && (c == '`'
                         || c == '<'
                         || c == '>'
-                        || isspace_char(c)
+                        || c == ' '
+                        || c.is_ascii_control()
                         || c == '\\'
                         || c == ')'
                         || c == '('
@@ -523,7 +524,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 "&amp;".to_string()
             } else if escaping == Escaping::WikilinkUrl && c == '|' && self.in_table {
                 "&#124;".to_string()
-            } else if escaping == Escaping::Url && isspace_char(c) {
+            } else if c == '\0' {
+                "\u{fffd}".to_string()
+            } else if escaping == Escaping::Url && (c == ' ' || c.is_ascii_control()) {
                 format!("%{:02X}", c as u8)
             } else if c == '[' && self.options.extension.math_latex {
                 "&#91;".to_string()
@@ -531,8 +534,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 "&#40;".to_string()
             } else if ispunct_char(c) {
                 format!("\\{}", c)
-            } else if c == '\0' {
-                "\u{fffd}".to_string()
             } else {
                 format!("&#{};", c as u8)
             };
@@ -1422,18 +1423,28 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             write!(self, "[")?;
         } else {
             write!(self, "](")?;
-            self.output(&nl.url, false, Escaping::Url)?;
-            if !nl.title.is_empty() {
-                write!(self, " \"")?;
-                self.output(&nl.title, false, Escaping::Title)?;
-                write!(self, "\"")?;
-            }
+            self.write_destination(nl)?;
             write!(self, ")")?;
             #[cfg(feature = "attributes")]
             self.format_attributes(node, self.link_attributes(), false)?;
         }
 
         Ok(true)
+    }
+
+    fn write_destination(&mut self, nl: &NodeLink) -> fmt::Result {
+        if nl.title.is_empty() {
+            return self.output(&nl.url, false, Escaping::Url);
+        }
+
+        if nl.url.is_empty() {
+            write!(self, "<>")?;
+        } else {
+            self.output(&nl.url, false, Escaping::Url)?;
+        }
+        self.output(" \"", true, Escaping::Literal)?;
+        self.output(&nl.title, false, Escaping::Title)?;
+        write!(self, "\"")
     }
 
     fn format_wikilink(
@@ -1514,12 +1525,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             write!(self, "![")?;
         } else {
             write!(self, "](")?;
-            self.output(&nl.url, false, Escaping::Url)?;
-            if !nl.title.is_empty() {
-                self.output(" \"", true, Escaping::Literal)?;
-                self.output(&nl.title, false, Escaping::Title)?;
-                write!(self, "\"")?;
-            }
+            self.write_destination(nl)?;
             write!(self, ")")?;
             #[cfg(feature = "attributes")]
             self.format_attributes(node, self.link_attributes(), false)?;
