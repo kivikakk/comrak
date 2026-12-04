@@ -1297,6 +1297,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_code(&mut self, node: Node<'a>, literal: &str, entering: bool) -> fmt::Result {
         if entering {
+            let adjoins = self
+                .blanks
+                .previous_content(node)
+                .is_some_and(|previous| node_matches!(previous, NodeValue::Code(..)));
+            if adjoins {
+                write!(self, "<!-- end code -->")?;
+            }
             self.write_code_span(literal)?;
             #[cfg(feature = "attributes")]
             self.format_attributes(node, self.inline_code_attributes(), false)?;

@@ -3346,3 +3346,15 @@ fn html_inline_tag_alone_before_tight_sibling_becomes_text() {
 
     assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
 }
+
+#[test]
+fn adjoining_code_spans_stay_apart() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let code = |literal: &str| node(&arena, NodeValue::Code(NodeCode::new(literal)));
+    let root = document_paragraph(&arena, vec![code("a"), text(&arena, ""), code("b`c")]);
+
+    let reparsed = reparse(&arena, root, &options, "`a`<!-- end code -->``b`c``\n");
+
+    assert_kinds(reparsed, &[0], &["code", "html_inline", "code"]);
+}
