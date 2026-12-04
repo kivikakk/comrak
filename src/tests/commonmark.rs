@@ -568,6 +568,9 @@ fn commonmark_thematic_break_in_list_item(input: &str, cm: &str, expected: &str)
 #[test_case("- -\n", "- - \n")]
 #[test_case("- - - a\n", "- - - a\n")]
 #[test_case("- 1. -\n", "- 1. - \n")]
+#[test_case("- - - ***\n", "- \n  - - \n      \n      -----\n")]
+#[test_case("- - ***\n", "- - \n    \n    -----\n")]
+#[test_case("a\n\n- b\n  - ***\n", "a\n\n- b\n  \n  - \n    \n    -----\n")]
 fn commonmark_nested_empty_items_stay_lists(input: &str, cm: &str) {
     commonmark(input, cm, None);
     commonmark(cm, cm, None);
