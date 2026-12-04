@@ -852,8 +852,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if let Some(start) = ol_start {
                 self.ol_stack.push(start);
             }
-            let interrupts = node
-                .previous_sibling()
+            let interrupts = self
+                .blanks
+                .previous_block(node)
                 .is_some_and(|previous| node_matches!(previous, NodeValue::Paragraph));
             if interrupts
                 && node
@@ -868,18 +869,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.ol_stack.pop();
             }
 
-            let separated = node
-                .next_sibling()
-                .is_some_and(|next| match next.data().value {
-                    NodeValue::CodeBlock(..) | NodeValue::List(..) => true,
-                    NodeValue::HtmlBlock(ref nhb) => {
-                        nhb.literal.starts_with(' ')
-                            && node
-                                .last_child()
-                                .is_some_and(|item| self.marker_alone(item))
-                    }
-                    _ => false,
-                });
+            let separated =
+                self.blanks
+                    .next_block(node)
+                    .is_some_and(|next| match next.data().value {
+                        NodeValue::CodeBlock(..) | NodeValue::List(..) => true,
+                        NodeValue::HtmlBlock(ref nhb) => {
+                            nhb.literal.starts_with(' ')
+                                && node
+                                    .last_child()
+                                    .is_some_and(|item| self.marker_alone(item))
+                        }
+                        _ => false,
+                    });
             if separated {
                 self.cr();
                 write!(self, "<!-- end list -->")?;
@@ -887,6 +889,28 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         Ok(())
+    }
+
+    fn blank_line_follows(&self, block: Node<'a>) -> bool {
+        node_matches!(block, NodeValue::Paragraph)
+            && !(self.blanks.next_block(block).is_some()
+                && block.parent().is_some_and(tight_container))
+    }
+
+    fn following_html_block_indent(&self, item: Node<'a>) -> usize {
+        if item.next_sibling().is_some() {
+            return 0;
+        }
+        let next = item.parent().and_then(|list| self.blanks.next_block(list));
+        match next {
+            Some(next) => match next.data().value {
+                NodeValue::HtmlBlock(ref nhb) => {
+                    nhb.literal.bytes().take_while(|&b| b == b' ').count()
+                }
+                _ => 0,
+            },
+            None => 0,
+        }
     }
 
     fn bare_bullets(&self, item: Node<'a>) -> usize {
@@ -919,7 +943,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         };
 
         let mut listmarker = String::new();
-        let min_width = following_html_block_indent(node) + 1;
+        let min_width = self.following_html_block_indent(node) + 1;
 
         let marker_width = if parent.list_type == ListType::Bullet {
             min_width.max(2)
@@ -993,7 +1017,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_description_details(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         let item = node.parent().unwrap();
-        let width = (following_html_block_indent(item) + 1).max(2);
+        let width = (self.following_html_block_indent(item) + 1).max(2);
         if entering {
             if let NodeValue::DescriptionItem(ref ndi) = item.data().value
                 && ndi.tight
@@ -1161,7 +1185,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_thematic_break(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
-            let underlines = self.in_tight_list_item && node.previous_sibling().is_some();
+            let underlines = self.in_tight_list_item && self.blanks.previous_block(node).is_some();
             self.blankline();
             write!(self, "{}", if underlines { "_____" } else { "-----" })?;
             self.blankline();
@@ -1381,7 +1405,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             && (first_line.len() < literal.len()
                 || match self.blanks.following_content(node) {
                     Some(next) => self.blanks.is_line_break(next),
-                    None => !node.parent().is_some_and(blank_line_follows),
+                    None => !node
+                        .parent()
+                        .is_some_and(|block| self.blank_line_follows(block)),
                 });
         let line_start = self.blanks.line_start(node);
         if matches!(line_start, Some(LineStart::Block)) && (interrupts || alone) {
@@ -2624,11 +2650,6 @@ enum LineStart {
     Continuation,
 }
 
-fn blank_line_follows(block: Node<'_>) -> bool {
-    node_matches!(block, NodeValue::Paragraph)
-        && !(block.next_sibling().is_some() && block.parent().is_some_and(tight_container))
-}
-
 fn starts_after_blank_line(node: Node<'_>) -> bool {
     match node.data().value {
         NodeValue::ThematicBreak(..) | NodeValue::HtmlBlock(..) | NodeValue::Table(..) => true,
@@ -2720,6 +2741,22 @@ impl<'a> Blanks<'a> {
             .find(|&next| !self.is_empty(next))
     }
 
+    fn is_empty_paragraph(&self, node: Node<'a>) -> bool {
+        node_matches!(node, NodeValue::Paragraph) && self.is_empty(node)
+    }
+
+    fn previous_block(&self, node: Node<'a>) -> Option<Node<'a>> {
+        node.preceding_siblings()
+            .skip(1)
+            .find(|&previous| !self.is_empty_paragraph(previous))
+    }
+
+    fn next_block(&self, node: Node<'a>) -> Option<Node<'a>> {
+        node.following_siblings()
+            .skip(1)
+            .find(|&next| !self.is_empty_paragraph(next))
+    }
+
     fn edges_emphasis(&self, node: Node<'a>) -> bool {
         self.edges_emphasis_by(node, |node| self.previous_content(node))
             || self.edges_emphasis_by(node, |node| self.following_content(node))
@@ -2808,19 +2845,6 @@ fn tight_container(node: Node<'_>) -> bool {
         NodeValue::DescriptionItem(ref ndi) => ndi.tight,
         NodeValue::DescriptionDetails => node.parent().is_some_and(tight_container),
         _ => false,
-    }
-}
-
-fn following_html_block_indent(item: Node<'_>) -> usize {
-    if item.next_sibling().is_some() {
-        return 0;
-    }
-    match item.parent().and_then(|list| list.next_sibling()) {
-        Some(next) => match next.data().value {
-            NodeValue::HtmlBlock(ref nhb) => nhb.literal.bytes().take_while(|&b| b == b' ').count(),
-            _ => 0,
-        },
-        None => 0,
     }
 }
 
