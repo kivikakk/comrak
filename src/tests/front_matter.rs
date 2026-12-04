@@ -120,6 +120,24 @@ fn ast_wide_delimiter() {
 }
 
 #[test]
+fn xml() {
+    xml_opts(
+        "---\nlayout: <post> & more\n---\n\nText\n",
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+            "<!DOCTYPE document SYSTEM \"CommonMark.dtd\">\n",
+            "<document xmlns=\"http://commonmark.org/xml/1.0\">\n",
+            "  <frontmatter xml:space=\"preserve\">---\nlayout: &lt;post&gt; &amp; more\n---\n\n</frontmatter>\n",
+            "  <paragraph>\n",
+            "    <text xml:space=\"preserve\">Text</text>\n",
+            "  </paragraph>\n",
+            "</document>\n",
+        ),
+        |opts| opts.extension.front_matter_delimiter = Some("---".to_owned()),
+    );
+}
+
+#[test]
 fn trailing_space_open() {
     let input = "--- \nlayout: post\n---\nText\n";
 
