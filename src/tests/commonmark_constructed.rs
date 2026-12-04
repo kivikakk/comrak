@@ -3358,3 +3358,18 @@ fn adjoining_code_spans_stay_apart() {
 
     assert_kinds(reparsed, &[0], &["code", "html_inline", "code"]);
 }
+
+#[test]
+fn html_inline_block_tag_ending_first_line_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![html_inline(&arena, "<oL\nb>"), text(&arena, "c")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<oL&#10;b\\>c\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
