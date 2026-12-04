@@ -540,3 +540,24 @@ fn commonmark_lazy_continuations_stay_in_their_paragraph_before_heex() {
         &options,
     );
 }
+
+#[test_case(
+    "- a\n  ***\n",
+    "- a\n  _____\n",
+    "<ul>\n<li>a\n<hr />\n</li>\n</ul>\n"
+)]
+#[test_case(
+    "- a\n  ***\n  b\n",
+    "- a\n  _____\n  b\n",
+    "<ul>\n<li>a\n<hr />\nb</li>\n</ul>\n"
+)]
+#[test_case("- ***\n", "- \n  \n  -----\n", "<ul>\n<li>\n<hr />\n</li>\n</ul>\n")]
+#[test_case(
+    "- a\n\n  ***\n",
+    "- a\n  \n  -----\n",
+    "<ul>\n<li>\n<p>a</p>\n<hr />\n</li>\n</ul>\n"
+)]
+fn commonmark_thematic_break_in_list_item(input: &str, cm: &str, expected: &str) {
+    commonmark(input, cm, None);
+    html(input, expected);
+}

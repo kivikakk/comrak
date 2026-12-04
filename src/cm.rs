@@ -676,7 +676,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::HtmlBlock(ref nhb) => self.format_html_block(nhb, entering)?,
             #[cfg(feature = "phoenix_heex")]
             NodeValue::HeexBlock(ref nhb) => self.format_heex_block(nhb, entering)?,
-            NodeValue::ThematicBreak(..) => self.format_thematic_break(entering)?,
+            NodeValue::ThematicBreak(..) => self.format_thematic_break(node, entering)?,
             NodeValue::Paragraph => self.format_paragraph(entering),
             NodeValue::Text(ref literal) => self.format_text(literal, node, entering)?,
             NodeValue::LineBreak => self.format_line_break(entering, next_is_block)?,
@@ -1085,10 +1085,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_thematic_break(&mut self, entering: bool) -> fmt::Result {
+    fn format_thematic_break(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
+            let underlines = self.in_tight_list_item && node.previous_sibling().is_some();
             self.blankline();
-            write!(self, "-----")?;
+            write!(self, "{}", if underlines { "_____" } else { "-----" })?;
             self.blankline();
         }
         Ok(())
