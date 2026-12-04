@@ -3078,3 +3078,70 @@ fn empty_item_after_paragraph_stays_list() {
 
     assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
 }
+
+#[test]
+fn emphasis_with_text_after_soft_break_is_written() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            emph(
+                &arena,
+                vec![
+                    text(&arena, "b"),
+                    node(&arena, NodeValue::SoftBreak),
+                    text(&arena, "c"),
+                ],
+            ),
+            text(&arena, " d"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a*b\nc* d\n");
+
+    assert_kinds(reparsed, &[0], &["text", "emph", "text"]);
+}
+
+#[test]
+fn soft_break_after_empty_emphasis_stays_in_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                emph(&arena, vec![text(&arena, "")]),
+                node(&arena, NodeValue::SoftBreak),
+                text(&arena, "a"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("\na".into()));
+}
+
+#[test]
+fn text_whitespace_after_empty_emphasis_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            emph(&arena, vec![text(&arena, "")]),
+            text(&arena, "    a"),
+            strong(&arena, vec![]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#32;   a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(reparsed, &[0, 0], &NodeValue::Text("    a".into()));
+}
