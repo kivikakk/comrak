@@ -109,7 +109,7 @@ fn commonmark_multiline_heading_stays_setext(input: &str, cm: &str, expected: &s
 #[test]
 fn commonmark_heading_with_multiline_inline_html_stays_setext() {
     let input = "a <!--\nb\n-->\n===\n";
-    commonmark(input, input, None);
+    commonmark(input, "a <!--\nb\n    -->\n===\n", None);
     html_opts!([render.r#unsafe], input, "<h1>a <!--\nb\n--></h1>\n");
 }
 

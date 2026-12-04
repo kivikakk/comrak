@@ -509,6 +509,191 @@ fn math_block_lone_cr_stays_in_block_quote() {
     assert_block_literal(reparsed, &[0, 0], "x\n<script>alert(1)</script>\n");
 }
 
+fn html_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
+    node(arena, NodeValue::HtmlInline(literal.to_string()))
+}
+
+#[test]
+fn html_inline_after_line_break_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            html_inline(&arena, "<!-- b -->"),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n    <!-- b -->c\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["text", "softbreak", "html_inline", "text"],
+    );
+}
+
+#[test]
+fn html_inline_after_line_break_stays_in_paragraph_in_list_item() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = parse_document(&arena, "- a\n      <?b?>c\n", &options);
+
+    let reparsed = reparse(&arena, root, &options, "- a\n      <?b?>c\n");
+
+    assert_kinds(
+        reparsed,
+        &[0, 0, 0],
+        &["text", "softbreak", "html_inline", "text"],
+    );
+}
+
+#[test]
+fn html_inline_tag_after_line_break_is_not_indented() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            html_inline(&arena, "<b>"),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n<b>c\n");
+
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["text", "softbreak", "html_inline", "text"],
+    );
+}
+
+#[test]
+fn html_inline_line_endings_stay_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            html_inline(&arena, "<!--\n>\r\n- b\rc\n=-->"),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a<!--\n    >\n    - b\nc\n    =-->\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::HtmlInline("<!--\n>\n- b\nc\n=-->".to_string()),
+    );
+}
+
+#[test]
+fn html_inline_opening_block_becomes_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![html_inline(&arena, "<p>"), text(&arena, "<script>")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<p\\>\\<script\\>\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_after_empty_text_opening_block_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, ""),
+            html_inline(&arena, "<?"),
+            text(&arena, "a"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<?a\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_tag_alone_on_first_line_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            html_inline(&arena, "<a>"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<a\\>\nb\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
+
+#[test]
+fn html_inline_tag_over_lines_opening_paragraph_is_kept() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let input = "<a\nb>\nc\n";
+    let root = parse_document(&arena, input, &options);
+
+    let reparsed = reparse(&arena, root, &options, input);
+
+    assert_kinds(reparsed, &[0], &["html_inline", "softbreak", "text"]);
+}
+
+#[test]
+fn html_inline_after_leading_line_break_opening_block_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            node(&arena, NodeValue::SoftBreak),
+            html_inline(&arena, "<!-- a -->"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<\\!-- a --\\>\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_tag_opening_paragraph_is_kept() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![html_inline(&arena, "<a>"), text(&arena, "b")]);
+
+    let reparsed = reparse(&arena, root, &options, "<a>b\n");
+
+    assert_kinds(reparsed, &[0], &["html_inline", "text"]);
+}
+
 #[test]
 fn empty_code_span_renders() {
     let arena = Arena::new();
