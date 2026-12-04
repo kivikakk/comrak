@@ -833,7 +833,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if interrupts
                 && node
                     .first_child()
-                    .is_some_and(|item| self.blanks.writes_nothing(item))
+                    .is_some_and(|item| self.marker_alone(item))
             {
                 self.in_tight_list_item = false;
                 self.blankline();
@@ -855,6 +855,26 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         Ok(())
+    }
+
+    fn bare_bullets(&self, item: Node<'a>) -> usize {
+        if self.blanks.writes_nothing(item) {
+            return 1;
+        }
+        let first = item.first_child().unwrap();
+        let nested = match first.data().value {
+            NodeValue::List(ref nl) if nl.list_type == ListType::Bullet => first.first_child(),
+            _ => None,
+        };
+        match nested.map(|nested| self.bare_bullets(nested)) {
+            Some(bullets) if bullets > 0 => bullets + 1,
+            _ => 0,
+        }
+    }
+
+    fn marker_alone(&self, item: Node<'a>) -> bool {
+        let bullets = self.bare_bullets(item);
+        bullets == 1 || bullets >= THEMATIC_BREAK_LENGTH
     }
 
     fn format_item(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
@@ -909,7 +929,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if parent.list_type == ListType::Bullet {
                 let bullet = char::from(self.options.render.list_style as u8);
                 write!(self, "{}{}", bullet, " ".repeat(marker_width - 1)).unwrap();
-                if bare_bullets(node) >= THEMATIC_BREAK_LENGTH {
+                if self.bare_bullets(node) >= THEMATIC_BREAK_LENGTH {
                     self.cr();
                 }
             } else {
@@ -2507,20 +2527,6 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
 enum LineStart {
     Block,
     Continuation,
-}
-
-fn bare_bullets(item: Node<'_>) -> usize {
-    let Some(first) = item.first_child() else {
-        return 1;
-    };
-    let nested = match first.data().value {
-        NodeValue::List(ref nl) if nl.list_type == ListType::Bullet => first.first_child(),
-        _ => None,
-    };
-    match nested.map(bare_bullets) {
-        Some(bullets) if bullets > 0 => bullets + 1,
-        _ => 0,
-    }
 }
 
 struct Blanks<'a>(HashMap<*const AstNode<'a>, bool>);

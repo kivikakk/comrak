@@ -3145,3 +3145,57 @@ fn text_whitespace_after_empty_emphasis_stays_in_paragraph() {
     assert_kinds(reparsed, &[], &["paragraph"]);
     assert_node_eq(reparsed, &[0, 0], &NodeValue::Text("    a".into()));
 }
+
+fn bullets<'a>(arena: &'a Arena<'a>, depth: usize, content: Vec<Node<'a>>) -> Node<'a> {
+    let list = NodeList::bullet(b'-', true);
+    (0..depth)
+        .fold(content, |children, _| {
+            vec![tree(
+                arena,
+                NodeValue::List(list.clone()),
+                vec![tree(arena, NodeValue::Item(list.clone()), children)],
+            )]
+        })
+        .remove(0)
+}
+
+#[test]
+fn nested_items_of_empty_text_stay_lists() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let empty = tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]);
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(&arena, 3, vec![empty])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- \n  - - \n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["list"]);
+    assert_kinds(reparsed, &[0, 0, 0, 0], &["list"]);
+}
+
+#[test]
+fn nested_empty_items_after_paragraph_stay_lists() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(
+            &arena,
+            1,
+            vec![
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+                bullets(&arena, 3, vec![]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- a\n  \n  - \n    - - \n");
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
+    assert_kinds(reparsed, &[0, 0, 1, 0], &["list"]);
+}
