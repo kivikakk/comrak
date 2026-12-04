@@ -1317,10 +1317,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let interrupts = scanners::html_block_start(first_line).is_some();
         let alone = scanners::html_block_start_7(&format!("{first_line}\n")).is_some()
             && (first_line.len() < literal.len()
-                || self
-                    .blanks
-                    .following_content(node)
-                    .is_some_and(|next| self.blanks.is_line_break(next)));
+                || match self.blanks.following_content(node) {
+                    Some(next) => self.blanks.is_line_break(next),
+                    None => !node.parent().is_some_and(blank_line_follows),
+                });
         let line_start = self.blanks.line_start(node);
         if matches!(line_start, Some(LineStart::Block)) && (interrupts || alone) {
             return self.output(&literal, false, Escaping::Normal);
@@ -2562,6 +2562,11 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
 enum LineStart {
     Block,
     Continuation,
+}
+
+fn blank_line_follows(block: Node<'_>) -> bool {
+    node_matches!(block, NodeValue::Paragraph)
+        && !(block.next_sibling().is_some() && block.parent().is_some_and(tight_container))
 }
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
