@@ -1625,6 +1625,7 @@ fn front_matter_kept_when_it_reads_back() {
     for (front_matter, cm) in [
         ("---\na: 1\n---\n", "---\na: 1\n---\np\n"),
         ("---\na: 1\n---\n\n", "---\na: 1\n---\n\np\n"),
+        ("---\n---\n", "---\n---\np\n"),
     ] {
         let arena = Arena::new();
         let options = front_matter_options();

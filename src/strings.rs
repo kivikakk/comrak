@@ -292,49 +292,33 @@ pub fn normalize_label(i: &str, casing: Case) -> String {
     }
 }
 
-pub fn split_off_front_matter<'s>(mut s: &'s str, delimiter: &str) -> Option<(&'s str, &'s str)> {
-    s = trim_start_match(s, "\u{feff}");
-
-    if !s.starts_with(delimiter) {
-        return None;
-    }
-    let mut start = delimiter.len();
-    if s[start..].starts_with('\n') {
-        start += 1;
-    } else if s[start..].starts_with("\r\n") {
-        start += 2;
-    } else {
+pub fn split_off_front_matter<'s>(s: &'s str, delimiter: &str) -> Option<(&'s str, &'s str)> {
+    if delimiter.is_empty() {
         return None;
     }
 
-    let closer = "\n".to_string() + delimiter;
-    s[start..]
-        .match_indices(&closer)
-        .find_map(|(n, _)| split_after_front_matter_closer(s, start + n + closer.len()))
-}
+    let s = trim_start_match(s, "\u{feff}");
+    let mut lines = LinesWithEndings::new(s);
 
-fn split_after_front_matter_closer(s: &str, mut end: usize) -> Option<(&str, &str)> {
-    if end == s.len() {
-        return Some((s, ""));
+    let opener = lines.next()?;
+    if newlines_of(opener) == 0 || !is_front_matter_delimiter_line(opener, delimiter) {
+        return None;
     }
 
-    end += if s[end..].starts_with('\n') {
-        1
-    } else if s[end..].starts_with("\r\n") {
-        2
-    } else {
-        return None;
-    };
-
-    end += if s[end..].starts_with('\n') {
-        1
-    } else if s[end..].starts_with("\r\n") {
-        2
-    } else {
-        0
-    };
+    lines.find(|line| is_front_matter_delimiter_line(line, delimiter))?;
+    let mut end = lines.pos();
+    if lines
+        .next()
+        .is_some_and(|line| newlines_of(line) == line.len())
+    {
+        end = lines.pos();
+    }
 
     Some((&s[..end], &s[end..]))
+}
+
+fn is_front_matter_delimiter_line(line: &str, delimiter: &str) -> bool {
+    &line[..line.len() - newlines_of(line)] == delimiter
 }
 
 pub fn trim_start_match<'s>(s: &'s str, pat: &str) -> &'s str {
@@ -360,24 +344,50 @@ pub fn count_newlines(input: &str) -> (usize, usize) {
 }
 
 pub fn lines_with_endings(input: &str) -> Vec<&str> {
-    let bytes = input.as_bytes();
-    let matcher = cr_or_lf_matcher();
-    let mut matches = matcher.iter(bytes);
-    let mut lines = vec![];
-    let mut line_start = 0;
-    while let Some(i) = matches.next() {
-        let mut line_end = i + 1;
-        if bytes[i] == b'\r' && bytes.get(line_end) == Some(&b'\n') {
-            line_end += 1;
-            matches.advance_to(line_end);
+    LinesWithEndings::new(input).collect()
+}
+
+pub struct LinesWithEndings<'s> {
+    input: &'s str,
+    matches: memchr_n::Iter<'s>,
+    pos: usize,
+}
+
+impl<'s> LinesWithEndings<'s> {
+    pub fn new(input: &'s str) -> Self {
+        LinesWithEndings {
+            input,
+            matches: cr_or_lf_matcher().iter(input.as_bytes()),
+            pos: 0,
         }
-        lines.push(&input[line_start..line_end]);
-        line_start = line_end;
     }
-    if line_start < input.len() {
-        lines.push(&input[line_start..]);
+
+    pub fn pos(&self) -> usize {
+        self.pos
     }
-    lines
+}
+
+impl<'s> Iterator for LinesWithEndings<'s> {
+    type Item = &'s str;
+
+    fn next(&mut self) -> Option<&'s str> {
+        let start = self.pos;
+        if start == self.input.len() {
+            return None;
+        }
+
+        let bytes = self.input.as_bytes();
+        let end = match self.matches.next() {
+            Some(i) if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') => {
+                self.matches.advance_to(i + 2);
+                i + 2
+            }
+            Some(i) => i + 1,
+            None => self.input.len(),
+        };
+        self.pos = end;
+        Some(&self.input[start..end])
+    }
 }
 
 pub fn newlines_of(s: &str) -> usize {

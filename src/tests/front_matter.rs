@@ -355,3 +355,111 @@ fn line_starting_with_delimiter_without_closer_is_not_front_matter() {
         ])
     );
 }
+
+#[test]
+fn empty() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\n---\n# H\n",
+        (document (1:1-3:3) [
+            (frontmatter (1:1-2:3) "---\n---\n")
+            (heading (3:1-3:3) [
+                (text (3:3-3:3) "H")
+            ])
+        ])
+    );
+
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\r\n---\r\n# H\r\n",
+        (document (1:1-3:3) [
+            (frontmatter (1:1-2:3) "---\r\n---\r\n")
+            (heading (3:1-3:3) [
+                (text (3:3-3:3) "H")
+            ])
+        ])
+    );
+
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\r---\r# H\r",
+        (document (1:1-3:3) [
+            (frontmatter (1:1-2:3) "---\r---\r")
+            (heading (3:1-3:3) [
+                (text (3:3-3:3) "H")
+            ])
+        ])
+    );
+
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\n---",
+        (document (1:1-2:3) [
+            (frontmatter (1:1-2:3) "---\n---")
+        ])
+    );
+
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\n---\n\nText\n",
+        (document (1:1-4:4) [
+            (frontmatter (1:1-2:3) "---\n---\n\n")
+            (paragraph (4:1-4:4) [
+                (text (4:1-4:4) "Text")
+            ])
+        ])
+    );
+}
+
+#[test]
+fn empty_followed_by_delimiter_line() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\n---\n---\n",
+        (document (1:1-3:3) [
+            (frontmatter (1:1-2:3) "---\n---\n")
+            (thematic_break (3:1-3:3))
+        ])
+    );
+}
+
+#[test]
+fn lone_carriage_return_line_endings() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\rfoo\r---\r\r# H\r",
+        (document (1:1-5:3) [
+            (frontmatter (1:1-3:3) "---\rfoo\r---\r\r")
+            (heading (5:1-5:3) [
+                (text (5:3-5:3) "H")
+            ])
+        ])
+    );
+
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\nfoo\r---\n# H\n",
+        (document (1:1-4:3) [
+            (frontmatter (1:1-3:3) "---\nfoo\r---\n")
+            (heading (4:1-4:3) [
+                (text (4:3-4:3) "H")
+            ])
+        ])
+    );
+}
+
+#[test]
+fn empty_delimiter_disables() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("".to_owned())],
+        "\nx\n\ny\n",
+        (document (1:1-4:1) [
+            (paragraph (2:1-2:1) [
+                (text (2:1-2:1) "x")
+            ])
+            (paragraph (4:1-4:1) [
+                (text (4:1-4:1) "y")
+            ])
+        ])
+    );
+}
