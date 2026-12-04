@@ -887,6 +887,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return 1;
         }
         let first = item.first_child().unwrap();
+        if starts_after_blank_line(first) {
+            return 1;
+        }
         let nested = match first.data().value {
             NodeValue::List(ref nl) if nl.list_type == ListType::Bullet => first.first_child(),
             _ => None,
@@ -2608,6 +2611,15 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
 enum LineStart {
     Block,
     Continuation,
+}
+
+fn starts_after_blank_line(node: Node<'_>) -> bool {
+    match node.data().value {
+        NodeValue::ThematicBreak(..) | NodeValue::HtmlBlock(..) | NodeValue::Table(..) => true,
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexBlock(..) => true,
+        _ => false,
+    }
 }
 
 fn links_holding_links<'a>(root: Node<'a>) -> HashSet<*const AstNode<'a>> {
