@@ -104,10 +104,6 @@ pub fn remove_trailing_blank_lines(line: &mut String) {
     line.truncate(trailing_blank_lines_pos(line));
 }
 
-pub fn remove_trailing_blank_lines_slice(line: &str) -> &str {
-    &line[..trailing_blank_lines_pos(line)]
-}
-
 fn trailing_blank_lines_pos(line: &str) -> usize {
     let size = line.len();
 
@@ -323,7 +319,9 @@ pub fn opens_front_matter(s: &str, delimiter: &str) -> bool {
 }
 
 fn is_front_matter_delimiter_line(line: &str, delimiter: &str) -> bool {
-    &line[..line.len() - newlines_of(line)] == delimiter
+    line[..line.len() - newlines_of(line)]
+        .strip_prefix(delimiter)
+        .is_some_and(|rest| rest.bytes().all(is_space_or_tab))
 }
 
 pub fn trim_start_match<'s>(s: &'s str, pat: &str) -> &'s str {
@@ -459,7 +457,7 @@ pub mod tests {
                 "\u{feff}!@#\r\n\r\nfoo: \n!@# \r\nquux\n!@#\r\n\n\nYes!\n",
                 "!@#"
             ),
-            Some(("!@#\r\n\r\nfoo: \n!@# \r\nquux\n!@#\r\n\n", "\nYes!\n"))
+            Some(("!@#\r\n\r\nfoo: \n!@# \r\n", "quux\n!@#\r\n\n\nYes!\n"))
         );
     }
 

@@ -138,19 +138,17 @@ fn xml() {
 }
 
 #[test]
-fn trailing_space_open() {
-    let input = "--- \nlayout: post\n---\nText\n";
-
-    let mut options = Options::default();
-    options.extension.front_matter_delimiter = Some("---".to_owned());
-    let arena = Arena::new();
-    let root = parse_document(&arena, input, &options);
-
-    let found = root
-        .descendants()
-        .find(|n| node_matches!(n, NodeValue::FrontMatter(..)));
-
-    assert!(found.is_none(), "no FrontMatter expected");
+fn trailing_whitespace_open() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "--- \t\nlayout: post\n---\nText\n",
+        (document (1:1-4:4) [
+            (frontmatter (1:1-3:3) "--- \t\nlayout: post\n---\n")
+            (paragraph (4:1-4:4) [
+                (text (4:1-4:4) "Text")
+            ])
+        ])
+    );
 }
 
 #[test]
@@ -186,19 +184,66 @@ fn leading_space_close() {
 }
 
 #[test]
-fn trailing_space_close() {
-    let input = "---\nlayout: post\n--- \nText\n";
+fn trailing_whitespace_close() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\nlayout: post\n---\t \n\nText\n",
+        (document (1:1-5:4) [
+            (frontmatter (1:1-3:5) "---\nlayout: post\n---\t \n\n")
+            (paragraph (5:1-5:4) [
+                (text (5:1-5:4) "Text")
+            ])
+        ])
+    );
 
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "---\r\nlayout: post\r\n---  ",
+        (document (1:1-3:5) [
+            (frontmatter (1:1-3:5) "---\r\nlayout: post\r\n---  ")
+        ])
+    );
+}
+
+#[test]
+fn trailing_non_whitespace() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("---".to_owned())],
+        "--- x\na\n---\n",
+        (document (1:1-3:3) [
+            (heading (1:1-3:3) [
+                (text (1:1-1:5) "--- x")
+                (softbreak (1:6-1:6))
+                (text (2:1-2:1) "a")
+            ])
+        ])
+    );
+}
+
+#[test]
+fn whitespace_delimiter() {
+    assert_ast_match!(
+        [extension.front_matter_delimiter = Some("\t".to_owned())],
+        "\t\na\n\t \nText\n",
+        (document (1:1-4:4) [
+            (frontmatter (1:1-3:2) "\t\na\n\t \n")
+            (paragraph (4:1-4:4) [
+                (text (4:1-4:4) "Text")
+            ])
+        ])
+    );
+}
+
+#[test]
+fn round_trip_trailing_whitespace() {
     let mut options = Options::default();
     options.extension.front_matter_delimiter = Some("---".to_owned());
     let arena = Arena::new();
+    let input = "--- \nlayout: post\n---\t\nText\n";
     let root = parse_document(&arena, input, &options);
-
-    let found = root
-        .descendants()
-        .find(|n| node_matches!(n, NodeValue::FrontMatter(..)));
-
-    assert!(found.is_none(), "no FrontMatter expected");
+    let mut buf = String::new();
+    format_commonmark(root, &options, &mut buf).unwrap();
+    assert_eq!(buf, input);
 }
 
 #[test]
@@ -320,9 +365,9 @@ fn closer_at_eof_after_line_starting_with_delimiter() {
 
     assert_ast_match!(
         [extension.front_matter_delimiter = Some("---".to_owned())],
-        "---\na\n--- \n---",
+        "---\na\n---x \n---",
         (document (1:1-4:3) [
-            (frontmatter (1:1-4:3) "---\na\n--- \n---")
+            (frontmatter (1:1-4:3) "---\na\n---x \n---")
         ])
     );
 }
