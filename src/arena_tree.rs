@@ -365,7 +365,7 @@ pub enum NodeEdge<T> {
 }
 
 macro_rules! traverse_iterator {
-    (#[$attr:meta] $name:ident : $first_child:ident, $next_sibling:ident) => {
+    (#[$attr:meta] $name:ident : $first_child:ident, $next_sibling:ident, $enter:ident, $leave:ident) => {
         #[$attr]
         pub struct $name<'a, T: 'a> {
             root: &'a Node<'a, T>,
@@ -391,18 +391,18 @@ macro_rules! traverse_iterator {
                 match self.next.take() {
                     Some(item) => {
                         self.next = match item {
-                            NodeEdge::Start(node) => match node.$first_child.get() {
-                                Some(child) => Some(NodeEdge::Start(child)),
-                                None => Some(NodeEdge::End(node)),
+                            NodeEdge::$enter(node) => match node.$first_child.get() {
+                                Some(child) => Some(NodeEdge::$enter(child)),
+                                None => Some(NodeEdge::$leave(node)),
                             },
-                            NodeEdge::End(node) => {
+                            NodeEdge::$leave(node) => {
                                 if node.same_node(self.root) {
                                     None
                                 } else {
                                     match node.$next_sibling.get() {
-                                        Some(sibling) => Some(NodeEdge::Start(sibling)),
+                                        Some(sibling) => Some(NodeEdge::$enter(sibling)),
                                         None => match node.parent.get() {
-                                            Some(parent) => Some(NodeEdge::End(parent)),
+                                            Some(parent) => Some(NodeEdge::$leave(parent)),
                                             None => panic!("tree modified during iteration"),
                                         },
                                     }
@@ -421,13 +421,13 @@ macro_rules! traverse_iterator {
 traverse_iterator! {
     #[doc = "An iterator of the start and end edges of a given
     node and its descendants, in tree order."]
-    Traverse: first_child, next_sibling
+    Traverse: first_child, next_sibling, Start, End
 }
 
 traverse_iterator! {
     #[doc = "An iterator of the start and end edges of a given
     node and its descendants, in reverse tree order."]
-    ReverseTraverse: last_child, previous_sibling
+    ReverseTraverse: last_child, previous_sibling, End, Start
 }
 
 #[test]
@@ -472,6 +472,40 @@ fn it_works() {
     }
 
     assert_eq!(drop_counter.get(), 10);
+}
+
+#[test]
+fn reverse_traverse_mirrors_traverse() {
+    let arena = typed_arena::Arena::new();
+    let new = |data: u32| &*arena.alloc(Node::new(data));
+
+    let root = new(1);
+    let branch = new(2);
+    root.append(branch);
+    branch.append(new(3));
+    branch.append(new(4));
+    root.append(new(5));
+
+    let label = |edge: NodeEdge<&Node<'_, u32>>| match edge {
+        NodeEdge::Start(node) => (true, node.data),
+        NodeEdge::End(node) => (false, node.data),
+    };
+    let forwards: Vec<_> = branch.traverse().map(label).collect();
+    let mut backwards: Vec<_> = branch.reverse_traverse().map(label).collect();
+    backwards.reverse();
+
+    assert_eq!(
+        forwards,
+        [
+            (true, 2),
+            (true, 3),
+            (false, 3),
+            (true, 4),
+            (false, 4),
+            (false, 2)
+        ]
+    );
+    assert_eq!(backwards, forwards);
 }
 
 impl<T> Node<'_, RefCell<T>> {
