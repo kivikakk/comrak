@@ -637,7 +637,7 @@ fn heading_of_line_breaks_alone_is_not_a_thematic_break() {
         )],
     );
 
-    let reparsed = reparse(&arena, root, &options, "##  \n");
+    let reparsed = reparse(&arena, root, &options, "## \n");
 
     assert_kinds(reparsed, &[], &["heading"]);
 }
@@ -3444,4 +3444,79 @@ fn code_block_after_list_and_empty_paragraph_stays_code_block() {
     );
 
     assert_kinds(reparsed, &[], &["list", "html_block", "code_block"]);
+}
+
+#[test]
+fn soft_breaks_opening_paragraph_are_left_out() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let paragraph = tree(
+        &arena,
+        NodeValue::Paragraph,
+        vec![
+            text(&arena, ""),
+            strong(&arena, vec![node(&arena, NodeValue::SoftBreak)]),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "="),
+        ],
+    );
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(&arena, 3, vec![paragraph])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- - - \\=\n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0, 0, 0, 0, 0], &["paragraph"]);
+}
+
+#[test]
+fn nested_items_after_empty_paragraph_stay_lists() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(
+            &arena,
+            1,
+            vec![
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]),
+                bullets(&arena, 2, vec![]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- \n  - - \n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["list"]);
+}
+
+#[test]
+fn line_breaks_alone_in_paragraph_write_nothing() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+            tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![
+                    node(&arena, NodeValue::LineBreak),
+                    emph(&arena, vec![node(&arena, NodeValue::LineBreak)]),
+                    node(&arena, NodeValue::SoftBreak),
+                ],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
 }

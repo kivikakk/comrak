@@ -917,7 +917,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.blanks.writes_nothing(item) {
             return 1;
         }
-        let first = item.first_child().unwrap();
+        let first = item
+            .children()
+            .find(|&child| !self.blanks.is_empty_paragraph(child))
+            .unwrap();
         if starts_after_blank_line(first) {
             return 1;
         }
@@ -1317,7 +1320,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering && self.blanks.edges_emphasis(self.node) {
             write!(self, "&#10;")?;
         } else if entering {
-            if !next_is_block {
+            if !next_is_block && !self.blanks.trails_block(self.node) {
                 // If the next element is a block, a backslash means a
                 // literal backslash instead of a line break. In this case
                 // we can just skip the line break since it's meaningless
@@ -1333,6 +1336,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn format_soft_break(&mut self, entering: bool, next_is_block: bool) -> fmt::Result {
         if self.options.render.hardbreaks {
             return self.format_line_break(entering, next_is_block);
+        }
+        let leads = self
+            .blanks
+            .led_block(self.node)
+            .is_some_and(|block| !follows_task_marker(block));
+        if entering && leads {
+            return Ok(());
         }
         if entering {
             if self.blanks.edges_emphasis(self.node) {
@@ -2650,6 +2660,13 @@ enum LineStart {
     Continuation,
 }
 
+fn follows_task_marker(block: Node<'_>) -> bool {
+    block.previous_sibling().is_none()
+        && block
+            .parent()
+            .is_some_and(|parent| node_matches!(parent, NodeValue::TaskItem(..)))
+}
+
 fn starts_after_blank_line(node: Node<'_>) -> bool {
     match node.data().value {
         NodeValue::ThematicBreak(..) | NodeValue::HtmlBlock(..) | NodeValue::Table(..) => true,
@@ -2685,11 +2702,23 @@ fn links_holding_links<'a>(root: Node<'a>) -> HashSet<*const AstNode<'a>> {
     holding
 }
 
-struct Blanks<'a>(HashMap<*const AstNode<'a>, bool>);
+fn is_line_break(node: Node<'_>) -> bool {
+    node_matches!(node, NodeValue::SoftBreak | NodeValue::LineBreak)
+}
+
+struct Blanks<'a> {
+    containers: HashMap<*const AstNode<'a>, bool>,
+    leading: HashSet<*const AstNode<'a>>,
+    trailing: HashSet<*const AstNode<'a>>,
+}
 
 impl<'a> Blanks<'a> {
     fn new(root: Node<'a>) -> Self {
-        let mut blanks = Blanks(HashMap::new());
+        let mut blanks = Blanks {
+            containers: HashMap::new(),
+            leading: HashSet::new(),
+            trailing: HashSet::new(),
+        };
         for edge in root.traverse() {
             let NodeEdge::End(node) = edge else {
                 continue;
@@ -2703,8 +2732,30 @@ impl<'a> Blanks<'a> {
                 .children()
                 .try_fold(false, |breaks, child| Some(blanks.breaks(child)? || breaks));
             if let Some(breaks) = breaks {
-                blanks.0.insert(ptr::from_ref(node), breaks);
+                blanks.containers.insert(ptr::from_ref(node), breaks);
             }
+        }
+        for block in root.descendants().filter(|node| node.data().value.block()) {
+            let leading: Vec<_> = block
+                .descendants()
+                .skip(1)
+                .take_while(|&node| blanks.breaks(node).is_some())
+                .filter(|&node| is_line_break(node))
+                .map(ptr::from_ref)
+                .collect();
+            let trailing: Vec<_> = block
+                .reverse_traverse()
+                .skip(1)
+                .filter_map(|edge| match edge {
+                    NodeEdge::End(node) => Some(node),
+                    NodeEdge::Start(_) => None,
+                })
+                .take_while(|&node| blanks.breaks(node).is_some())
+                .filter(|&node| is_line_break(node))
+                .map(ptr::from_ref)
+                .collect();
+            blanks.leading.extend(leading);
+            blanks.trailing.extend(trailing);
         }
         blanks
     }
@@ -2713,7 +2764,7 @@ impl<'a> Blanks<'a> {
         match node.data().value {
             NodeValue::Text(ref text) if text.is_empty() => Some(false),
             NodeValue::SoftBreak | NodeValue::LineBreak => Some(true),
-            _ => self.0.get(&ptr::from_ref(node)).copied(),
+            _ => self.containers.get(&ptr::from_ref(node)).copied(),
         }
     }
 
@@ -2742,7 +2793,7 @@ impl<'a> Blanks<'a> {
     }
 
     fn is_empty_paragraph(&self, node: Node<'a>) -> bool {
-        node_matches!(node, NodeValue::Paragraph) && self.is_empty(node)
+        node_matches!(node, NodeValue::Paragraph) && self.breaks(node).is_some()
     }
 
     fn previous_block(&self, node: Node<'a>) -> Option<Node<'a>> {
@@ -2755,6 +2806,20 @@ impl<'a> Blanks<'a> {
         node.following_siblings()
             .skip(1)
             .find(|&next| !self.is_empty_paragraph(next))
+    }
+
+    fn led_block(&self, node: Node<'a>) -> Option<Node<'a>> {
+        self.leading
+            .contains(&ptr::from_ref(node))
+            .then(|| {
+                node.ancestors()
+                    .find(|ancestor| ancestor.data().value.block())
+            })
+            .flatten()
+    }
+
+    fn trails_block(&self, node: Node<'a>) -> bool {
+        self.trailing.contains(&ptr::from_ref(node))
     }
 
     fn edges_emphasis(&self, node: Node<'a>) -> bool {
