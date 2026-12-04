@@ -26,8 +26,8 @@ pub fn read_back<'a>(arena: &'a Arena<'a>, written: Node<'a>, options: &Options)
     format_commonmark(written, options, &mut commonmark).unwrap();
     let read = parse_document(arena, &commonmark, options);
 
-    detach_list_separators(written);
-    detach_list_separators(read);
+    detach_separators(written);
+    detach_separators(read);
 
     Reading {
         commonmark,
@@ -89,13 +89,16 @@ impl Reading<'_> {
 
 const LIST_SEPARATOR: &str = "<!-- end list -->";
 
+const CODE_SEPARATOR: &str = "<!-- end code -->";
+
 const UNREMARKABLE: [&str; 3] = ["paragraph", "text", "softbreak"];
 
-fn detach_list_separators(root: Node<'_>) {
+fn detach_separators(root: Node<'_>) {
     let separators: Vec<_> = root
         .descendants()
         .filter(|node| match node.data().value {
             NodeValue::HtmlBlock(ref block) => block.literal.trim_end() == LIST_SEPARATOR,
+            NodeValue::HtmlInline(ref literal) => literal == CODE_SEPARATOR,
             _ => false,
         })
         .collect();
@@ -215,6 +218,20 @@ mod tests {
         );
 
         assert!(reading.commonmark.contains(LIST_SEPARATOR));
+        let [written, read] = reading.html(&options);
+        assert_eq!(read, written);
+        assert_eq!(reading.escalation(), None);
+    }
+
+    #[test]
+    fn leaves_out_code_separators() {
+        let options = options();
+        let arena = Arena::new();
+        let written = parse_document(&arena, "`a`b`c`", &options);
+        poison(written, &[(1, "")]);
+        let reading = read_back(&arena, written, &options);
+
+        assert!(reading.commonmark.contains(CODE_SEPARATOR));
         let [written, read] = reading.html(&options);
         assert_eq!(read, written);
         assert_eq!(reading.escalation(), None);
