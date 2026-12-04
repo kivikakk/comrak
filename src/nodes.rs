@@ -9,6 +9,7 @@ use crate::ctype::isspace;
 pub use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock};
 #[cfg(feature = "shortcodes")]
 pub use crate::parser::shortcodes::NodeShortCode;
+use crate::strings::{self, Case};
 use crate::{arena_tree, options::AlertStyleType};
 
 /// Shorthand for checking if a node's value matches the given expression.
@@ -159,6 +160,10 @@ pub enum NodeValue {
     /// **Block**. A [thematic break](https://github.github.com/gfm/#thematic-breaks).  Has no
     /// children.
     ThematicBreak(NodeThematicBreak),
+
+    /// **Block**. A [link reference definition](https://spec.commonmark.org/0.31.2/#link-reference-definitions).
+    /// Has no children.  Only parsed into an AST with `parse.leave_link_reference_definitions`.
+    LinkReferenceDefinition(Box<NodeLinkReferenceDefinition>),
 
     /// **Block**. A footnote definition.  The `String` is the footnote's name.
     /// Contains other **blocks**.
@@ -606,12 +611,47 @@ pub struct NodeLink {
     /// Note this field is used for the `title` attribute by the HTML formatter even for images;
     /// `alt` text is supplied in the image inline text.
     pub title: String,
+
+    /// The case-folded reference label used to resolve this link's URL
+    /// and title, if any.
+    pub reference: Option<String>,
 }
 
 impl NodeLink {
     /// Create a new `NodeLink` with the given URL and title.
     pub fn new(url: impl Into<String>, title: impl Into<String>) -> Self {
         NodeLink {
+            url: url.into(),
+            title: title.into(),
+            reference: None,
+        }
+    }
+}
+
+/// The details of a link reference definition.
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct NodeLinkReferenceDefinition {
+    /// The label; whitespace is trimmed and collapsed.
+    pub label: String,
+
+    /// The case-normalised label, used for matching with links.
+    pub normalized_label: String,
+
+    /// The URL.
+    pub url: String,
+
+    /// The title.
+    pub title: String,
+}
+
+impl NodeLinkReferenceDefinition {
+    /// Create a new `NodeLinkReferenceDefinition` with the given label, URL and title.
+    pub fn new(label: &str, url: impl Into<String>, title: impl Into<String>) -> Self {
+        NodeLinkReferenceDefinition {
+            label: strings::normalize_label(label, Case::Preserve),
+            normalized_label: strings::normalize_label(label, Case::Fold),
             url: url.into(),
             title: title.into(),
         }
@@ -1296,6 +1336,7 @@ impl NodeValue {
             | NodeValue::Paragraph
             | NodeValue::Heading(..)
             | NodeValue::ThematicBreak(..)
+            | NodeValue::LinkReferenceDefinition(_)
             | NodeValue::Table(..)
             | NodeValue::TableRow(..)
             | NodeValue::TableCell
@@ -1369,6 +1410,7 @@ impl NodeValue {
             NodeValue::Paragraph => "paragraph",
             NodeValue::Heading(..) => "heading",
             NodeValue::ThematicBreak(..) => "thematic_break",
+            NodeValue::LinkReferenceDefinition(_) => "link_reference_definition",
             NodeValue::Table(..) => "table",
             NodeValue::TableRow(NodeTableRow { header: true }) => "table_header",
             NodeValue::TableRow(NodeTableRow { header: false }) => "table_row",
@@ -1718,7 +1760,10 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
                 child.block() && !matches!(*child, NodeValue::Item(..) | NodeValue::TaskItem(..))
             }
             NodeValue::List(..) => matches!(*child, NodeValue::Item(..) | NodeValue::TaskItem(..)),
-            NodeValue::DescriptionList => matches!(*child, NodeValue::DescriptionItem(_)),
+            NodeValue::DescriptionList => matches!(
+                *child,
+                NodeValue::DescriptionItem(_) | NodeValue::LinkReferenceDefinition(_)
+            ),
             NodeValue::DescriptionItem(_) => matches!(
                 *child,
                 NodeValue::DescriptionTerm | NodeValue::DescriptionDetails
@@ -1812,6 +1857,7 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
             | NodeValue::CodeBlock(_)
             | NodeValue::HtmlBlock(_)
             | NodeValue::ThematicBreak(..)
+            | NodeValue::LinkReferenceDefinition(_)
             | NodeValue::Text(_)
             | NodeValue::SoftBreak
             | NodeValue::LineBreak

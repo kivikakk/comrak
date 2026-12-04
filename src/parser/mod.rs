@@ -32,10 +32,10 @@ use crate::entity;
 use crate::matchers::cr_or_lf_matcher;
 use crate::node_matches;
 use crate::nodes::{
-    self, AlertType, Ast, BlockLines, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective,
-    NodeCallout, NodeCodeBlock, NodeCommentBlock, NodeDescriptionItem, NodeFootnoteDefinition,
-    NodeHeading, NodeHtmlBlock, NodeList, NodeMathBlock, NodeMultilineBlockQuote, NodeTaskItem,
-    NodeThematicBreak, NodeValue, Sourcepos,
+    self, AlertType, Ast, BlockLines, LineColumn, ListDelimType, ListType, Node, NodeAlert,
+    NodeBlockDirective, NodeCallout, NodeCodeBlock, NodeCommentBlock, NodeDescriptionItem,
+    NodeFootnoteDefinition, NodeHeading, NodeHtmlBlock, NodeLinkReferenceDefinition, NodeList,
+    NodeMathBlock, NodeMultilineBlockQuote, NodeTaskItem, NodeThematicBreak, NodeValue, Sourcepos,
 };
 use crate::parser::inlines::RefMap;
 pub use crate::parser::options::Options;
@@ -323,6 +323,7 @@ pub struct Parser<'a: 'd, 'o, 'c, 'd> {
     delimiter_arena: &'d typed_arena::Arena<inlines::Delimiter<'a, 'd>>,
     options: &'o Options<'c>,
     refmap: RefMap,
+    link_ref_defs: Vec<LinkRefDefs<'a>>,
     inline_tables: inlines::ByteTables,
     footnote_defs: inlines::FootnoteDefs<'a>,
     escaped_pipes: Vec<table::EscapedPipes<'a>>,
@@ -384,6 +385,49 @@ impl ResolvedReference {
     }
 }
 
+struct LinkRefDefs<'a> {
+    anchor: LinkRefDefAnchor<'a>,
+    defs: Vec<Ast>,
+}
+
+#[derive(Clone, Copy)]
+enum LinkRefDefAnchor<'a> {
+    Before(Node<'a>),
+    After(Node<'a>),
+    FirstIn(Node<'a>),
+}
+
+#[derive(Default)]
+struct LineCursor {
+    line: usize,
+    start: usize,
+}
+
+impl LineCursor {
+    fn seek(
+        &mut self,
+        content: &[u8],
+        offsets: &[usize],
+        start_line: usize,
+        ix: usize,
+    ) -> LineColumn {
+        while let Some(newline) = content[self.start..ix].iter().position(|&b| b == b'\n') {
+            self.line += 1;
+            self.start += newline + 1;
+        }
+        LineColumn {
+            line: start_line + self.line,
+            column: offsets[self.line] + ix - self.start + 1,
+        }
+    }
+}
+
+struct ParsedLinkRefDef {
+    label: String,
+    normalized_label: String,
+    reference: ResolvedReference,
+}
+
 struct FootnoteDefinition<'a> {
     ix: Option<u32>,
     walked: bool,
@@ -408,6 +452,7 @@ where
             delimiter_arena,
             options,
             refmap: RefMap::new(),
+            link_ref_defs: vec![],
             inline_tables: inlines::ByteTables::new(options),
             footnote_defs: inlines::FootnoteDefs::new(),
             escaped_pipes: vec![],
@@ -1788,7 +1833,7 @@ where
 
         let has_content = {
             let mut ast = container.data_mut();
-            self.resolve_reference_link_definitions(&mut ast)
+            self.resolve_reference_link_definitions(container, &mut ast)
         };
         if has_content {
             container.data_mut().value = NodeValue::Heading(NodeHeading {
@@ -1997,6 +2042,14 @@ where
             let list = match container.last_child() {
                 Some(lc) if node_matches!(lc, NodeValue::DescriptionList) => {
                     reopen_ast_nodes(lc);
+                    self.reanchor_link_ref_defs(
+                        |anchor| match anchor {
+                            LinkRefDefAnchor::Before(node) => node.same_node(last_child),
+                            LinkRefDefAnchor::After(node) => node.same_node(lc),
+                            LinkRefDefAnchor::FirstIn(_) => false,
+                        },
+                        LinkRefDefAnchor::After(lc.last_child().unwrap()),
+                    );
                     lc
                 }
                 _ => {
@@ -2006,6 +2059,12 @@ where
                         self.first_nonspace + 1,
                     );
                     list.data_mut().sourcepos.start = last_child_sourcepos.start;
+                    self.reanchor_link_ref_defs(
+                        |anchor| {
+                            matches!(anchor, LinkRefDefAnchor::Before(node) if node.same_node(last_child))
+                        },
+                        LinkRefDefAnchor::Before(list),
+                    );
                     list
                 }
             };
@@ -2524,6 +2583,7 @@ where
 
     fn finalize_document(&mut self) -> Result<(), ParseCancelled> {
         self.finalize_blocks()?;
+        self.insert_link_ref_defs();
 
         if self.options.extension.footnotes {
             self.define_footnote_labels();
@@ -2566,22 +2626,46 @@ where
         self.finalize_borrowed(node, &mut node.data_mut())
     }
 
-    fn resolve_reference_link_definitions(&mut self, ast: &mut Ast) -> bool {
+    fn resolve_reference_link_definitions(&mut self, node: Node<'a>, ast: &mut Ast) -> bool {
+        let leave = self.options.parse.leave_link_reference_definitions;
         let start_line = ast.sourcepos.start.line;
         let lines = ast.lines_mut();
         let content = &mut lines.content;
         let mut pos = 0;
         let mut indent = 0;
-        let mut rrs = vec![];
+        let mut defs = vec![];
+        let mut cursor = LineCursor::default();
 
         let bytes = content.as_bytes();
         while pos < content.len() && bytes[pos] == b'[' {
             if self.cancellation.step() {
                 break;
             }
-            if let Some((offset, rr)) = self.parse_reference_inline(&content[pos..]) {
+            if let Some((offset, def)) = self.parse_reference_inline(&content[pos..]) {
+                if let Some(def) = def {
+                    if leave {
+                        let end = pos + offset - usize::from(bytes[pos + offset - 1] == b'\n') - 1;
+                        let sourcepos = Sourcepos {
+                            start: cursor.seek(bytes, &lines.offsets, start_line, pos),
+                            end: cursor.seek(bytes, &lines.offsets, start_line, end),
+                        };
+                        defs.push(Ast {
+                            open: false,
+                            ..Ast::new_with_sourcepos(
+                                NodeValue::LinkReferenceDefinition(Box::new(
+                                    NodeLinkReferenceDefinition::new(
+                                        &def.label,
+                                        def.reference.url.clone(),
+                                        def.reference.title.clone(),
+                                    ),
+                                )),
+                                sourcepos,
+                            )
+                        });
+                    }
+                    self.refmap.insert(def.normalized_label, def.reference);
+                }
                 pos += offset;
-                rrs.extend(rr);
                 indent = bytes[pos..]
                     .iter()
                     .take_while(|&&b| b == b' ' || b == b'\t')
@@ -2590,10 +2674,6 @@ where
             } else {
                 break;
             }
-        }
-
-        for (lab, rr) in rrs {
-            self.refmap.insert(lab, rr);
         }
 
         if pos == 0 {
@@ -2613,7 +2693,70 @@ where
             })
             .unwrap_or(self.first_nonspace);
         ast.sourcepos.start = (start_line + consumed_lines, column + 1).into();
+
+        if !defs.is_empty() {
+            let anchor = if has_content {
+                LinkRefDefAnchor::Before(node)
+            } else if let Some(previous) = node.previous_sibling() {
+                LinkRefDefAnchor::After(previous)
+            } else {
+                LinkRefDefAnchor::FirstIn(node.parent().unwrap())
+            };
+            self.link_ref_defs.push(LinkRefDefs { anchor, defs });
+        }
+
         has_content
+    }
+
+    fn reanchor_link_ref_defs<F>(&mut self, moved: F, anchor: LinkRefDefAnchor<'a>)
+    where
+        F: Fn(&LinkRefDefAnchor<'a>) -> bool,
+    {
+        for group in self.link_ref_defs.iter_mut().rev() {
+            if !moved(&group.anchor) {
+                break;
+            }
+            group.anchor = anchor;
+        }
+    }
+
+    fn insert_link_ref_defs(&mut self) {
+        for LinkRefDefs { anchor, defs } in mem::take(&mut self.link_ref_defs).into_iter().rev() {
+            let end = defs.last().unwrap().sourcepos.end;
+            let mut defs = defs.into_iter().map(|ast| &*self.arena.alloc(ast.into()));
+            let parent = match anchor {
+                LinkRefDefAnchor::Before(node) => {
+                    for def in defs {
+                        node.insert_before(def);
+                    }
+                    node.parent().unwrap()
+                }
+                LinkRefDefAnchor::After(node) => {
+                    let mut cursor = node;
+                    for def in defs {
+                        cursor.insert_after(def);
+                        cursor = def;
+                    }
+                    node.parent().unwrap()
+                }
+                LinkRefDefAnchor::FirstIn(parent) => {
+                    let mut cursor = defs.next().unwrap();
+                    parent.prepend(cursor);
+                    for def in defs {
+                        cursor.insert_after(def);
+                        cursor = def;
+                    }
+                    parent
+                }
+            };
+            for ancestor in parent.ancestors() {
+                let mut ast = ancestor.data_mut();
+                if ast.sourcepos.end >= end {
+                    break;
+                }
+                ast.sourcepos.end = end;
+            }
+        }
     }
 
     fn finalize_borrowed(&mut self, node: Node<'a>, ast: &mut Ast) -> Option<Node<'a>> {
@@ -2653,7 +2796,7 @@ where
 
         match ast.value {
             NodeValue::Paragraph => {
-                let has_content = self.resolve_reference_link_definitions(ast);
+                let has_content = self.resolve_reference_link_definitions(node, ast);
                 if has_content {
                     let content = &mut ast.lines_mut().content;
                     *content = self.take_content(content);
@@ -3347,13 +3490,10 @@ where
         }
     }
 
-    fn parse_reference_inline(
-        &self,
-        content: &str,
-    ) -> Option<(usize, Option<(String, ResolvedReference)>)> {
+    fn parse_reference_inline(&self, content: &str) -> Option<(usize, Option<ParsedLinkRefDef>)> {
         let mut scanner = inlines::Scanner::new();
 
-        let mut lab: String = match scanner.link_label(content) {
+        let lab: String = match scanner.link_label(content) {
             Some(lab) if !lab.is_empty() => lab.to_string(),
             _ => return None,
         };
@@ -3402,18 +3542,21 @@ where
             }
         }
 
-        lab = strings::normalize_label(&lab, Case::Fold);
-        let mut rr = None;
-        if !lab.is_empty() && !self.refmap.contains(&lab) {
-            rr = Some((
-                lab,
-                ResolvedReference {
+        let normalized_label = strings::normalize_label(&lab, Case::Fold);
+        if normalized_label.is_empty() {
+            return Some((scanner.pos, None));
+        }
+        Some((
+            scanner.pos,
+            Some(ParsedLinkRefDef {
+                label: lab,
+                normalized_label,
+                reference: ResolvedReference {
                     url: strings::clean_url(&url).into(),
                     title: strings::clean_title(title).into(),
                 },
-            ));
-        }
-        Some((scanner.pos, rr))
+            }),
+        ))
     }
 }
 

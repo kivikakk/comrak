@@ -348,7 +348,13 @@ fn text_matches(slice: &[u8], literal: &[u8], fuel: &mut usize) -> bool {
     false
 }
 
-fn kind_problem(recs: &[Rec], index: usize, s: &[u8], ends_line: bool) -> Option<&'static str> {
+fn kind_problem(
+    recs: &[Rec],
+    index: usize,
+    s: &[u8],
+    ends_line: bool,
+    ends_content: bool,
+) -> Option<&'static str> {
     let rec = &recs[index];
     let first = s[0];
     let bad = |condition: bool, reason: &'static str| condition.then_some(reason);
@@ -498,6 +504,10 @@ fn kind_problem(recs: &[Rec], index: usize, s: &[u8], ends_line: bool) -> Option
         NodeValue::Subtext => bad(!s.starts_with(b"-#"), "no-open"),
         NodeValue::BlockDirective(_) => bad(!s.starts_with(b":::"), "no-open"),
         NodeValue::BlockId(_) => bad(first != b'^', "no-open"),
+        NodeValue::LinkReferenceDefinition(_) => bad(first != b'[', "no-open").or(bad(
+            !ends_content && !in_grid_cell(recs, index),
+            "not-at-eol",
+        )),
         NodeValue::CommentInline(_) => bad(!delimited_by(s, "%%"), "delim"),
         NodeValue::MultilineComment(_) => bad(!s.starts_with(b"%%"), "no-open"),
         _ => None,
@@ -513,10 +523,12 @@ pub fn kind(recs: &[Rec], source: &Source) -> Vec<Finding> {
         if rec.sp.start.line != rec.sp.end.line && in_grid_cell(recs, index) {
             continue;
         }
-        let ends_line = source
-            .span(rec.sp)
-            .is_some_and(|(_, end)| end + 1 == source.line_ends[rec.sp.end.line - 1]);
-        if let Some(reason) = kind_problem(recs, index, s, ends_line) {
+        let span = source.span(rec.sp);
+        let ends_line =
+            span.is_some_and(|(_, end)| end + 1 == source.line_ends[rec.sp.end.line - 1]);
+        let ends_content =
+            span.is_some_and(|(_, end)| end + 1 == source.content_ends[rec.sp.end.line - 1]);
+        if let Some(reason) = kind_problem(recs, index, s, ends_line, ends_content) {
             out.push(Finding::new(
                 "kind",
                 &rec.kind,

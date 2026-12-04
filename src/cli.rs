@@ -125,6 +125,11 @@ pub struct OptionArgs {
     #[arg(long)]
     pub ignore_empty_links: bool,
 
+    /// Leave link reference definitions in the AST; visible in CommonMark
+    /// and XML output.
+    #[arg(long)]
+    pub leave_link_reference_definitions: bool,
+
     /// Report column positions in sourcepos as a Unicode character count
     /// rather than UTF-8 byte offsets
     #[arg(long)]
@@ -265,6 +270,7 @@ impl OptionArgs {
             .tasklist_in_table(self.tasklist_in_table)
             .relaxed_autolinks(self.relaxed_autolinks)
             .ignore_setext(self.ignore_setext)
+            .leave_link_reference_definitions(self.leave_link_reference_definitions)
             .sourcepos_chars(self.sourcepos_chars)
             .build();
 

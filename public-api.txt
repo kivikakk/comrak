@@ -448,6 +448,7 @@ pub comrak::nodes::NodeValue::Insert
 pub comrak::nodes::NodeValue::Item(comrak::nodes::NodeList)
 pub comrak::nodes::NodeValue::LineBreak
 pub comrak::nodes::NodeValue::Link(alloc::boxed::Box<comrak::nodes::NodeLink>)
+pub comrak::nodes::NodeValue::LinkReferenceDefinition(alloc::boxed::Box<comrak::nodes::NodeLinkReferenceDefinition>)
 pub comrak::nodes::NodeValue::List(comrak::nodes::NodeList)
 pub comrak::nodes::NodeValue::Math(comrak::nodes::NodeMath)
 pub comrak::nodes::NodeValue::MathBlock(alloc::boxed::Box<comrak::nodes::NodeMathBlock>)
@@ -1069,6 +1070,7 @@ impl core::marker::Unpin for comrak::nodes::NodeHtmlBlock
 impl core::panic::unwind_safe::RefUnwindSafe for comrak::nodes::NodeHtmlBlock
 impl core::panic::unwind_safe::UnwindSafe for comrak::nodes::NodeHtmlBlock
 #[non_exhaustive] pub struct comrak::nodes::NodeLink
+pub comrak::nodes::NodeLink::reference: core::option::Option<alloc::string::String>
 pub comrak::nodes::NodeLink::title: alloc::string::String
 pub comrak::nodes::NodeLink::url: alloc::string::String
 impl comrak::nodes::NodeLink
@@ -1093,6 +1095,33 @@ impl core::marker::Sync for comrak::nodes::NodeLink
 impl core::marker::Unpin for comrak::nodes::NodeLink
 impl core::panic::unwind_safe::RefUnwindSafe for comrak::nodes::NodeLink
 impl core::panic::unwind_safe::UnwindSafe for comrak::nodes::NodeLink
+#[non_exhaustive] pub struct comrak::nodes::NodeLinkReferenceDefinition
+pub comrak::nodes::NodeLinkReferenceDefinition::label: alloc::string::String
+pub comrak::nodes::NodeLinkReferenceDefinition::normalized_label: alloc::string::String
+pub comrak::nodes::NodeLinkReferenceDefinition::title: alloc::string::String
+pub comrak::nodes::NodeLinkReferenceDefinition::url: alloc::string::String
+impl comrak::nodes::NodeLinkReferenceDefinition
+pub fn comrak::nodes::NodeLinkReferenceDefinition::new(label: &str, url: impl core::convert::Into<alloc::string::String>, title: impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for comrak::nodes::NodeLinkReferenceDefinition
+pub fn comrak::nodes::NodeLinkReferenceDefinition::clone(&self) -> comrak::nodes::NodeLinkReferenceDefinition
+impl core::cmp::Eq for comrak::nodes::NodeLinkReferenceDefinition
+impl core::cmp::PartialEq for comrak::nodes::NodeLinkReferenceDefinition
+pub fn comrak::nodes::NodeLinkReferenceDefinition::eq(&self, other: &comrak::nodes::NodeLinkReferenceDefinition) -> bool
+impl core::default::Default for comrak::nodes::NodeLinkReferenceDefinition
+pub fn comrak::nodes::NodeLinkReferenceDefinition::default() -> comrak::nodes::NodeLinkReferenceDefinition
+impl core::fmt::Debug for comrak::nodes::NodeLinkReferenceDefinition
+pub fn comrak::nodes::NodeLinkReferenceDefinition::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for comrak::nodes::NodeLinkReferenceDefinition
+impl serde_core::ser::Serialize for comrak::nodes::NodeLinkReferenceDefinition
+pub fn comrak::nodes::NodeLinkReferenceDefinition::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for comrak::nodes::NodeLinkReferenceDefinition
+pub fn comrak::nodes::NodeLinkReferenceDefinition::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for comrak::nodes::NodeLinkReferenceDefinition
+impl core::marker::Send for comrak::nodes::NodeLinkReferenceDefinition
+impl core::marker::Sync for comrak::nodes::NodeLinkReferenceDefinition
+impl core::marker::Unpin for comrak::nodes::NodeLinkReferenceDefinition
+impl core::panic::unwind_safe::RefUnwindSafe for comrak::nodes::NodeLinkReferenceDefinition
+impl core::panic::unwind_safe::UnwindSafe for comrak::nodes::NodeLinkReferenceDefinition
 #[non_exhaustive] pub struct comrak::nodes::NodeList
 pub comrak::nodes::NodeList::bullet_char: u8
 pub comrak::nodes::NodeList::delimiter: comrak::nodes::ListDelimType
@@ -1687,6 +1716,7 @@ pub comrak::options::Parse::default_info_string: core::option::Option<alloc::str
 pub comrak::options::Parse::escaped_char_spans: bool
 pub comrak::options::Parse::ignore_setext: bool
 pub comrak::options::Parse::leave_footnote_definitions: bool
+pub comrak::options::Parse::leave_link_reference_definitions: bool
 pub comrak::options::Parse::relaxed_autolinks: bool
 pub comrak::options::Parse::relaxed_tasklist_matching: bool
 pub comrak::options::Parse::smart: bool
@@ -1723,11 +1753,13 @@ pub fn comrak::options::ParseBuilder<'c, S>::default_info_string(self, value: al
 pub fn comrak::options::ParseBuilder<'c, S>::escaped_char_spans(self, value: bool) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetEscapedCharSpans<S>> where <S as comrak::parser::options::parse_builder::State>::EscapedCharSpans: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::ignore_setext(self, value: bool) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetIgnoreSetext<S>> where <S as comrak::parser::options::parse_builder::State>::IgnoreSetext: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::leave_footnote_definitions(self, value: bool) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetLeaveFootnoteDefinitions<S>> where <S as comrak::parser::options::parse_builder::State>::LeaveFootnoteDefinitions: bon::builder_state::IsUnset
+pub fn comrak::options::ParseBuilder<'c, S>::leave_link_reference_definitions(self, value: bool) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetLeaveLinkReferenceDefinitions<S>> where <S as comrak::parser::options::parse_builder::State>::LeaveLinkReferenceDefinitions: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_broken_link_callback(self, value: core::option::Option<alloc::sync::Arc<(dyn comrak::options::BrokenLinkCallback + 'c)>>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetBrokenLinkCallback<S>> where <S as comrak::parser::options::parse_builder::State>::BrokenLinkCallback: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_default_info_string(self, value: core::option::Option<alloc::string::String>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetDefaultInfoString<S>> where <S as comrak::parser::options::parse_builder::State>::DefaultInfoString: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_escaped_char_spans(self, value: core::option::Option<bool>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetEscapedCharSpans<S>> where <S as comrak::parser::options::parse_builder::State>::EscapedCharSpans: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_ignore_setext(self, value: core::option::Option<bool>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetIgnoreSetext<S>> where <S as comrak::parser::options::parse_builder::State>::IgnoreSetext: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_leave_footnote_definitions(self, value: core::option::Option<bool>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetLeaveFootnoteDefinitions<S>> where <S as comrak::parser::options::parse_builder::State>::LeaveFootnoteDefinitions: bon::builder_state::IsUnset
+pub fn comrak::options::ParseBuilder<'c, S>::maybe_leave_link_reference_definitions(self, value: core::option::Option<bool>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetLeaveLinkReferenceDefinitions<S>> where <S as comrak::parser::options::parse_builder::State>::LeaveLinkReferenceDefinitions: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_relaxed_autolinks(self, value: core::option::Option<bool>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetRelaxedAutolinks<S>> where <S as comrak::parser::options::parse_builder::State>::RelaxedAutolinks: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_relaxed_tasklist_matching(self, value: core::option::Option<bool>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetRelaxedTasklistMatching<S>> where <S as comrak::parser::options::parse_builder::State>::RelaxedTasklistMatching: bon::builder_state::IsUnset
 pub fn comrak::options::ParseBuilder<'c, S>::maybe_smart(self, value: core::option::Option<bool>) -> comrak::options::ParseBuilder<'c, comrak::parser::options::parse_builder::SetSmart<S>> where <S as comrak::parser::options::parse_builder::State>::Smart: bon::builder_state::IsUnset
