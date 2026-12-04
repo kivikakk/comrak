@@ -123,7 +123,7 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     brackets: SmallVec<[Bracket<'a>; 8]>,
     pub backticks: [usize; MAXBACKTICKS + 1],
     pub scanned_for_backticks: bool,
-    no_link_openers: bool,
+    dead_link_openers: usize,
     pub(crate) relaxed_autolink_dead_zone_end: usize,
     pub(crate) autolink_extent: Range<usize>,
     bracket_closers: Option<FxHashMap<usize, usize>>,
@@ -180,7 +180,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             brackets: SmallVec::new(),
             backticks: [0; MAXBACKTICKS + 1],
             scanned_for_backticks: false,
-            no_link_openers: true,
+            dead_link_openers: 0,
             relaxed_autolink_dead_zone_end: 0,
             autolink_extent: 0..0,
             bracket_closers: None,
@@ -1019,7 +1019,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
 
             self.append_wikilink_label(inl, component.label, range_start, parent_line_offsets);
             self.adjust_node_newlines(inl, self.scanner.pos - range_start, 0, parent_line_offsets);
-            self.no_link_openers = true;
+            self.dead_link_openers = self.brackets.len();
 
             Some(inl)
         } else {
@@ -1825,9 +1825,12 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             image,
             bracket_after: false,
         });
-        if !image {
-            self.no_link_openers = false;
-        }
+    }
+
+    fn pop_bracket(&mut self) -> Bracket<'a> {
+        let bracket = self.brackets.pop().unwrap();
+        self.dead_link_openers = self.dead_link_openers.min(self.brackets.len());
+        bracket
     }
 
     fn handle_close_bracket(&mut self, parent_line_offsets: &[usize]) -> Option<Node<'a>> {
@@ -1844,8 +1847,8 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
 
         let is_image = last.image;
 
-        if !is_image && self.no_link_openers {
-            self.brackets.pop();
+        if !is_image && self.brackets.len() <= self.dead_link_openers {
+            self.pop_bracket();
             return Some(self.make_inline(
                 NodeValue::Text("]".into()),
                 self.scanner.pos - 1,
@@ -1870,7 +1873,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             }
 
             if !non_blank_found {
-                self.brackets.pop();
+                self.pop_bracket();
                 return Some(self.make_inline(
                     NodeValue::Text("]".into()),
                     self.scanner.pos - 1,
@@ -1997,12 +2000,12 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             }
 
             self.remove_delimiters(last.position);
-            self.brackets.pop();
+            self.pop_bracket();
             self.scanner.pos = initial_pos;
             return None;
         }
 
-        self.brackets.pop();
+        self.pop_bracket();
         self.scanner.pos = initial_pos;
         Some(self.make_inline(
             NodeValue::Text("]".into()),
@@ -2020,7 +2023,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         after_link_text_pos: usize,
         parent_line_offsets: &[usize],
     ) {
-        let last = self.brackets.pop().unwrap();
+        let last = self.pop_bracket();
 
         let nl = NodeLink {
             url,
@@ -2070,12 +2073,13 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         self.process_emphasis(last.position);
 
         if !is_image {
-            self.no_link_openers = true;
+            self.dead_link_openers = self.brackets.len();
         }
     }
 
     pub fn clear_brackets(&mut self) {
         self.brackets.clear();
+        self.dead_link_openers = 0;
     }
 
     ////////////////////
