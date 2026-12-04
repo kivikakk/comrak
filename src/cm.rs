@@ -1097,6 +1097,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 let numticks = max(3, longest_byte_sequence(literal, fence_byte) + 1);
                 let fence_str = (fence_byte as char).to_string().repeat(numticks);
                 write!(self, "{}", fence_str)?;
+                if info.first() == Some(&fence_byte) {
+                    write!(self, " ")?;
+                }
                 if !ncb.info.is_empty() {
                     self.write_title_info(&ncb.info, false, self.fenced_code_attributes())?;
                 }
@@ -1140,6 +1143,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 let numticks = max(3, longest_byte_sequence(literal, fence_byte) + 1);
                 for _ in 0..numticks {
                     write!(self, "{}", fence_byte as char)?;
+                }
+                if info.first() == Some(&fence_byte) {
+                    write!(self, " ")?;
                 }
                 if !info.is_empty() {
                     self.write_title_info(&ncb.info, false, self.fenced_code_attributes())?;

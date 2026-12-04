@@ -3520,3 +3520,22 @@ fn line_breaks_alone_in_paragraph_write_nothing() {
 
     assert_kinds(reparsed, &[], &["paragraph"]);
 }
+
+#[test]
+fn code_block_info_opening_with_fence_character_stays_info() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![node(
+            &arena,
+            NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced("~`", "~~~~\n> a\n"))),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "~~~~~ ~`\n~~~~\n> a\n~~~~~\n");
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+    assert_block_literal(reparsed, &[0], "~~~~\n> a\n");
+}
