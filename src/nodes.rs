@@ -1281,6 +1281,7 @@ impl NodeValue {
     pub fn block(&self) -> bool {
         match *self {
             NodeValue::Document
+            | NodeValue::FrontMatter(_)
             | NodeValue::BlockQuote
             | NodeValue::FootnoteDefinition(_)
             | NodeValue::List(..)
