@@ -3410,3 +3410,38 @@ fn line_break_ending_emphasis_stays_in_emphasis() {
     assert_kinds(reparsed, &[], &["paragraph"]);
     assert_kinds(reparsed, &[0], &["emph", "text"]);
 }
+
+#[test]
+fn code_block_after_list_and_empty_paragraph_stays_code_block() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            bullets(
+                &arena,
+                1,
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")])],
+            ),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]),
+            node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                    fenced: false,
+                    literal: "b\n-\n".into(),
+                    ..NodeCodeBlock::default()
+                })),
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "- a\n\n<!-- end list -->\n\n    b\n    -\n",
+    );
+
+    assert_kinds(reparsed, &[], &["list", "html_block", "code_block"]);
+}
