@@ -20,15 +20,18 @@ impl Work {
     }
 }
 
-pub fn measure<T>(f: impl FnOnce() -> T) -> Work {
+pub fn measure<T>(f: impl FnOnce() -> T) -> (T, Work) {
     let before = Work::so_far();
-    black_box(f());
+    let result = black_box(f());
     let after = Work::so_far();
 
-    Work {
-        steps: after.steps - before.steps,
-        allocated: after.allocated - before.allocated,
-    }
+    (
+        result,
+        Work {
+            steps: after.steps - before.steps,
+            allocated: after.allocated - before.allocated,
+        },
+    )
 }
 
 #[derive(Debug)]
@@ -47,31 +50,46 @@ impl Sample {
 }
 
 pub fn superlinear(mut sample: impl FnMut(usize) -> Sample) -> Option<Vec<Sample>> {
-    let mut samples = vec![sample(BASE_BYTES)];
-    let mut growing = vec![true; samples[0].costs_per_byte().count()];
+    let mut samples = vec![];
+    let mut costs: Vec<Vec<f64>> = vec![];
 
-    for doubling in 1..=DOUBLINGS {
-        let next = sample(BASE_BYTES << doubling);
-        let costs = samples[doubling - 1]
-            .costs_per_byte()
-            .zip(next.costs_per_byte());
+    for doubling in 0..=DOUBLINGS {
+        let sample = sample(BASE_BYTES << doubling);
 
-        for (growing, (last, next)) in growing.iter_mut().zip(costs) {
-            *growing &= next >= last * MIN_GROWTH;
+        costs.resize(sample.costs_per_byte().count(), vec![]);
+        for (costs, cost) in costs.iter_mut().zip(sample.costs_per_byte()) {
+            costs.push(cost);
         }
-        if !growing.contains(&true) {
+        if !costs.iter().any(|costs| grows(costs)) {
             return None;
         }
 
-        samples.push(next);
+        samples.push(sample);
     }
 
-    Some(samples)
+    costs
+        .iter()
+        .any(|costs| grows(costs) && keeps_growing(costs))
+        .then_some(samples)
+}
+
+fn grows(costs: &[f64]) -> bool {
+    costs
+        .windows(2)
+        .all(|costs| costs[1] > costs[0] * MIN_GROWTH)
+}
+
+fn keeps_growing(costs: &[f64]) -> bool {
+    match costs {
+        [.., before, middle, last] => last - middle >= (middle - before) * MIN_SUSTAINED,
+        _ => unreachable!(),
+    }
 }
 
 const BASE_BYTES: usize = 1024;
 const DOUBLINGS: usize = 4;
 const MIN_GROWTH: f64 = 1.05;
+const MIN_SUSTAINED: f64 = 0.75;
 
 static ALLOCATED: AtomicU64 = AtomicU64::new(0);
 

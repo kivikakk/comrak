@@ -7,11 +7,12 @@ compile_error!("these tests count work: run them with `make fuzz-test`");
 
 fn rescanning(len: usize, scan: impl Fn(&str) -> bool) -> Work {
     let haystack = "a".repeat(len);
-    work::measure(|| {
+    let (_, work) = work::measure(|| {
         (0..haystack.len())
             .filter(|&start| scan(black_box(&haystack[start..])))
             .count()
-    })
+    });
+    work
 }
 
 fn scan(haystack: &str) -> bool {
@@ -24,11 +25,11 @@ fn quadruples(scan: impl Fn(&str) -> bool) -> bool {
 }
 
 fn counts_next_to_nothing_for_nothing() {
-    assert!(work::measure(|| ()).steps < 100);
+    assert!(work::measure(|| ()).1.steps < 100);
 }
 
 fn counts_allocated_bytes() {
-    let work = work::measure(|| {
+    let (_, work) = work::measure(|| {
         let mut bytes = Vec::<u8>::with_capacity(1000);
         bytes.reserve_exact(3000);
         bytes
@@ -44,7 +45,7 @@ fn counts_steps_of_loops_in_this_crate() {
 fn counts_steps_in_comrak() {
     let render = |repeats| {
         let markdown = "Lorem *ipsum* [dolor](sit) `amet`.\n".repeat(repeats);
-        work::measure(|| markdown_to_html(&markdown, &Options::default()))
+        work::measure(|| markdown_to_html(&markdown, &Options::default())).1
     };
 
     render(1);
@@ -64,7 +65,7 @@ fn sampling(work: impl Fn(usize) -> Work) -> impl FnMut(usize) -> Sample {
 }
 
 fn finds_linear_work_linear() {
-    let linear = sampling(|bytes| work::measure(|| scan(&"a".repeat(bytes))));
+    let linear = sampling(|bytes| work::measure(|| scan(&"a".repeat(bytes))).1);
 
     assert!(work::superlinear(linear).is_none());
 }
@@ -76,16 +77,32 @@ fn finds_quadratic_steps_superlinear() {
 }
 
 fn finds_quadratic_allocation_superlinear() {
-    let quadratic = sampling(|bytes| work::measure(|| vec!["a".repeat(bytes); bytes / 64]));
+    let quadratic = sampling(|bytes| work::measure(|| vec!["a".repeat(bytes); bytes / 64]).1);
 
     assert!(work::superlinear(quadratic).is_some());
+}
+
+fn finds_no_work_linear() {
+    let nothing = sampling(|_| work::measure(|| ()).1);
+
+    assert!(work::superlinear(nothing).is_none());
+}
+
+fn finds_quadratic_work_that_levels_off_linear() {
+    let capped = sampling(|bytes| {
+        rescanning(bytes, |haystack| {
+            scan(&haystack[..haystack.len().min(4000)])
+        })
+    });
+
+    assert!(work::superlinear(capped).is_none());
 }
 
 fn finds_linear_work_among_quadratic_work_superlinear() {
     let mixed = |bytes| Sample {
         bytes,
         work: vec![
-            work::measure(|| scan(&"a".repeat(bytes))),
+            work::measure(|| scan(&"a".repeat(bytes))).1,
             rescanning(bytes, scan),
         ],
     };
@@ -102,5 +119,7 @@ fn main() {
     finds_linear_work_linear();
     finds_quadratic_steps_superlinear();
     finds_quadratic_allocation_superlinear();
+    finds_no_work_linear();
+    finds_quadratic_work_that_levels_off_linear();
     finds_linear_work_among_quadratic_work_superlinear();
 }

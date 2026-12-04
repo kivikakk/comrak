@@ -25,7 +25,7 @@ fuzz-quadratic:
 
 fuzz-test:
 	cd ${ROOT}/fuzz && \
-	${FUZZ_WORK} cargo test --locked --test work
+	${FUZZ_WORK} cargo test --release --locked --test work --test scaling
 
 bench:
 	cargo build --release
