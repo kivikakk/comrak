@@ -97,3 +97,15 @@ name = "grid_table_fallback"
 path = "fuzz_targets/grid_table_fallback.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "commonmark_roundtrip"
+path = "fuzz_targets/commonmark_roundtrip.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "commonmark_constructed"
+path = "fuzz_targets/commonmark_constructed.rs"
+test = false
+doc = false
