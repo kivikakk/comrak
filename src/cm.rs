@@ -1554,12 +1554,29 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 }
                 write!(self, ")")?;
             }
-        } else if is_autolink(node, nl) {
-            if entering {
-                write!(self, "<{}>", trim_start_match(&nl.url, "mailto:"))?;
+            return Ok(true);
+        }
+
+        let autolink =
+            is_autolink(node, nl).then(|| format!("<{}>", trim_start_match(&nl.url, "mailto:")));
+        let line_start = autolink
+            .as_deref()
+            .filter(|written| scanners::html_block_start(written).is_some())
+            .and_then(|_| self.blanks.line_start(node));
+        match (autolink, line_start) {
+            (Some(written), None) if entering => {
+                self.write_str(&written)?;
                 return Ok(false);
             }
-        } else if entering {
+            (Some(written), Some(LineStart::Continuation)) if entering => {
+                self.write_indented(&written)?;
+                return Ok(false);
+            }
+            (Some(_), None | Some(LineStart::Continuation)) => return Ok(true),
+            _ => {}
+        }
+
+        if entering {
             write!(self, "[")?;
         } else {
             write!(self, "](")?;
