@@ -3243,3 +3243,42 @@ fn link_holding_autolink_stays_link() {
     assert_kinds(reparsed, &[0], &["link"]);
     assert_kinds(reparsed, &[0, 0], &["text", "link"]);
 }
+
+#[test_case("?@b", "[?@b](mailto:?@b)\n")]
+#[test_case("!a@b", "[\\!a@b](mailto:!a@b)\n")]
+#[test_case("a@b", "<a@b>\n")]
+fn autolink_opening_paragraph_stays_link(address: &str, cm: &str) {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, ""),
+            link(&arena, &format!("mailto:{address}"), "", address),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["link"]);
+}
+
+#[test]
+fn autolink_after_line_break_stays_link() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            link(&arena, "mailto:?@b", "", "?@b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n    <?@b>\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "link"]);
+}
