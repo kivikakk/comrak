@@ -1321,8 +1321,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
         let literal = literal.replace("\r\n", "\n").replace('\r', "\n");
         let first_line = literal.split('\n').next().unwrap();
-        let interrupts = scanners::html_block_start(first_line).is_some();
-        let alone = scanners::html_block_start_7(&format!("{first_line}\n")).is_some()
+        let first_line_ended = format!("{first_line}\n");
+        let interrupts = scanners::html_block_start(&first_line_ended).is_some();
+        let alone = scanners::html_block_start_7(&first_line_ended).is_some()
             && (first_line.len() < literal.len()
                 || match self.blanks.following_content(node) {
                     Some(next) => self.blanks.is_line_break(next),
