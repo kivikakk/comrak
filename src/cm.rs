@@ -1283,7 +1283,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_line_break(&mut self, entering: bool, next_is_block: bool) -> fmt::Result {
-        if entering {
+        if entering && self.blanks.edges_emphasis(self.node) {
+            write!(self, "&#10;")?;
+        } else if entering {
             if !next_is_block {
                 // If the next element is a block, a backslash means a
                 // literal backslash instead of a line break. In this case
@@ -1302,13 +1304,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return self.format_line_break(entering, next_is_block);
         }
         if entering {
-            let edges_emphasis = self
-                .node
-                .parent()
-                .is_some_and(|parent| is_emphasis_delimiter_node(&parent.data().value))
-                && (self.blanks.previous_content(self.node).is_none()
-                    || self.blanks.following_content(self.node).is_none());
-            if edges_emphasis && !self.blanks.writes_nothing(self.node.parent().unwrap()) {
+            if self.blanks.edges_emphasis(self.node) {
                 write!(self, "&#10;")?;
             } else if !self.no_linebreaks && self.width == 0 {
                 self.cr();
@@ -2715,6 +2711,33 @@ impl<'a> Blanks<'a> {
         node.following_siblings()
             .skip(1)
             .find(|&next| !self.is_empty(next))
+    }
+
+    fn edges_emphasis(&self, node: Node<'a>) -> bool {
+        self.edges_emphasis_by(node, |node| self.previous_content(node))
+            || self.edges_emphasis_by(node, |node| self.following_content(node))
+    }
+
+    fn edges_emphasis_by(
+        &self,
+        node: Node<'a>,
+        neighbour: impl Fn(Node<'a>) -> Option<Node<'a>>,
+    ) -> bool {
+        let mut inner = node;
+        loop {
+            if neighbour(inner).is_some() {
+                return false;
+            }
+            match inner.parent() {
+                Some(parent) if is_emphasis_delimiter_node(&parent.data().value) => {
+                    if self.breaks(parent).is_none() {
+                        return true;
+                    }
+                    inner = parent;
+                }
+                _ => return false,
+            }
+        }
     }
 
     fn line_start(&self, node: Node<'a>) -> Option<LineStart> {
