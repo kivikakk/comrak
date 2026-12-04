@@ -3373,3 +3373,40 @@ fn html_inline_block_tag_ending_first_line_becomes_text() {
     assert_kinds(reparsed, &[], &["paragraph"]);
     assert_kinds(reparsed, &[0], &["text"]);
 }
+
+#[test]
+fn soft_break_in_empty_emphasis_stays_in_outer_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let breaks = || strong(&arena, vec![node(&arena, NodeValue::SoftBreak)]);
+    let root = document_paragraph(
+        &arena,
+        vec![emph(&arena, vec![breaks(), text(&arena, "a"), breaks()])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a&#10;*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph"]);
+}
+
+#[test]
+fn line_break_ending_emphasis_stays_in_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            emph(
+                &arena,
+                vec![text(&arena, "a"), node(&arena, NodeValue::LineBreak)],
+            ),
+            text(&arena, " b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*a&#10;* b\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph", "text"]);
+}
