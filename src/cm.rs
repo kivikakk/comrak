@@ -1656,8 +1656,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.output(&nl.url, false, Escaping::Url)?;
         }
         self.output(" \"", true, Escaping::Literal)?;
-        self.output(&nl.title, false, Escaping::Title)?;
-        write!(self, "\"")
+        match nl.title.strip_suffix('\\') {
+            Some(title) => {
+                self.output(title, false, Escaping::Title)?;
+                write!(self, "&#92;\"")
+            }
+            None => {
+                self.output(&nl.title, false, Escaping::Title)?;
+                write!(self, "\"")
+            }
+        }
     }
 
     fn format_wikilink(
