@@ -1180,41 +1180,28 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             // Entity encode a leading or trailing whitespace character if this
             // is the first or last child of an emphasis node respectively,
             // otherwise flankingness rules will cause the emph to not be
-            // parsed! (Note that both is possible.)
-            let (leading, trailing) = if node
+            // parsed! Likewise a space or tab at the start or end of a line,
+            // which would otherwise be stripped. (Note that both is possible.)
+            let in_emphasis = node
                 .parent()
-                .is_some_and(|n| is_emphasis_delimiter_node(&n.data().value))
-            {
-                (
-                    if node.previous_sibling().is_none() {
-                        literal
-                            .chars()
-                            .next()
-                            .and_then(|c| if c.is_whitespace() { Some(c) } else { None })
-                    } else {
-                        None
-                    },
-                    if node.next_sibling().is_none() {
-                        literal
-                            .chars()
-                            .next_back()
-                            .and_then(|c| if c.is_whitespace() { Some(c) } else { None })
-                    } else {
-                        None
-                    },
-                )
-            } else {
-                (None, None)
-            };
+                .is_some_and(|n| is_emphasis_delimiter_node(&n.data().value));
+            let leading = literal.chars().next().filter(|&c| {
+                (in_emphasis && node.previous_sibling().is_none() && c.is_whitespace())
+                    || (line_start(node).is_some() && matches!(c, ' ' | '\t'))
+            });
+            let trailing = literal.chars().next_back().filter(|&c| {
+                (in_emphasis && node.next_sibling().is_none() && c.is_whitespace())
+                    || (line_end(node) && matches!(c, ' ' | '\t'))
+            });
 
             if let Some(leading) = leading {
                 write!(self, "&#{};", leading as u32)?;
 
                 if leading.len_utf8() == literal.len() {
-                    // Deleterious case: the emphasis contains a text node which
-                    // is a single whitespace character. Then,leading and trailing
-                    // are actually the same (only) character, and the string slice
-                    // below will fail.
+                    // Deleterious case: the text node is a single whitespace
+                    // character, alone in its emphasis or on its line. Then, leading
+                    // and trailing are actually the same (only) character, and the
+                    // string slice below will fail.
                     // We can just stop!
                     return Ok(());
                 }
@@ -2560,6 +2547,15 @@ fn line_start(node: Node<'_>) -> Option<LineStart> {
             .parent()
             .is_some_and(|parent| parent.data().value.block())
             .then_some(LineStart::Block),
+    }
+}
+
+fn line_end(node: Node<'_>) -> bool {
+    match following_content(node) {
+        Some(next) => is_line_break(next),
+        None => node
+            .parent()
+            .is_some_and(|parent| parent.data().value.block()),
     }
 }
 

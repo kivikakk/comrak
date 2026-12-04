@@ -1,3 +1,4 @@
+use ntest::test_case;
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
@@ -507,6 +508,47 @@ fn math_block_lone_cr_stays_in_block_quote() {
     assert_kinds(reparsed, &[], &["block_quote"]);
     assert_kinds(reparsed, &[0], &["math_block"]);
     assert_block_literal(reparsed, &[0, 0], "x\n<script>alert(1)</script>\n");
+}
+
+#[test_case("    a", "&#32;   a\n")]
+#[test_case(" - a", "&#32;- a\n")]
+#[test_case("\ta", "&#9;a\n")]
+#[test_case("a  ", "a &#32;\n")]
+#[test_case(" ", "&#32;\n")]
+fn text_edge_whitespace_stays_in_paragraph(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![text(&arena, literal)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(literal.to_string().into()),
+    );
+}
+
+#[test]
+fn text_whitespace_around_line_break_stays_in_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a  "),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, " -"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a &#32;\n&#32;-\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+    assert_node_eq(reparsed, &[0, 0], &NodeValue::Text("a  ".into()));
+    assert_node_eq(reparsed, &[0, 2], &NodeValue::Text(" -".into()));
 }
 
 fn html_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
