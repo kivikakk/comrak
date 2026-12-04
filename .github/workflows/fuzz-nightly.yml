@@ -1,0 +1,78 @@
+name: Fuzz nightly
+
+on:
+  schedule:
+    - cron: '47 13 * * *'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        type: number
+        default: 1800
+  push:
+    branches:
+      - 'release/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  targets:
+    if: github.repository_owner == 'kivikakk'
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - id: targets
+        run: |
+          cargo metadata --manifest-path fuzz/Cargo.toml --no-deps --format-version 1 |
+            jq --compact-output '[.packages[].targets[] | select(.kind == ["bin"]) | .name]' |
+            sed 's/^/targets=/' >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: targets
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.targets) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      FUZZ_SECONDS: ${{ inputs.seconds || 1800 }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - run: rustup override set nightly
+      - run: cargo install cargo-fuzz
+      - run: sudo apt-get update && sudo apt-get install --yes age
+      - run: age --recipients-file .github/fuzz-recipients --output /dev/null .github/fuzz-recipients
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - run: make "fuzz-build-$TARGET" FUZZ_SANITIZER=address
+      - id: fuzz
+        run: make "fuzz-$TARGET" FUZZ_SANITIZER=address FUZZ_JOBS="$(nproc)" FUZZ_ARGS="-max_total_time=$FUZZ_SECONDS -timeout=30" > fuzz/fuzz.log 2>&1
+      - if: ${{ !cancelled() && steps.fuzz.conclusion != 'skipped' }}
+        run: |
+          grep --extended-regexp '^#[0-9]+: cov: [0-9]+ ft: [0-9]+ corp: [0-9]+ exec/s:? [0-9]+ oom/timeout/crash: [0-9]+/[0-9]+/[0-9]+ time: [0-9]+s job: [0-9]+ dft_time: [0-9]+$' fuzz/fuzz.log | tail --lines 1
+      - if: ${{ !cancelled() && steps.fuzz.conclusion != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ failure() && steps.fuzz.conclusion == 'failure' }}
+        run: tar --create --gzip --directory fuzz artifacts fuzz.log | age --recipients-file .github/fuzz-recipients --output findings.tar.gz.age
+      - if: ${{ failure() && steps.fuzz.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-${{ matrix.target }}
+          path: findings.tar.gz.age
