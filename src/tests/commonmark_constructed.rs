@@ -3199,3 +3199,47 @@ fn nested_empty_items_after_paragraph_stay_lists() {
     assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
     assert_kinds(reparsed, &[0, 0, 1, 0], &["list"]);
 }
+
+#[test]
+fn link_holding_link_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let outer = link(&arena, "c", "[](d)", "a");
+    outer.append(link(&arena, "e", "", "b"));
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "\\[a[b](e)\\](c \"\\[\\](d)\")\n");
+
+    assert_kinds(reparsed, &[0], &["text", "link", "text"]);
+    assert_node_eq(reparsed, &[0, 2], &NodeValue::Text("](c \"[](d)\")".into()));
+}
+
+#[test]
+fn link_holding_link_in_image_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let inner = image(&arena, "c", "", "");
+    inner.append(link(&arena, "d", "", "a"));
+    let outer = link(&arena, "e", "", "");
+    outer.append(inner);
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "\\[![[a](d)](c)\\](e)\n");
+
+    assert_kinds(reparsed, &[0], &["text", "image", "text"]);
+    assert_kinds(reparsed, &[0, 1], &["link"]);
+}
+
+#[test]
+fn link_holding_autolink_stays_link() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let outer = link(&arena, "c", "", "a");
+    outer.append(link(&arena, "http://b", "", "http://b"));
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "[a<http://b>](c)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_kinds(reparsed, &[0, 0], &["text", "link"]);
+}

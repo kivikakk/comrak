@@ -186,6 +186,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     footnote_labels: HashSet<String>,
     directive_fences: HashMap<*const AstNode<'a>, usize>,
     blanks: Blanks<'a>,
+    links_holding_links: HashSet<*const AstNode<'a>>,
     escape_after_footnote_reference: bool,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
@@ -250,6 +251,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 HashMap::new()
             },
             blanks: Blanks::new(node),
+            links_holding_links: links_holding_links(node),
             escape_after_footnote_reference: false,
             ol_stack: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
@@ -1539,7 +1541,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         nl: &NodeLink,
         entering: bool,
     ) -> Result<bool, fmt::Error> {
-        if is_autolink(node, nl) {
+        if self.links_holding_links.contains(&ptr::from_ref(node)) {
+            if entering {
+                write!(self, "\\[")?;
+            } else {
+                write!(self, "\\](")?;
+                self.output(&nl.url, false, Escaping::Normal)?;
+                if !nl.title.is_empty() {
+                    write!(self, " \"")?;
+                    self.output(&nl.title, false, Escaping::Normal)?;
+                    write!(self, "\"")?;
+                }
+                write!(self, ")")?;
+            }
+        } else if is_autolink(node, nl) {
             if entering {
                 write!(self, "<{}>", trim_start_match(&nl.url, "mailto:"))?;
                 return Ok(false);
@@ -2576,6 +2591,32 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
 enum LineStart {
     Block,
     Continuation,
+}
+
+fn links_holding_links<'a>(root: Node<'a>) -> HashSet<*const AstNode<'a>> {
+    let mut holding = HashSet::new();
+    let mut open = vec![];
+    for edge in root.traverse() {
+        let (node, entering) = match edge {
+            NodeEdge::Start(node) => (node, true),
+            NodeEdge::End(node) => (node, false),
+        };
+        let NodeValue::Link(ref nl) = node.data().value else {
+            continue;
+        };
+        if entering {
+            open.push(false);
+            continue;
+        }
+        let holds = open.pop().unwrap();
+        if holds {
+            holding.insert(ptr::from_ref(node));
+        }
+        if let Some(outer) = open.last_mut() {
+            *outer |= holds || !is_autolink(node, nl);
+        }
+    }
+    holding
 }
 
 struct Blanks<'a>(HashMap<*const AstNode<'a>, bool>);
