@@ -546,17 +546,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn next_inline_first_byte(&self) -> u8 {
-        self.node
-            .next_sibling()
-            .map_or(0, |next| match &next.data().value {
-                NodeValue::Text(text) => text.as_bytes().first().copied().unwrap_or(0),
-                NodeValue::Escaped if escaped_char(next).is_some() => b'\\',
-                NodeValue::Escaped => next.collect_text().as_bytes().first().copied().unwrap_or(0),
-                NodeValue::CommentInline(_) => b'%',
-                #[cfg(feature = "shortcodes")]
-                NodeValue::ShortCode(nsc) if self.writes_shortcode(nsc) => b':',
-                _ => 0,
-            })
+        following_content(self.node).map_or(0, |next| match &next.data().value {
+            NodeValue::Text(text) => text.as_bytes().first().copied().unwrap_or(0),
+            NodeValue::Escaped if escaped_char(next).is_some() => b'\\',
+            NodeValue::Escaped => next.collect_text().as_bytes().first().copied().unwrap_or(0),
+            NodeValue::CommentInline(_) => b'%',
+            #[cfg(feature = "shortcodes")]
+            NodeValue::ShortCode(nsc) if self.writes_shortcode(nsc) => b':',
+            _ => 0,
+        })
     }
 
     #[cfg(feature = "shortcodes")]
@@ -966,7 +964,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_heading(&mut self, nh: &NodeHeading, node: Node<'a>, entering: bool) -> fmt::Result {
-        let setext = nh.level <= 2 && node.descendants().any(ends_line);
+        let setext = nh.level <= 2 && node.descendants().any(ends_line) && !writes_nothing(node);
         if entering {
             if !setext {
                 for _ in 0..nh.level {
@@ -1192,11 +1190,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 .parent()
                 .is_some_and(|n| is_emphasis_delimiter_node(&n.data().value));
             let leading = literal.chars().next().filter(|&c| {
-                (in_emphasis && node.previous_sibling().is_none() && c.is_whitespace())
+                (in_emphasis && previous_content(node).is_none() && c.is_whitespace())
                     || (line_start(node).is_some() && matches!(c, ' ' | '\t'))
             });
             let trailing = literal.chars().next_back().filter(|&c| {
-                (in_emphasis && node.next_sibling().is_none() && c.is_whitespace())
+                (in_emphasis && following_content(node).is_none() && c.is_whitespace())
                     || (line_end(node) && matches!(c, ' ' | '\t'))
             });
 
@@ -1216,8 +1214,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let mut body = &literal[leading.map_or(0, char::len_utf8)
                 ..literal.len() - trailing.map_or(0, char::len_utf8)];
             if body.starts_with('{')
-                && node
-                    .previous_sibling()
+                && previous_content(node)
                     .is_some_and(|previous| self.takes_inline_attributes(previous))
             {
                 self.output("\\{", true, Escaping::Literal)?;
@@ -1262,7 +1259,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return self.format_line_break(entering, next_is_block);
         }
         if entering {
-            if !self.no_linebreaks && self.width == 0 {
+            let edges_emphasis = self
+                .node
+                .parent()
+                .is_some_and(|parent| is_emphasis_delimiter_node(&parent.data().value))
+                && (previous_content(self.node).is_none()
+                    || following_content(self.node).is_none());
+            if edges_emphasis && !writes_nothing(self.node.parent().unwrap()) {
+                write!(self, "&#10;")?;
+            } else if !self.no_linebreaks && self.width == 0 {
                 self.cr();
                 self.lazy_line = self.lazy_prefix();
             } else {
@@ -1366,16 +1371,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_emphasis(&mut self, node: Node<'a>, entering: bool, strong: bool) -> fmt::Result {
-        let written = !(strong
-            && self.options.render.gfm_quirks
-            && node
-                .parent()
-                .is_some_and(|p| node_matches!(p, NodeValue::Strong(..))));
+        let written = !writes_nothing(node)
+            && !(strong
+                && self.options.render.gfm_quirks
+                && node
+                    .parent()
+                    .is_some_and(|p| node_matches!(p, NodeValue::Strong(..))));
         let delim = if entering {
             let delim = if written {
                 self.emphasis_delimiter(node, strong)
             } else {
-                *self.emphasis_delims.last().unwrap()
+                self.emphasis_delims.last().copied().unwrap_or('*')
             };
             self.emphasis_delims.push(delim);
             delim
@@ -1396,13 +1402,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn emphasis_delimiter(&self, node: Node<'a>, strong: bool) -> char {
-        let adjacent = match node.previous_sibling() {
+        let adjacent = match previous_content(node) {
             Some(prev) => self
                 .last_emphasis
                 .filter(|&(last, _)| last.same_node(prev))
                 .map(|(_, delim)| delim),
             None if !strong
-                && node.next_sibling().is_none()
+                && following_content(node).is_none()
                 && node.parent().is_some_and(|p| {
                     node_matches!(p, NodeValue::Emph(..) | NodeValue::Strong(..))
                 }) =>
@@ -2551,6 +2557,20 @@ fn is_empty_text(node: Node<'_>) -> bool {
 
 fn is_line_break(node: Node<'_>) -> bool {
     node_matches!(node, NodeValue::SoftBreak | NodeValue::LineBreak)
+}
+
+fn previous_content(node: Node<'_>) -> Option<Node<'_>> {
+    node.preceding_siblings()
+        .skip(1)
+        .find(|&previous| !is_empty_text(previous))
+}
+
+fn writes_nothing(node: Node<'_>) -> bool {
+    node.descendants().skip(1).all(|descendant| {
+        is_empty_text(descendant)
+            || is_line_break(descendant)
+            || is_emphasis_delimiter_node(&descendant.data().value)
+    })
 }
 
 fn line_start(node: Node<'_>) -> Option<LineStart> {

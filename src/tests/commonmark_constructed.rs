@@ -551,6 +551,97 @@ fn text_whitespace_around_line_break_stays_in_text() {
     assert_node_eq(reparsed, &[0, 2], &NodeValue::Text(" -".into()));
 }
 
+fn emph<'a>(arena: &'a Arena<'a>, children: Vec<Node<'a>>) -> Node<'a> {
+    tree(arena, NodeValue::Emph(NodeEmph {}), children)
+}
+
+fn strong<'a>(arena: &'a Arena<'a>, children: Vec<Node<'a>>) -> Node<'a> {
+    tree(arena, NodeValue::Strong(Default::default()), children)
+}
+
+#[test]
+fn empty_emphasis_is_left_out() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            strong(&arena, vec![text(&arena, "")]),
+            emph(&arena, vec![]),
+            strong(&arena, vec![emph(&arena, vec![text(&arena, "")])]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "");
+
+    assert_kinds(reparsed, &[], &[]);
+}
+
+#[test]
+fn emphasis_around_empty_text_keeps_nesting() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                text(&arena, ""),
+                emph(&arena, vec![text(&arena, "a")]),
+                text(&arena, ""),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*_a_*\n");
+
+    assert_kinds(reparsed, &[0], &["emph"]);
+    assert_kinds(reparsed, &[0, 0], &["emph"]);
+}
+
+#[test]
+fn emphasis_edge_soft_breaks_stay_in_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                text(&arena, ""),
+                node(&arena, NodeValue::SoftBreak),
+                text(&arena, "a"),
+                node(&arena, NodeValue::SoftBreak),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a&#10;*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("\na\n".into()));
+}
+
+#[test]
+fn heading_of_line_breaks_alone_is_not_a_thematic_break() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Heading(NodeHeading::new(2)),
+            vec![text(&arena, ""), node(&arena, NodeValue::SoftBreak)],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "##  \n");
+
+    assert_kinds(reparsed, &[], &["heading"]);
+}
+
 fn html_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
     node(arena, NodeValue::HtmlInline(literal.to_string()))
 }
