@@ -208,6 +208,52 @@ fn image_title_entity_stays_literal() {
 }
 
 #[test]
+fn link_title_stays_title_without_url() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "", "javascript:x", "t")]);
+
+    let reparsed = reparse(&arena, root, &options, "[t](<> \"javascript:x\")\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("", "javascript:x"))),
+    );
+}
+
+#[test]
+fn image_title_stays_title_without_url() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![image(&arena, "", "u", "i")]);
+
+    let reparsed = reparse(&arena, root, &options, "![i](<> \"u\")\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("", "u"))),
+    );
+}
+
+#[test]
+fn link_url_control_characters_stay_in_url() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "*\u{3}*\u{7f}", "", "t")]);
+
+    let reparsed = reparse(&arena, root, &options, "[t](*%03*%7F)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("*%03*%7F", ""))),
+    );
+}
+
+#[test]
 fn link_title_line_endings_stay_in_title() {
     let arena = Arena::new();
     let options = Options::default();
