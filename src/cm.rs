@@ -66,8 +66,77 @@ pub fn format_document_with_plugins(
 
 // Doesn't honour experimental_minimize_commonmark.
 fn format_internal(root: Node<'_>, options: &Options, output: &mut dyn Write) -> fmt::Result {
-    let mut f = CommonMarkFormatter::new(root, options, output);
-    f.format(root)
+    let Some(delimiter) = options
+        .extension
+        .front_matter_delimiter
+        .as_deref()
+        .filter(|_| !writes_front_matter(root, options))
+    else {
+        return CommonMarkFormatter::new(root, options, output).format(root);
+    };
+
+    let mut guard = FrontMatterGuard {
+        output,
+        delimiter,
+        first_line: Some(String::new()),
+    };
+    CommonMarkFormatter::new(root, options, &mut guard).format(root)?;
+    guard.flush_first_line()
+}
+
+fn writes_front_matter(root: Node<'_>, options: &Options) -> bool {
+    root.first_child()
+        .is_some_and(|node| match node.data().value {
+            NodeValue::FrontMatter(ref front_matter) => {
+                front_matter_holds(node, front_matter, options)
+            }
+            _ => false,
+        })
+}
+
+fn front_matter_holds(node: Node<'_>, front_matter: &str, options: &Options) -> bool {
+    node.previous_sibling().is_none()
+        && node
+            .parent()
+            .is_some_and(|parent| node_matches!(parent, NodeValue::Document))
+        && options
+            .extension
+            .front_matter_delimiter
+            .as_deref()
+            .and_then(|delimiter| strings::split_off_front_matter(front_matter, delimiter))
+            == Some((front_matter, ""))
+}
+
+struct FrontMatterGuard<'w, 'd> {
+    output: &'w mut dyn Write,
+    delimiter: &'d str,
+    first_line: Option<String>,
+}
+
+impl FrontMatterGuard<'_, '_> {
+    fn flush_first_line(&mut self) -> fmt::Result {
+        let Some(first_line) = self.first_line.take() else {
+            return Ok(());
+        };
+        if strings::opens_front_matter(&first_line, self.delimiter) {
+            self.output.write_char('\n')?;
+        }
+        self.output.write_str(&first_line)
+    }
+}
+
+impl Write for FrontMatterGuard<'_, '_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let Some(first_line) = &mut self.first_line else {
+            return self.output.write_str(s);
+        };
+        first_line.push_str(s);
+        if s.contains(['\r', '\n']) {
+            self.flush_first_line()
+        } else {
+            Ok(())
+        }
+    }
 }
 
 struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
@@ -717,25 +786,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         front_matter: &str,
         entering: bool,
     ) -> fmt::Result {
-        if entering && self.front_matter_holds(node, front_matter) {
+        if entering && front_matter_holds(node, front_matter, self.options) {
             self.output(front_matter, false, Escaping::Literal)?;
             self.cr();
         }
         Ok(())
-    }
-
-    fn front_matter_holds(&self, node: Node<'a>, front_matter: &str) -> bool {
-        node.previous_sibling().is_none()
-            && node
-                .parent()
-                .is_some_and(|parent| node_matches!(parent, NodeValue::Document))
-            && self
-                .options
-                .extension
-                .front_matter_delimiter
-                .as_deref()
-                .and_then(|delimiter| strings::split_off_front_matter(front_matter, delimiter))
-                == Some((front_matter, ""))
     }
 
     fn format_block_quote(&mut self, entering: bool) -> fmt::Result {

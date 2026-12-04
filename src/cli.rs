@@ -96,8 +96,8 @@ pub struct OptionArgs {
     #[arg(long)]
     pub header_id_prefix_in_href: bool,
 
-    /// Detect frontmatter that starts and ends with the given string, and do
-    /// not include it in the resulting document
+    /// Recognise front matter between two lines of the given delimiter at the
+    /// start of the document, and do not include it in HTML output
     #[arg(long, value_name = "DELIMITER", allow_hyphen_values = true)]
     pub front_matter_delimiter: Option<String>,
 

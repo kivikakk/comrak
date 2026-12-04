@@ -632,8 +632,9 @@ pub fn documents(count: usize, seed: u64) -> Vec<String> {
         let depth = 1 + rng.usize(..3);
         let mut lines = blocks(&mut rng, depth);
         if rng.usize(..30) == 0 {
+            let closer = ["---", "--- ", "---\t"][rng.usize(..3)];
             let mut with_front_matter =
-                vec!["---".to_string(), "a: b".to_string(), "---".to_string()];
+                vec!["---".to_string(), "a: b".to_string(), closer.to_string()];
             if rng.usize(..2) == 0 {
                 with_front_matter.push(String::new());
             }

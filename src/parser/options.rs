@@ -234,11 +234,11 @@ pub struct Extension<'c> {
     #[cfg_attr(feature = "bon", builder(default))]
     pub description_lists: bool,
 
-    /// Enables the front matter extension.
+    /// Enables the front matter extension, with the given delimiter.
     ///
-    /// Front matter, which begins with the delimiter string at the beginning of the file and ends
-    /// at the end of the next line that contains only the delimiter, is passed through unchanged
-    /// in markdown output and omitted from HTML output.
+    /// Front matter starts with a line of only the delimiter at the start of the document, and
+    /// ends with the next line of only the delimiter.  Either line may end in spaces or tabs.
+    /// HTML output does not include the front matter.
     ///
     /// ```markdown
     /// ---

@@ -4,7 +4,8 @@ use crate::nodes::{
     AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeBlockId,
     NodeCallout, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock, NodeEmph,
     NodeFootnoteDefinition, NodeFootnoteReference, NodeHeading, NodeHtmlBlock, NodeLink, NodeList,
-    NodeMath, NodeMathBlock, NodeTable, NodeTableRow, NodeWikiLink, TableAlignment,
+    NodeMath, NodeMathBlock, NodeTable, NodeTableRow, NodeThematicBreak, NodeWikiLink,
+    TableAlignment,
 };
 
 #[cfg(feature = "attributes")]
@@ -1625,6 +1626,7 @@ fn front_matter_kept_when_it_reads_back() {
     for (front_matter, cm) in [
         ("---\na: 1\n---\n", "---\na: 1\n---\np\n"),
         ("---\na: 1\n---\n\n", "---\na: 1\n---\n\np\n"),
+        ("---\n---\n", "---\n---\np\n"),
     ] {
         let arena = Arena::new();
         let options = front_matter_options();
@@ -1682,6 +1684,78 @@ fn front_matter_omitted_when_disabled() {
     let reparsed = reparse(&arena, root, &options, "p\n");
 
     assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+fn front_matter_delimiter_options(delimiter: &str) -> Options<'static> {
+    let mut options = front_matter_options();
+    options.extension.front_matter_delimiter = Some(delimiter.into());
+    options
+}
+
+#[test]
+fn leading_thematic_breaks_do_not_become_front_matter() {
+    let arena = Arena::new();
+    let options = front_matter_delimiter_options("-----");
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(&arena, NodeValue::ThematicBreak(NodeThematicBreak {})),
+            node(&arena, NodeValue::ThematicBreak(NodeThematicBreak {})),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "p")]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\n-----\n\n-----\n\np\n");
+
+    assert_kinds(
+        reparsed,
+        &[],
+        &["thematic_break", "thematic_break", "paragraph"],
+    );
+}
+
+#[test]
+fn leading_paragraph_does_not_become_front_matter() {
+    let arena = Arena::new();
+    let options = front_matter_delimiter_options("abc");
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "abc"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "abc"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\nabc\na\nabc\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["text", "softbreak", "text", "softbreak", "text"],
+    );
+}
+
+#[test]
+fn leading_empty_fence_does_not_become_front_matter() {
+    let arena = Arena::new();
+    let options = front_matter_delimiter_options("```");
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![node(
+            &arena,
+            NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced("", ""))),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\n```\n```\n");
+
+    assert_kinds(reparsed, &[], &["code_block"]);
 }
 
 #[test]

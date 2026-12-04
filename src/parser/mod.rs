@@ -454,7 +454,7 @@ where
         if let Some(delimiter) = &self.options.extension.front_matter_delimiter
             && let Some((front_matter, rest)) = split_off_front_matter(s, delimiter)
         {
-            self.handle_front_matter(front_matter, delimiter);
+            self.handle_front_matter(front_matter);
             s = rest;
         }
 
@@ -505,10 +505,7 @@ where
         Ok(self.root)
     }
 
-    fn handle_front_matter(&mut self, front_matter: &str, delimiter: &str) {
-        let stripped_front_matter = strings::remove_trailing_blank_lines_slice(front_matter);
-        let (stripped_lines, _) = strings::count_newlines(stripped_front_matter);
-
+    fn handle_front_matter(&mut self, front_matter: &str) {
         let node = self.add_child(
             self.root,
             NodeValue::FrontMatter(front_matter.to_string()),
@@ -516,11 +513,19 @@ where
         );
         self.finalize(node).unwrap();
 
+        let mut lines = strings::lines_with_endings(front_matter);
+        if lines
+            .last()
+            .is_some_and(|line| strings::newlines_of(line) == line.len())
+        {
+            lines.pop();
+        }
+        let closer = lines[lines.len() - 1];
         node.data_mut().sourcepos = Sourcepos {
             start: nodes::LineColumn { line: 1, column: 1 },
             end: nodes::LineColumn {
-                line: 1 + stripped_lines,
-                column: delimiter.len(),
+                line: lines.len(),
+                column: closer.len() - strings::newlines_of(closer),
             },
         };
         let without_final_newline =

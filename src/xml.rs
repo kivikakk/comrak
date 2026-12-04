@@ -162,6 +162,7 @@ impl<'o, 'c> XmlFormatter<'o, 'c> {
                 NodeValue::Code(NodeCode { ref literal, .. })
                 | NodeValue::HtmlBlock(NodeHtmlBlock { ref literal, .. })
                 | NodeValue::HtmlInline(ref literal)
+                | NodeValue::FrontMatter(ref literal)
                 | NodeValue::Raw(ref literal) => {
                     self.output.write_str(" xml:space=\"preserve\">")?;
                     self.escape(literal)?;
@@ -201,7 +202,6 @@ impl<'o, 'c> XmlFormatter<'o, 'c> {
                     }
                     write!(self.output, " tight=\"{}\"", nl.tight)?;
                 }
-                NodeValue::FrontMatter(_) => (),
                 NodeValue::BlockQuote => {}
                 NodeValue::MultilineBlockQuote(..) => {}
                 NodeValue::Item(..) => {}
