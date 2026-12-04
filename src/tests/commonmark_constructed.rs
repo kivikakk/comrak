@@ -3539,3 +3539,27 @@ fn code_block_info_opening_with_fence_character_stays_info() {
     assert_kinds(reparsed, &[], &["code_block"]);
     assert_block_literal(reparsed, &[0], "~~~~\n> a\n");
 }
+
+#[test]
+fn link_title_ending_in_backslash_stays_title() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "b", "c\\\\", "a"), link(&arena, "e", "f", "d")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[a](b \"c\\\\&#92;\")[d](e \"f\")\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["link", "link"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("b", "c\\\\"))),
+    );
+}
