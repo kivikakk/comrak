@@ -16,6 +16,17 @@ fuzz-sourcepos:
 	cd ${ROOT}/fuzz && \
 	cargo fuzz run -j${FUZZ_JOBS} --sanitizer none sourcepos -- -dict=${ROOT}/fuzz/sourcepos.dict ${FUZZ_ARGS}
 
+FUZZ_WORK:=RUSTFLAGS=-Cinstrument-coverage LLVM_PROFILE_FILE=/dev/null
+FUZZ_BUILD_ARGS:=
+
+fuzz-quadratic:
+	cd ${ROOT}/fuzz && \
+	${FUZZ_WORK} cargo fuzz run -j${FUZZ_JOBS} --sanitizer none ${FUZZ_BUILD_ARGS} quadratic -- ${FUZZ_ARGS}
+
+fuzz-test:
+	cd ${ROOT}/fuzz && \
+	${FUZZ_WORK} cargo test --locked --test work
+
 bench:
 	cargo build --release
 	(cd vendor/cmark-gfm/; make bench PROG=../../target/release/comrak)

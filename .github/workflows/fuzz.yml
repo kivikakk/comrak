@@ -12,5 +12,6 @@ jobs:
       - name: Obtain Rust
         run: rustup override set nightly
       - run: cargo install cargo-fuzz
-      - run: cargo fuzz build
+      - run: RUSTFLAGS=-Cinstrument-coverage cargo fuzz build
       - run: cargo test --locked --manifest-path fuzz/Cargo.toml --lib
+      - run: make fuzz-test

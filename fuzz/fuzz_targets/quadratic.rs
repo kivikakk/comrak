@@ -3,25 +3,36 @@
 use comrak::{
     markdown_to_commonmark, markdown_to_commonmark_xml, markdown_to_html, options, Options,
 };
+use comrak_fuzz::work::{self, Sample};
 use libfuzzer_sys::arbitrary::{self, Arbitrary};
 use libfuzzer_sys::fuzz_target;
-use std::time::{Duration, Instant};
 
-// A fuzz target which discovers quadratic parsing behaviour in comrak. This
-// works differently to regular fuzz targets. Instead of trying to uncover
-// memory errors, it measures the parse time of fuzz inputs to infer if the
-// parse time of the input grows quadratically. If this is detected, the fuzz
-// harness explicitly calls `panic`.
+#[cfg(not(instrumented))]
+compile_error!(
+    "the quadratic fuzz target counts work, not time: run it with `make fuzz-quadratic`"
+);
+
+// A fuzz target which discovers quadratic parsing and rendering behaviour in
+// comrak. This works differently to regular fuzz targets. Instead of trying to
+// uncover memory errors, it counts the work comrak does on fuzz inputs to
+// infer if that work grows faster than the input does. If this is detected,
+// the fuzz harness explicitly calls `panic`.
+//
+// Work is counted, not timed, so the same input always gives the same answer.
+// Steps are the sum of the counters that `-C instrument-coverage` adds to
+// every crate built for the fuzzer, and allocated bytes come from a counting
+// global allocator; see `comrak_fuzz::work`. Work done inside the prebuilt
+// standard library and libc (`str::find`, `memmove`) isn't counted.
 //
 // The algorithm is roughly:
-// 1. Generate a input of N bytes, parse with comrak and measure how long it
-//    took to parse each byte.
-// 2. Double the input size to 2*N bytes, parse with comrak and measure how
-//    long it took to parse each byte.
-// 3. Compare the two timings to determine if the parsing time scales
-//    quadratically.
-// 4. Repeat with an input of 4*N to confirm that the timings scale
-//    quadratically.
+// 1. Generate an input of N bytes, render it with comrak to HTML, CommonMark
+//    and XML, and count the steps and allocated bytes each render took per
+//    byte of input.
+// 2. Double the input size to 2*N bytes and count again.
+// 3. Compare the two sets of counts to determine if any of them grew per
+//    byte, which means that work scales superlinearly.
+// 4. Repeat up to 16*N to confirm that the same count keeps growing at every
+//    doubling.
 
 /// Markdown input to the fuzzer. Based on previous quadratic parsing bugs, the
 /// inputs which trigger quadratic parsing issues have common structures which is
@@ -290,117 +301,41 @@ struct Input {
     markdown: Markdown,
 }
 
-fn fuzz_one_input(input: &Input, num_bytes: usize) -> (usize, Duration, f64) {
-    let markdown = input.markdown.render(num_bytes);
+type Render = fn(&str, &Options) -> String;
 
-    // `should_fuzz` will guarantee that we generate non-empty inputs
-    assert!(markdown.len() > 1);
-
-    let now = Instant::now();
-    {
-        let _ = markdown_to_html(&markdown, &input.options.to_options());
-        let _ = markdown_to_commonmark(&markdown, &input.options.to_options());
-        let _ = markdown_to_commonmark_xml(&markdown, &input.options.to_options());
-    }
-
-    let duration = now.elapsed();
-    let byte_length = markdown.len() * 3;
-    let duration_per_byte = duration.as_secs_f64() / (byte_length as f64);
-
-    if DEBUG {
-        println!("do_one: {} bytes, duration = {:?}", byte_length, duration);
-    }
-
-    (byte_length, duration, duration_per_byte)
-}
-
-/// The maximum number of steps to run in the main fuzzing loop below.
-/// Increasing the number of steps will decrease positives at the expense of
-/// longer running times.
-const MAX_STEPS: usize = 3;
-
-/// The minimum ratio between steps that we consider to be quadratic runtime.
-/// If the first step of N bytes executes in X seconds, and the second step of
-/// M bytes executes in Y seconds then the ratio is:
-///   (Y/M) / (X/N)
-/// For example, if 200 bytes is parsed in 1 second and 400 bytes is parsed in
-/// 2 seconds, then the ratio would be:
-///
-///   (400/2) / (200/1) = 1
-///
-/// which implies that the parsing time scales linearly.
-///
-/// In reality, there are fixed startup costs for each parsing run and an
-/// amount of jitter for small inputs. A ratio would of 2.0 would be quadratic
-/// (e.g. doubling the input size, quadruples the runtime). We use a value of
-/// 2.5 by default to avoid false positives.
-const MIN_RATIO: f64 = 2.5f64;
-
-/// Set to `true` to enable extra debugging output
-const DEBUG: bool = false;
+const RENDERS: [Render; 3] = [
+    markdown_to_html,
+    markdown_to_commonmark,
+    markdown_to_commonmark_xml,
+];
 
 fuzz_target!(|input: Input| {
     if !input.markdown.should_fuzz() {
         return;
     }
 
-    if DEBUG {
-        println!(
-            "--------------------------------------------------------------------------------"
-        );
-        println!("input.markdown = {:?}", input.markdown);
-    }
+    let options = input.options.to_options();
 
-    // Expand fuzz input to this size. This value was chosen arbitrarily
-    let base_num_bytes = 1024;
+    let superlinear = work::superlinear(|num_bytes| {
+        let markdown = input.markdown.render(num_bytes);
 
-    let (byte_length, duration, duration_per_byte) = fuzz_one_input(&input, base_num_bytes);
+        // `should_fuzz` will guarantee that we generate non-empty inputs
+        assert!(markdown.len() > 1);
 
-    if DEBUG {
-        println!(
-            "benchmark: byte_length={:?} duration={:?} duration_per_byte={:?}",
-            byte_length, duration, duration_per_byte
-        );
-    }
-
-    let mut duration_per_bytes = Vec::with_capacity(MAX_STEPS);
-    let mut byte_lengths = Vec::with_capacity(MAX_STEPS);
-
-    duration_per_bytes.push(duration_per_byte);
-    byte_lengths.push(byte_length);
-
-    let mut last_duration = duration_per_byte;
-    let mut num_bytes = base_num_bytes;
-
-    for i in 0..MAX_STEPS {
-        // Double size of input buffer...
-        num_bytes *= 2;
-        let (byte_length, _, duration_per_byte) = fuzz_one_input(&input, num_bytes);
-
-        let ratio = duration_per_byte / last_duration;
-        if DEBUG {
-            println!(
-                "loop {}: duration_per_byte={:?} ratio={:?}",
-                i, duration_per_byte, ratio
-            );
+        Sample {
+            bytes: markdown.len(),
+            work: RENDERS
+                .iter()
+                .map(|render| work::measure(|| render(&markdown, &options)))
+                .collect(),
         }
-        // ... and check that the runtime-per-byte more than doubled, which
-        // implies that the runtime-per-byte growth is superlinear
-        if ratio < MIN_RATIO {
-            return;
-        }
+    });
 
-        byte_lengths.push(byte_length);
-        duration_per_bytes.push(duration_per_byte);
-        last_duration = duration_per_byte
+    if let Some(samples) = superlinear {
+        println!("{:#?}", samples);
+        // This is printed by default when the crash is first found but not when
+        // reproducing the crash, which is annoying. Explicitly print it
+        println!("{:#?}", input);
+        panic!()
     }
-
-    println!(
-        "duration_per_bytes = {:?}, byte_lengths = {:?}",
-        duration_per_bytes, byte_lengths
-    );
-    // This is printed by default when the crash is first found but not when
-    // reproducing the crash, which is annoying. Explicitly print it
-    println!("{:#?}", input);
-    panic!()
 });

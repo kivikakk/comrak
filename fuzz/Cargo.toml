@@ -24,6 +24,10 @@ debug = 1
 [profile.test]
 opt-level = 3
 
+[[test]]
+name = "work"
+harness = false
+
 [[bin]]
 name = "all_options"
 path = "fuzz_targets/all_options.rs"
