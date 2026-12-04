@@ -705,7 +705,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::LineBreak => self.format_line_break(entering, next_is_block)?,
             NodeValue::SoftBreak => self.format_soft_break(entering, next_is_block)?,
             NodeValue::Code(ref code) => self.format_code(node, &code.literal, entering)?,
-            NodeValue::HtmlInline(ref literal) => self.format_html_inline(literal, entering)?,
+            NodeValue::HtmlInline(ref literal) => {
+                self.format_html_inline(node, literal, entering)?
+            }
             #[cfg(feature = "phoenix_heex")]
             NodeValue::HeexInline(ref literal) => self.format_heex_inline(literal, entering)?,
             NodeValue::Raw(ref literal) => self.format_raw(literal, entering)?,
@@ -1315,11 +1317,44 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_html_inline(&mut self, literal: &str, entering: bool) -> fmt::Result {
-        if entering {
-            self.write_str(literal)?;
+    fn format_html_inline(&mut self, node: Node<'a>, literal: &str, entering: bool) -> fmt::Result {
+        if !entering {
+            return Ok(());
+        }
+
+        let literal = literal.replace("\r\n", "\n").replace('\r', "\n");
+        let first_line = literal.split('\n').next().unwrap();
+        let interrupts = scanners::html_block_start(first_line).is_some();
+        let alone = scanners::html_block_start_7(&format!("{first_line}\n")).is_some()
+            && (first_line.len() < literal.len()
+                || following_content(node).is_some_and(is_line_break));
+        let line_start = line_start(node);
+        if matches!(line_start, Some(LineStart::Block)) && (interrupts || alone) {
+            return self.output(&literal, false, Escaping::Normal);
+        }
+
+        for (index, line) in literal.split('\n').enumerate() {
+            let indented = if index == 0 {
+                matches!(line_start, Some(LineStart::Continuation)) && interrupts
+            } else {
+                self.write_str("\n")?;
+                may_interrupt_paragraph(line)
+            };
+            if indented {
+                self.write_indented(line)?;
+            } else {
+                self.write_str(line)?;
+            }
         }
         Ok(())
+    }
+
+    fn write_indented(&mut self, literal: &str) -> fmt::Result {
+        let len = self.prefix.len();
+        self.prefix.push_str(&" ".repeat(CODE_INDENT));
+        let result = self.write_str(literal);
+        self.prefix.truncate(len);
+        result
     }
 
     #[cfg(feature = "phoenix_heex")]
@@ -2496,6 +2531,49 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
                     _ => false,
                 })
     })
+}
+
+enum LineStart {
+    Block,
+    Continuation,
+}
+
+fn is_empty_text(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::Text(ref text) if text.is_empty())
+}
+
+fn is_line_break(node: Node<'_>) -> bool {
+    node_matches!(node, NodeValue::SoftBreak | NodeValue::LineBreak)
+}
+
+fn line_start(node: Node<'_>) -> Option<LineStart> {
+    let mut preceding = node
+        .preceding_siblings()
+        .skip(1)
+        .filter(|&previous| !is_empty_text(previous));
+    match preceding.next() {
+        Some(previous) if !is_line_break(previous) => None,
+        Some(_) if preceding.any(|previous| !is_line_break(previous)) => {
+            Some(LineStart::Continuation)
+        }
+        _ => node
+            .parent()
+            .is_some_and(|parent| parent.data().value.block())
+            .then_some(LineStart::Block),
+    }
+}
+
+fn may_interrupt_paragraph(line: &str) -> bool {
+    line.trim_start()
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_punctuation() || b.is_ascii_digit())
+}
+
+fn following_content(node: Node<'_>) -> Option<Node<'_>> {
+    node.following_siblings()
+        .skip(1)
+        .find(|&next| !is_empty_text(next))
 }
 
 fn ends_line(node: Node<'_>) -> bool {
