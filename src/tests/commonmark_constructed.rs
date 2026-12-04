@@ -3043,3 +3043,38 @@ fn lazy_continuation_ends_before_setext_underline() {
 
     assert_kinds(reparsed, &vec![0; depth], &["heading"]);
 }
+
+#[test]
+fn empty_item_after_paragraph_stays_list() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let list = NodeList::bullet(b'-', true);
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::List(list.clone()),
+            vec![tree(
+                &arena,
+                NodeValue::Item(list.clone()),
+                vec![
+                    tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+                    tree(
+                        &arena,
+                        NodeValue::List(list.clone()),
+                        vec![tree(
+                            &arena,
+                            NodeValue::Item(list),
+                            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")])],
+                        )],
+                    ),
+                ],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- a\n  \n  - \n");
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
+}

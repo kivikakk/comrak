@@ -846,6 +846,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if let Some(start) = ol_start {
                 self.ol_stack.push(start);
             }
+            let interrupts = node
+                .previous_sibling()
+                .is_some_and(|previous| node_matches!(previous, NodeValue::Paragraph));
+            if interrupts && node.first_child().is_some_and(writes_nothing) {
+                self.in_tight_list_item = false;
+                self.blankline();
+            }
         } else {
             if ol_start.is_some() {
                 self.ol_stack.pop();
@@ -2569,6 +2576,7 @@ fn writes_nothing(node: Node<'_>) -> bool {
     node.descendants().skip(1).all(|descendant| {
         is_empty_text(descendant)
             || is_line_break(descendant)
+            || node_matches!(descendant, NodeValue::Paragraph)
             || is_emphasis_delimiter_node(&descendant.data().value)
     })
 }
