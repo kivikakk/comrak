@@ -845,12 +845,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.ol_stack.pop();
             }
 
-            if match node.next_sibling() {
-                Some(next_sibling) => {
-                    node_matches!(next_sibling, NodeValue::CodeBlock(..) | NodeValue::List(..))
-                }
-                _ => false,
-            } {
+            let separated = node
+                .next_sibling()
+                .is_some_and(|next| match next.data().value {
+                    NodeValue::CodeBlock(..) | NodeValue::List(..) => true,
+                    NodeValue::HtmlBlock(ref nhb) => {
+                        nhb.literal.starts_with(' ')
+                            && node
+                                .last_child()
+                                .is_some_and(|item| self.marker_alone(item))
+                    }
+                    _ => false,
+                });
+            if separated {
                 self.cr();
                 write!(self, "<!-- end list -->")?;
                 self.blankline();

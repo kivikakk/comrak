@@ -575,3 +575,22 @@ fn commonmark_nested_empty_items_stay_lists(input: &str, cm: &str) {
     commonmark(input, cm, None);
     commonmark(cm, cm, None);
 }
+
+#[test_case("-  <?\n  <?\n", "-  \n   \n   <?\n\n<!-- end list -->\n\n  <?\n")]
+#[test_case("-\n\n  <?\n", "-  \n<!-- end list -->\n\n  <?\n")]
+#[test_case("-   a\n\n  <?\n", "-  a\n\n  <?\n")]
+fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    commonmark(input, cm, Some(&options));
+
+    let arena = Arena::new();
+    let last_block = |markdown: &str| {
+        let root = parse_document(&arena, markdown, &options);
+        match root.last_child().unwrap().data().value {
+            NodeValue::HtmlBlock(ref block) => block.literal.clone(),
+            ref value => panic!("{value:?}"),
+        }
+    };
+    assert!(last_block(cm) == last_block(input));
+}
