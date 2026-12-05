@@ -24,6 +24,13 @@ pub fn options() -> Options<'static> {
     options.extension.math_dollars = true;
     options.extension.math_code = true;
     options.extension.wikilinks_title_after_pipe = true;
+    options.extension.ofm_callouts = true;
+    options.extension.ofm_comments = true;
+    options.extension.ofm_block_ids = true;
+    options.extension.math_dollars_block = true;
+    options.extension.math_latex = true;
+    options.extension.shortcodes = true;
+    options.extension.cjk_friendly_emphasis = true;
     options
 }
 
@@ -106,6 +113,7 @@ impl Reading<'_> {
             flatten_emphasis(self.read);
         }
         join_math_lines(self.written);
+        end_math_blocks(self.written);
         Some(self.html(options))
     }
 
@@ -194,6 +202,16 @@ fn join_math_lines(root: Node<'_>) {
     }
 }
 
+fn end_math_blocks(root: Node<'_>) {
+    for node in root.descendants() {
+        if let NodeValue::MathBlock(ref mut math) = node.data_mut().value {
+            if !math.literal.is_empty() && !math.literal.ends_with('\n') {
+                math.literal.push('\n');
+            }
+        }
+    }
+}
+
 fn opens_with_block_tag(root: Node<'_>, options: &Options) -> bool {
     root.descendants().any(|node| {
         let opens_line = match node.data().value {
@@ -221,7 +239,9 @@ fn opens_with_tab(node: Node<'_>) -> bool {
 
 fn names_footnote_with_span_opener(node: Node<'_>) -> bool {
     match node.data().value {
-        NodeValue::FootnoteReference(ref reference) => reference.name.contains(['<', '`', '$']),
+        NodeValue::FootnoteReference(ref reference) => {
+            reference.name.contains(['<', '`', '$', '%'])
+        }
         _ => false,
     }
 }
@@ -336,6 +356,8 @@ fn kinds<'a>(root: Node<'a>) -> impl Iterator<Item = &'static str> + 'a {
             "html_block" | "html_inline" | "heex_block" | "heex_inline" => "raw",
             "strong" => "emph",
             "multiline_block_quote" => "block_quote",
+            "math_block" => "code_block",
+            "callout" => "block_quote",
             kind => kind,
         })
 }
@@ -587,6 +609,30 @@ mod tests {
     }
 
     #[test]
+    fn leaves_out_footnotes_named_with_a_percent_sign() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[^a%]: b\n\n[^a%]", "[^a\\%]: b\n\n[^a\\%]").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_math_blocks_left_open_to_their_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "$$\na", "$$\na\n$$")
+            .strict_html(&options)
+            .unwrap();
+        assert_eq!(read, written);
+        let [written, read] = reading(&arena, "$$\na", "$$\nb\n$$")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
     fn holds_math_written_on_one_line_to_its_text() {
         let options = options();
         let arena = Arena::new();
@@ -702,6 +748,21 @@ mod tests {
     fn allows_multiline_block_quotes_to_become_block_quotes() {
         let arena = Arena::new();
         assert_eq!(reading(&arena, ">>>\na\n>>>", "> a").escalation(), None);
+    }
+
+    #[test]
+    fn allows_math_blocks_to_become_code_blocks() {
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "$$\na\n$$", "```math\na\n```").escalation(),
+            None
+        );
+    }
+
+    #[test]
+    fn allows_callouts_to_become_block_quotes() {
+        let arena = Arena::new();
+        assert_eq!(reading(&arena, "> [!note]\n> a", "> a").escalation(), None);
     }
 
     #[test]
