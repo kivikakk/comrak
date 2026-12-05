@@ -40,6 +40,7 @@ pub fn options() -> Options<'static> {
     options.extension.inline_code_attributes = true;
     options.extension.link_attributes = true;
     options.render.attributes = true;
+    options.extension.grid_table = true;
     options
 }
 
