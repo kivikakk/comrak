@@ -3402,7 +3402,7 @@ fn multiline_comment_holds(literal: &str) -> bool {
 }
 
 fn footnote_label(name: &str, extension: &Extension, spans: [bool; 4]) -> Option<String> {
-    if name.is_empty() || name.contains(']') {
+    if name.is_empty() || name.contains(']') || (extension.math_latex && name.contains('[')) {
         return None;
     }
     let [angle_spans, backtick_spans, dollar_spans, percent_spans] = spans;

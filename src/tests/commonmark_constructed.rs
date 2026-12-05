@@ -1811,6 +1811,24 @@ fn unnamed_footnote_definition_ending_in_open_html_block_follows_named_definitio
 }
 
 #[test]
+fn footnote_name_with_bracket_is_text_under_latex_math() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.math_latex = true;
+    let name = "a[b";
+    let root = footnote_document(
+        &arena,
+        vec![footnote_reference(&arena, name), text(&arena, "]")],
+        name,
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#91;^a&#91;b\\]\\]\n\nd\n");
+
+    assert_kinds(reparsed, &[], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
 fn footnote_name_with_paired_backticks_is_kept() {
     let arena = Arena::new();
     let options = footnotes_options();
