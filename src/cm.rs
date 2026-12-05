@@ -992,6 +992,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 || self.blanks.following_content(node).is_none())
     }
 
+    fn ends_table(&self, node: Node<'a>) -> bool {
+        let follows_table = node
+            .parent()
+            .filter(|parent| node_matches!(parent, NodeValue::Paragraph))
+            .and_then(|paragraph| self.blanks.previous_block(paragraph))
+            .is_some_and(|previous| node_matches!(previous, NodeValue::Table(..)));
+        follows_table && self.blanks.previous_content(node).is_none() && self.blanks.line_end(node)
+    }
+
     fn ends_continuation_line(&self, node: Node<'a>) -> bool {
         matches!(self.text_line_start(node), Some(LineStart::Continuation))
             && self.blanks.line_end(node)
@@ -1465,6 +1474,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_text(&mut self, literal: &str, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
+            if literal == "|" && self.ends_table(node) {
+                return self.output(literal, false, Escaping::Literal);
+            }
+
             // Entity encode a leading or trailing whitespace character if this
             // is the first or last child of an emphasis node respectively,
             // otherwise flankingness rules will cause the emph to not be

@@ -741,6 +741,18 @@ fn commonmark_line_breaks_edging_spoilers_read_back_alike(input: &str, cm: &str)
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case(
+    "- a\n  | b |\n  | - |\n  |\n  c\n",
+    "- a\n  \n  | b |\n  | --- |\n  \n  |\n  c\n"
+)]
+fn commonmark_lone_pipe_ending_table_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.spoiler = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("[a:b\n](a:b)\n", "[a:b\n](a:b)\n")]
 #[test_case("[a:b*c*](a:b)\n", "[a:b*c*](a:b)\n")]
