@@ -175,6 +175,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     in_tight_list_item: bool,
     emphasis_delims: Vec<char>,
     last_emphasis: Option<(Node<'a>, char)>,
+    encoded_end: Option<Node<'a>>,
     #[cfg(feature = "grid_table")]
     grid_table_indent: usize,
     #[cfg(feature = "grid_table")]
@@ -243,6 +244,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             in_tight_list_item: false,
             emphasis_delims: vec![],
             last_emphasis: None,
+            encoded_end: None,
             #[cfg(feature = "grid_table")]
             grid_table_indent: 0,
             #[cfg(feature = "grid_table")]
@@ -1462,6 +1464,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                             .is_some_and(|next| self.needs_punctuation_before(next)))
             });
 
+            if trailing.is_some() || leading.is_some_and(|c| c.len_utf8() == literal.len()) {
+                self.encoded_end = Some(node);
+            }
+
             if let Some(leading) = leading {
                 write!(self, "&#{};", leading as u32)?;
 
@@ -1772,7 +1778,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.blanks.is_line_break(node) {
             return '\n';
         }
+        let encoded =
+            matches!(end, End::Last) && self.encoded_end.is_some_and(|text| text.same_node(node));
         let c = match node.data().value {
+            NodeValue::Text(..) if encoded => Some(';'),
             NodeValue::Text(ref literal) => end.of(literal),
             NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => end.of(literal),
             _ if self.seen_through(node) => return self.inner_char(node, end),
