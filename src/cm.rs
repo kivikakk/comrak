@@ -1545,6 +1545,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 .is_some_and(|n| is_emphasis_delimiter_node(&n.data().value));
             let previous = self.blanks.previous_content(node);
             let next = self.blanks.following_content(node);
+            if matches!(literal, "\x0b" | "\x0c") && self.marks_block(next) {
+                return self.output(literal, false, Escaping::Literal);
+            }
             let leading = literal.chars().next().filter(|&c| {
                 (in_emphasis && previous.is_none() && c.is_whitespace())
                     || (self.text_line_start(node).is_some()
@@ -1753,6 +1756,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         Ok(())
+    }
+
+    fn marks_block(&self, node: Option<Node<'a>>) -> bool {
+        self.options.extension.ofm_block_ids
+            && node.is_some_and(|node| match node.data().value {
+                NodeValue::BlockId(ref id) => block_ids::is_id(&id.name),
+                _ => false,
+            })
     }
 
     fn write_indented(&mut self, literal: &str) -> fmt::Result {
