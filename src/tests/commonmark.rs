@@ -855,6 +855,18 @@ fn commonmark_block_directive_in_tight_list_reads_back_alike(input: &str, cm: &s
     );
 }
 
+#[test_case(":::\n%%\na\n", ":::\n\n%%\na\n%%\n:::\n")]
+#[test_case(":::\n%%a\n", ":::\n\n%%a\n%%\n:::\n")]
+#[test_case(":::\n%%\na\n%%\n:::\nb\n", ":::\n\n%%\na\n%%\n:::\n\nb\n")]
+#[test_case(":::\n:::%\n%%\n:\n", "::::\n:::%\n\n%%\n:\n%%\n:::\n\n::::\n")]
+fn commonmark_block_comment_ending_directive_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    options.extension.ofm_comments = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case(":::\n<!--\n", ":::\n<!--\n-->\n\n:::\n")]
 #[test_case(":::\n<pre>\n", ":::\n<pre>\n</pre>\n\n:::\n")]
 #[test_case(":::\n<div>\n", ":::\n<div>\n\n:::\n")]

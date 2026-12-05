@@ -889,7 +889,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         self.blankline();
                     }
                     write!(self, "%%{}", comment.literal)?;
-                    if comment.closed || node.next_sibling().is_some() {
+                    let fenced = node
+                        .parent()
+                        .is_some_and(|parent| node_matches!(parent, NodeValue::BlockDirective(..)));
+                    if comment.closed || fenced || node.next_sibling().is_some() {
                         if !comment.literal.contains(['\n', '\r']) {
                             self.cr();
                         }
@@ -2999,6 +3002,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             self.begin_content = true;
         } else if self.callout_title_depth == 0 {
+            self.cr();
             if node.ancestors().skip(1).any(tight_container) {
                 self.need_cr = min(self.need_cr, 1);
             }
