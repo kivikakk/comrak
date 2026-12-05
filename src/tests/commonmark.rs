@@ -874,6 +874,17 @@ fn commonmark_adjoining_quotes_in_tight_container_read_back_alike(input: &str, c
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case(">[!tIp][\n", "> [!TIP][\n> \n")]
+#[test_case(">[!tip]\\+ a\n", "> [!TIP]\\+ a\n> \n")]
+#[test_case(">[!tip]a b\n> c\n", "> [!TIP]a b\n> c\n")]
+fn commonmark_alert_title_beside_callouts_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.alerts = true;
+    options.extension.ofm_callouts = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case(":::\n%%\na\n", ":::\n\n%%\na\n%%\n:::\n")]
 #[test_case(":::\n%%a\n", ":::\n\n%%a\n%%\n:::\n")]
 #[test_case(":::\n%%\na\n%%\n:::\nb\n", ":::\n\n%%\na\n%%\n:::\n\nb\n")]

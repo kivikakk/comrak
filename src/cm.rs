@@ -2883,7 +2883,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 alert.alert_type.default_title().to_uppercase()
             )?;
             if let Some(ref title) = alert.title {
-                write!(self, " ")?;
+                if !self.options.extension.ofm_callouts {
+                    write!(self, " ")?;
+                } else if title.starts_with(['+', '-']) {
+                    write!(self, "\\")?;
+                }
                 self.write_title_info(title, false, false)?;
             }
             writeln!(self)?;
