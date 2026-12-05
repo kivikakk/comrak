@@ -69,7 +69,12 @@ impl Reading<'_> {
     }
 
     pub fn strict_html(&self, options: &Options) -> Option<[String; 2]> {
-        if opens_with_block_tag(self.written, options) {
+        let unwritable = opens_with_block_tag(self.written, options)
+            || self
+                .written
+                .descendants()
+                .any(|node| opens_with_tab(node) || precedes_empty_item_tightly(node));
+        if unwritable {
             return None;
         }
         if nests_emphasis(self.written) {
@@ -158,6 +163,35 @@ fn opens_with_block_tag(root: Node<'_>, options: &Options) -> bool {
                 .first_child()
                 .is_some_and(|first| opens_html_block(first, options))
     })
+}
+
+fn opens_with_tab(node: Node<'_>) -> bool {
+    match node.data().value {
+        NodeValue::HtmlBlock(ref block) => block
+            .literal
+            .chars()
+            .take_while(|c| c.is_whitespace())
+            .any(|c| c == '\t'),
+        _ => false,
+    }
+}
+
+fn precedes_empty_item_tightly(node: Node<'_>) -> bool {
+    let tight = node
+        .parent()
+        .and_then(|item| item.parent())
+        .is_some_and(|list| match list.data().value {
+            NodeValue::List(ref list) => list.tight,
+            _ => false,
+        });
+    tight
+        && matches!(node.data().value, NodeValue::Paragraph)
+        && node.next_sibling().is_some_and(|next| {
+            matches!(next.data().value, NodeValue::List(..))
+                && next
+                    .first_child()
+                    .is_some_and(|item| item.first_child().is_none())
+        })
 }
 
 fn opens_html_block(inline: Node<'_>, options: &Options) -> bool {
@@ -375,6 +409,46 @@ mod tests {
         let options = options();
         let arena = Arena::new();
         let [written, read] = reading(&arena, "# <f>", "# \\<f>")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_html_blocks_opening_with_a_tab() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, ">> \t<!a>", "> >     <!a>").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_html_blocks_opening_with_spaces() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "  <!a>", "<!a>")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_empty_items_after_paragraphs_in_tight_lists() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "- a\n  - [b]: c", "- a\n\n  -").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_items_after_paragraphs_in_tight_lists() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "- a\n  - b", "- a\n\n  - b")
             .strict_html(&options)
             .unwrap();
         assert_ne!(read, written);
