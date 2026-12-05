@@ -2854,6 +2854,9 @@ where
                     }
 
                     strings::remove_from_start(content, pos);
+                    if !content.is_empty() && !content.ends_with('\n') {
+                        content.push('\n');
+                    }
                 }
                 ncb.literal = self.take_content(content);
             }

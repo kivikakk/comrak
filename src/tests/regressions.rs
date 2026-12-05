@@ -405,3 +405,23 @@ fn reference_title_followed_by_text_is_not_a_title() {
         })),
     );
 }
+
+#[test_case("```\na", "a\n")]
+#[test_case("```\na\n", "a\n")]
+#[test_case("```\na\n```", "a\n")]
+#[test_case("> ~~~\n> a", "a\n")]
+#[test_case("```a", "")]
+#[test_case("```\n", "")]
+fn fenced_code_block_ending_input_ends_its_last_line(input: &str, literal: &str) {
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &Options::default());
+
+    let code_block = root
+        .descendants()
+        .find(|node| node_matches!(node, NodeValue::CodeBlock(..)))
+        .unwrap();
+    let NodeValue::CodeBlock(ref ncb) = code_block.data().value else {
+        unreachable!();
+    };
+    assert!(ncb.literal == literal, "{:?}", ncb.literal);
+}
