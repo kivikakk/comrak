@@ -1521,9 +1521,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn format_thematic_break(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
             let opens_item = self.begin_content && opens_item(node);
+            let leads_task_item = self.leads_tight_task_item(node);
             let underlines = opens_item
+                || leads_task_item
                 || (self.in_tight_list_item && self.blanks.previous_block(node).is_some());
-            if !opens_item {
+            if !opens_item && !leads_task_item {
                 self.blankline();
             }
             write!(self, "{}", if underlines { "_____" } else { "-----" })?;
@@ -1557,6 +1559,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.blankline();
         }
         Ok(())
+    }
+
+    fn leads_tight_task_item(&self, block: Node<'a>) -> bool {
+        self.blanks.previous_block(block).is_none()
+            && block.parent().is_some_and(|parent| {
+                node_matches!(parent, NodeValue::TaskItem(..)) && tight_container(parent)
+            })
     }
 
     fn format_paragraph(&mut self, entering: bool) {
@@ -2251,7 +2260,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     })
             }
             NodeValue::CodeBlock(ref ncb) => ncb.fenced,
-            NodeValue::BlockQuote
+            NodeValue::ThematicBreak(..)
+            | NodeValue::BlockQuote
             | NodeValue::MultilineBlockQuote(..)
             | NodeValue::Alert(..)
             | NodeValue::Callout(..)

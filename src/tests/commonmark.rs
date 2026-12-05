@@ -1076,6 +1076,9 @@ fn commonmark_bare_bullets_in_callout_title_read_back_alike(input: &str, cm: &st
 #[test_case("- a\n- [ ]\n  %%\n  b\n  %%\n", "- a\n- [ ]\n  %%\n  b\n  %%\n")]
 #[test_case("- a\n- [ ]\n  $$\n  b\n  $$\n", "- a\n- [ ]\n  $$\n  b\n  $$\n")]
 #[test_case("- a\n- [ ]\n  -# b\n", "- a\n- [ ]\n  -# b\n")]
+#[test_case("- a\n- [ ]\n  ***\n", "- a\n- [ ]\n  _____\n")]
+#[test_case("- [ ]\n  ***\n  b\n", "- [ ]\n  _____\n  b\n")]
+#[test_case("- a\n\n- [ ]\n  ***\n", "- a\n\n- [ ]\n  \n  -----\n")]
 #[test_case("- a\n- [ ]\n  b\n  :-\n", "- a\n- [ ]\n  | b |\n  | :-- |\n")]
 #[cfg_attr(
     feature = "phoenix_heex",
