@@ -1221,7 +1221,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_html_block(&mut self, nhb: &NodeHtmlBlock, entering: bool) -> fmt::Result {
         if entering {
-            self.blankline();
+            if !(self.begin_content && nhb.literal.starts_with('<')) {
+                self.blankline();
+            }
             if self.callout_title_depth > 0 {
                 let mut content = nhb.literal.clone();
                 if content.ends_with('\n') {
@@ -2880,7 +2882,8 @@ fn is_word_char(c: char) -> bool {
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
     match node.data().value {
-        NodeValue::ThematicBreak(..) | NodeValue::HtmlBlock(..) | NodeValue::Table(..) => true,
+        NodeValue::ThematicBreak(..) | NodeValue::Table(..) => true,
+        NodeValue::HtmlBlock(ref nhb) => !nhb.literal.starts_with('<'),
         #[cfg(feature = "phoenix_heex")]
         NodeValue::HeexBlock(..) => true,
         _ => false,

@@ -471,7 +471,7 @@ fn html_block_lone_cr_stays_in_block_quote() {
         )],
     );
 
-    let reparsed = reparse(&arena, root, &options, "> \n> \n> <div>\n> \n> # x\n");
+    let reparsed = reparse(&arena, root, &options, "> <div>\n> \n> # x\n");
 
     assert_kinds(reparsed, &[], &["block_quote"]);
     assert_kinds(reparsed, &[0], &["html_block", "heading"]);
