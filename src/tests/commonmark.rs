@@ -835,6 +835,26 @@ fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("- :::\n  a\n  :::\n- b\n", "- :::\n  a\n  :::\n- b\n")]
+#[test_case("- :::\n  a\n  :::\n  :\n", "- :::\n  a\n  :::\n  \\:\n")]
+#[test_case(
+    "- :::\n  ```\n  a\n  ```\n  :::\n- b\n",
+    "- :::\n  \n  ```\n  a\n  ```\n  :::\n- b\n"
+)]
+#[test_case("- :::\n  - a\n  :::\n- b\n", "- :::\n  - a\n  :::\n- b\n")]
+#[test_case("- a\n\n  :::\n  b\n  :::\n", "- a\n  \n  :::\n  b\n  \n  :::\n")]
+#[test_case(":::\na\n:::\n", ":::\na\n\n:::\n")]
+fn commonmark_block_directive_in_tight_list_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+    assert_eq!(
+        markdown_to_html(cm, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
 #[test_case(":::\n<!--\n", ":::\n<!--\n-->\n\n:::\n")]
 #[test_case(":::\n<pre>\n", ":::\n<pre>\n</pre>\n\n:::\n")]
 #[test_case(":::\n<div>\n", ":::\n<div>\n\n:::\n")]

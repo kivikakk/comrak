@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::cmp::max;
+use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
 use std::mem;
@@ -2993,6 +2993,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             self.begin_content = true;
         } else if self.callout_title_depth == 0 {
+            if node.ancestors().skip(1).any(tight_container) {
+                self.need_cr = min(self.need_cr, 1);
+            }
             write!(self, "{fence}")?;
             self.blankline();
         }
