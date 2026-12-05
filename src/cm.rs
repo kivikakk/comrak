@@ -877,10 +877,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     && self.options.extension.ofm_comments
                     && multiline_comment_holds(&comment.literal)
                 {
-                    let first_in_list_item = node.previous_sibling().is_none()
-                        && parent_node.is_some_and(|parent| {
-                            node_matches!(parent, NodeValue::Item(..) | NodeValue::TaskItem(..))
-                        });
+                    let first_in_list_item = follows_marker(node);
                     if !first_in_list_item {
                         self.blankline();
                     }
@@ -1346,13 +1343,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
 
-        let first_in_list_item = node.previous_sibling().is_none()
-            && match node.parent() {
-                Some(parent) => {
-                    node_matches!(parent, NodeValue::Item(..) | NodeValue::TaskItem(..))
-                }
-                _ => false,
-            };
+        let first_in_list_item = follows_marker(node);
 
         if !first_in_list_item {
             self.blankline();
@@ -2645,10 +2636,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return self.write_str("$$");
         }
 
-        let first_in_list_item = node.previous_sibling().is_none()
-            && node
-                .parent()
-                .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)));
+        let first_in_list_item = follows_marker(node);
         if !first_in_list_item {
             self.blankline();
         }
@@ -3507,6 +3495,16 @@ fn ends_in_paragraph(block: Node<'_>) -> bool {
 fn opens_item(node: Node<'_>) -> bool {
     node.parent()
         .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)))
+}
+
+fn follows_marker(node: Node<'_>) -> bool {
+    node.previous_sibling().is_none()
+        && node.parent().is_some_and(|parent| {
+            node_matches!(
+                parent,
+                NodeValue::Item(..) | NodeValue::TaskItem(..) | NodeValue::DescriptionDetails
+            )
+        })
 }
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
