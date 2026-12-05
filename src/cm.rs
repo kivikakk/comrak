@@ -1016,7 +1016,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn writes_line_ending(&self, line_break: Node<'a>) -> bool {
-        !self.skips_soft_break(line_break) && !self.writes_entity(line_break)
+        line_break
+            .descendants()
+            .filter(|node| node_matches!(node, NodeValue::SoftBreak | NodeValue::LineBreak))
+            .any(|node| !self.skips_soft_break(node) && !self.writes_entity(node))
     }
 
     fn skips_soft_break(&self, soft_break: Node<'a>) -> bool {
@@ -3474,23 +3477,22 @@ impl<'a> Blanks<'a> {
         let mut preceding = node
             .preceding_siblings()
             .skip(1)
-            .filter(|&previous| self.breaks(previous).is_none() || is_line_break(previous));
-        let previous = preceding.next();
-        if previous.is_some_and(|previous| !self.is_line_break(previous)) {
-            return None;
+            .filter(|&previous| !self.is_empty(previous))
+            .peekable();
+        let mut ends_line = false;
+        while let Some(line_break) = preceding.next_if(|&previous| self.is_line_break(previous)) {
+            if writes_line_ending(line_break) {
+                ends_line = true;
+                break;
+            }
+        }
+        if ends_line {
+            return Some(LineStart::Continuation);
         }
         let in_block = node
             .parent()
             .is_some_and(|parent| parent.data().value.block());
-        let ends_line = previous
-            .into_iter()
-            .chain(preceding)
-            .any(writes_line_ending);
-        if ends_line {
-            Some(LineStart::Continuation)
-        } else {
-            in_block.then_some(LineStart::Block)
-        }
+        (preceding.peek().is_none() && in_block).then_some(LineStart::Block)
     }
 
     fn line_end(&self, node: Node<'a>) -> bool {

@@ -590,6 +590,34 @@ fn empty_emphasis_is_left_out() {
 }
 
 #[test]
+fn inline_html_after_line_break_in_nested_emphasis_stays_inline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            emph(
+                &arena,
+                vec![
+                    strong(
+                        &arena,
+                        vec![node(&arena, NodeValue::LineBreak), text(&arena, "")],
+                    ),
+                    html_inline(&arena, "<??>"),
+                    text(&arena, "b"),
+                ],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#97;*\\\n    <??>b*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
 fn emphasis_never_reads_back_as_underline() {
     let arena = Arena::new();
     let mut options = Options::default();
