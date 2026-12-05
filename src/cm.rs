@@ -2236,7 +2236,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     })
             }
             NodeValue::CodeBlock(ref ncb) => ncb.fenced,
-            NodeValue::BlockQuote | NodeValue::MultilineBlockQuote(..) => true,
+            NodeValue::BlockQuote
+            | NodeValue::MultilineBlockQuote(..)
+            | NodeValue::Alert(..)
+            | NodeValue::Callout(..)
+            | NodeValue::BlockDirective(..)
+            | NodeValue::MultilineComment(..)
+            | NodeValue::MathBlock(..)
+            | NodeValue::Subtext => true,
             NodeValue::HtmlBlock(ref nhb) => {
                 let first_line = nhb.literal.split(['\r', '\n']).next().unwrap();
                 scanners::html_block_start(&format!("{}\n", first_line.trim_start())).is_some()

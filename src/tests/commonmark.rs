@@ -1013,6 +1013,15 @@ fn commonmark_bare_bullets_in_callout_title_read_back_alike(input: &str, cm: &st
 #[test_case("- [ ] a\n\n  b\n", "- [ ] a\n  \n  b\n")]
 #[test_case("- [ ]\n", "- [ ] \n")]
 #[test_case("- [ ]\n  - [ ]\n- a\n", "- [ ]\n  - [ ] \n- a\n")]
+#[test_case("- a\n- [ ]\n  :::\n  b\n  :::\n", "- a\n- [ ]\n  :::\n  b\n  :::\n")]
+#[test_case("- a\n- [ ]\n  > [!NOTE]\n  > b\n", "- a\n- [ ]\n  > [!note]\n  > b\n")]
+#[test_case(
+    "- a\n- [ ]\n  > [!info] t\n  > b\n",
+    "- a\n- [ ]\n  > [!info] t\n  > b\n"
+)]
+#[test_case("- a\n- [ ]\n  %%\n  b\n  %%\n", "- a\n- [ ]\n  %%\n  b\n  %%\n")]
+#[test_case("- a\n- [ ]\n  $$\n  b\n  $$\n", "- a\n- [ ]\n  $$\n  b\n  $$\n")]
+#[test_case("- a\n- [ ]\n  -# b\n", "- a\n- [ ]\n  -# b\n")]
 #[cfg_attr(
     feature = "phoenix_heex",
     test_case("- a\n- [ ]\n   <N\n", "- a\n- [ ]\n   <N\n")
@@ -1028,6 +1037,13 @@ fn commonmark_bare_bullets_in_callout_title_read_back_alike(input: &str, cm: &st
 fn commonmark_task_item_opening_without_paragraph_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.tasklist = true;
+    options.extension.block_directive = true;
+    options.extension.alerts = true;
+    options.extension.ofm_callouts = true;
+    options.extension.ofm_comments = true;
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = true;
+    options.extension.subtext = true;
     #[cfg(feature = "phoenix_heex")]
     {
         options.extension.phoenix_heex = true;
