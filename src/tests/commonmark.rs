@@ -607,6 +607,7 @@ fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
 #[test_case("a\tb \u{c}c\n", "a\tb \u{c}c\n")]
 #[test_case("*)\t*@**\n", "*)\t_@_*\n")]
 #[test_case("a\t\nb\n", "a\nb\n")]
+#[test_case("\\\n<b>\nc\n", "\\\n<b>\nc\n")]
 #[test_case("_*a*:_*\n", "*_a_:*\\*\n")]
 #[test_case("_*a*b_\0\n", "_*a*b_\u{fffd}\n")]
 #[test_case("&#6;*;*\n", "&#6;*;*\n")]
