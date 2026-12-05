@@ -2086,10 +2086,23 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.in_tight_list_item = false;
                     self.blankline();
                 }
+                None if self.hangs_loosely(node) => {
+                    self.in_tight_list_item = false;
+                    self.blankline();
+                }
                 None => write!(self, " ")?,
             }
         }
         Ok(())
+    }
+
+    fn hangs_loosely(&self, item: Node<'a>) -> bool {
+        let alone = item.previous_sibling().is_none() && item.next_sibling().is_none();
+        let blocks = item
+            .children()
+            .filter(|&child| !self.blanks.is_empty_paragraph(child))
+            .count();
+        alone && blocks == 1 && item.parent().is_some_and(|list| !tight_container(list))
     }
 
     fn interrupts_paragraph(&self, block: Node<'a>) -> bool {
