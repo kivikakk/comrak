@@ -32,6 +32,9 @@ pub fn options() -> Options<'static> {
     options.extension.shortcodes = true;
     options.extension.cjk_friendly_emphasis = true;
     options.extension.inline_footnotes = true;
+    options.extension.phoenix_heex = true;
+    options.extension.block_directive = true;
+    options.extension.wikilinks_ignore_embeds = true;
     options
 }
 
@@ -105,6 +108,7 @@ impl Reading<'_> {
                     || adjoins_literal_caret(node)
                     || delimits_only_breaks(node)
                     || describes_image_with_escaped_tag(node)
+                    || breaks_escaped_tag(node)
                     || marks_block_without_space(node)
                     || adjoins_span_of_one_character(node)
                     || opens_with_link_holding_label_end(node)
@@ -112,6 +116,9 @@ impl Reading<'_> {
                     || holds_indented_fence(node)
                     || holds_lone_block_loosely(node)
                     || (options.extension.inline_footnotes && adjoins_bracket(node))
+                    || quotes_heex_expression(node)
+                    || holds_autolink_opening_heex(node)
+                    || ends_directive_with_raw_block(node)
             });
         if unwritable {
             return None;
@@ -124,6 +131,8 @@ impl Reading<'_> {
         end_math_blocks(self.written);
         trim_note_breaks(self.written);
         trim_note_breaks(self.read);
+        trim_raw_indents(self.written);
+        trim_raw_indents(self.read);
         Some(self.html(options))
     }
 
@@ -246,6 +255,62 @@ fn trim_note_breaks(root: Node<'_>) {
     }
 }
 
+fn trim_raw_indents(root: Node<'_>) {
+    for node in root.descendants() {
+        match node.data_mut().value {
+            NodeValue::HeexBlock(ref mut block) => {
+                block.literal = block.literal.trim().to_string();
+            }
+            NodeValue::HeexInline(ref mut literal) | NodeValue::HtmlInline(ref mut literal) => {
+                *literal = literal
+                    .split_inclusive(['\r', '\n'])
+                    .map(|line| line.trim_start_matches([' ', '\t']))
+                    .collect();
+            }
+            _ => {}
+        }
+    }
+}
+
+fn holds_autolink_opening_heex(node: Node<'_>) -> bool {
+    let opens_heex = match node.data().value {
+        NodeValue::Link(ref link) => link
+            .url
+            .trim_start_matches("mailto:")
+            .starts_with(|c: char| c.is_ascii_uppercase() || c == '%' || c == '.'),
+        _ => false,
+    };
+    opens_heex
+        && node
+            .ancestors()
+            .skip(1)
+            .any(|ancestor| matches!(ancestor.data().value, NodeValue::Link(..)))
+}
+
+fn quotes_heex_expression(node: Node<'_>) -> bool {
+    let unquotable = match node.data().value {
+        NodeValue::HeexBlock(ref block) => {
+            let literal = block.literal.trim_start();
+            literal.starts_with('{') || literal.starts_with("<%")
+        }
+        _ => false,
+    };
+    unquotable
+        && node
+            .ancestors()
+            .any(|ancestor| matches!(ancestor.data().value, NodeValue::MultilineBlockQuote(..)))
+}
+
+fn ends_directive_with_raw_block(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::BlockDirective(..))
+        && node.last_child().is_some_and(|last| {
+            matches!(
+                last.data().value,
+                NodeValue::HtmlBlock(..) | NodeValue::HeexBlock(..)
+            )
+        })
+}
+
 fn writes_bracket(node: Node<'_>) -> bool {
     matches!(
         node.data().value,
@@ -278,26 +343,36 @@ fn opens_with_block_tag(root: Node<'_>, options: &Options) -> bool {
         };
         opens_line
             && node
-                .first_child()
-                .is_some_and(|first| opens_html_block(first, options))
+                .children()
+                .find(|child| {
+                    !matches!(
+                        child.data().value,
+                        NodeValue::SoftBreak | NodeValue::LineBreak
+                    )
+                })
+                .is_some_and(|first| opens_raw_block(first, options))
     })
 }
 
 fn opens_with_tab(node: Node<'_>) -> bool {
     match node.data().value {
-        NodeValue::HtmlBlock(ref block) => block
-            .literal
-            .chars()
-            .take_while(|c| c.is_whitespace())
-            .any(|c| c == '\t'),
+        NodeValue::HtmlBlock(ref block) => indented_with_tab(&block.literal),
+        NodeValue::HeexBlock(ref block) => indented_with_tab(&block.literal),
         _ => false,
     }
+}
+
+fn indented_with_tab(literal: &str) -> bool {
+    literal
+        .chars()
+        .take_while(|c| c.is_whitespace())
+        .any(|c| c == '\t')
 }
 
 fn names_footnote_with_span_opener(node: Node<'_>) -> bool {
     match node.data().value {
         NodeValue::FootnoteReference(ref reference) => {
-            reference.name.contains(['<', '`', '$', '%'])
+            reference.name.contains(['<', '`', '$', '%', '{', '}'])
         }
         _ => false,
     }
@@ -320,6 +395,16 @@ fn describes_image_with_escaped_tag(node: Node<'_>) -> bool {
         && node
             .ancestors()
             .any(|ancestor| matches!(ancestor.data().value, NodeValue::Image(..)))
+}
+
+fn breaks_escaped_tag(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::EscapedTag(..))
+        && node.descendants().any(|inner| {
+            matches!(
+                inner.data().value,
+                NodeValue::SoftBreak | NodeValue::LineBreak
+            )
+        })
 }
 
 fn marks_block_without_space(node: Node<'_>) -> bool {
@@ -432,8 +517,10 @@ fn precedes_empty_item_tightly(node: Node<'_>) -> bool {
         })
 }
 
-fn opens_html_block(inline: Node<'_>, options: &Options) -> bool {
-    let NodeValue::HtmlInline(ref literal) = inline.data().value else {
+fn opens_raw_block(inline: Node<'_>, options: &Options) -> bool {
+    let (NodeValue::HtmlInline(ref literal) | NodeValue::HeexInline(ref literal)) =
+        inline.data().value
+    else {
         return false;
     };
     let ends_line = !inline.next_sibling().is_some_and(|next| {
@@ -450,7 +537,12 @@ fn opens_html_block(inline: Node<'_>, options: &Options) -> bool {
     let arena = Arena::new();
     parse_document(&arena, &line, options)
         .first_child()
-        .is_some_and(|block| matches!(block.data().value, NodeValue::HtmlBlock(..)))
+        .is_some_and(|block| {
+            matches!(
+                block.data().value,
+                NodeValue::HtmlBlock(..) | NodeValue::HeexBlock(..)
+            )
+        })
 }
 
 fn strings(value: &mut NodeValue) -> Vec<&mut String> {
@@ -484,6 +576,7 @@ fn kinds<'a>(root: Node<'a>) -> impl Iterator<Item = &'static str> + 'a {
             "multiline_block_quote" => "block_quote",
             "math_block" => "code_block",
             "callout" => "block_quote",
+            "alert" => "block_quote",
             kind => kind,
         })
 }
@@ -504,16 +597,20 @@ fn raw<'a>(root: Node<'a>) -> impl Iterator<Item = String> + 'a {
 }
 
 fn unclosed(raw: &str) -> &str {
-    let closing_tag = raw.rfind("</").filter(|&start| {
-        raw[start + 2..]
+    let mut open = raw;
+    while let Some(start) = open.rfind("</").filter(|&start| {
+        open[start + 2..]
             .strip_suffix('>')
-            .is_some_and(|name| name.bytes().all(|b| b.is_ascii_alphabetic()))
-    });
-    ["-->", "?>", "]]>"]
+            .is_some_and(|name| !name.contains(['<', '>']))
+    }) {
+        open = &open[..start];
+    }
+    if open.len() < raw.len() {
+        return open;
+    }
+    ["-->", "?>", "]]>", "--%>", "%>", "}", ">"]
         .iter()
         .find_map(|closer| raw.strip_suffix(closer))
-        .or(closing_tag.map(|start| &raw[..start]))
-        .or(raw.strip_suffix('>'))
         .unwrap_or(raw)
 }
 
@@ -799,6 +896,118 @@ mod tests {
     }
 
     #[test]
+    fn holds_heex_to_its_text_past_indentation() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "a <%\n:%>", "a <%\n    :%>")
+            .strict_html(&options)
+            .unwrap();
+        assert_eq!(read, written);
+        let [written, read] = reading(&arena, "- a\n\n <K", "- a\n\n<K")
+            .strict_html(&options)
+            .unwrap();
+        assert_eq!(read, written);
+        let [written, read] = reading(&arena, "a <%\n:%>", "a <%\n    ;%>")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_footnotes_named_with_a_brace() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[^a}]: b\n\n[^a}]", "[^a\\}]: b\n\n[^a\\}]").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_escaped_tags_holding_a_line_break() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "|||||a||\nb|\n|||", "c").strict_html(&options),
+            None
+        );
+        let [written, read] = reading(&arena, "|||a||", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_links_holding_autolinks_that_open_heex() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[<PP:{>]()", "c").strict_html(&options),
+            None
+        );
+        let [written, read] = reading(&arena, "[<pp:{>]()", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_inline_footnotes_opening_with_a_tag_after_a_line_break() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(reading(&arena, "^[\n<n>]", "c").strict_html(&options), None);
+    }
+
+    #[test]
+    fn leaves_out_heex_blocks_opening_with_a_tab() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "> \t<K>", ">   <K>").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_paragraphs_opening_with_heex_that_opens_a_block() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[d]: e\n     <K>", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_heex_expressions_in_multiline_block_quotes() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, ">>>\n{a}\n>>>", "c").strict_html(&options),
+            None
+        );
+        let [written, read] = reading(&arena, ">>>\n<K/>\n>>>", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_block_directives_ending_in_a_raw_block() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, ":::\n<!--", "c").strict_html(&options),
+            None
+        );
+        assert_eq!(reading(&arena, ":::\n{", "c").strict_html(&options), None);
+        let [written, read] = reading(&arena, ":::\n{a}\n\nb", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
     fn holds_math_blocks_left_open_to_their_text() {
         let options = options();
         let arena = Arena::new();
@@ -1044,6 +1253,15 @@ mod tests {
     }
 
     #[test]
+    fn allows_alerts_to_become_callouts() {
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, ">[!TIP]a\n> b", "> [!tip]\n> b").escalation(),
+            None
+        );
+    }
+
+    #[test]
     fn allows_callouts_to_become_block_quotes() {
         let arena = Arena::new();
         assert_eq!(reading(&arena, "> [!note]\n> a", "> a").escalation(), None);
@@ -1064,6 +1282,20 @@ mod tests {
             ("<pre>\n\n[a]: b", "<pre>\n</pre>"),
             ("<!a\n\n[a]: b", "<!a\n>"),
             ("<![CDATA[\n\n[a]: b", "<![CDATA[\n]]>"),
+        ] {
+            assert_eq!(reading(&arena, written, read).escalation(), None);
+        }
+    }
+
+    #[test]
+    fn allows_heex_blocks_to_gain_their_end() {
+        let arena = Arena::new();
+        for (written, read) in [
+            ("<K", "<K\n</K>"),
+            ("<K>\n<K>", "<K>\n<K>\n</K>\n</K>"),
+            ("{x", "{x\n}"),
+            ("<%= x", "<%= x\n%>"),
+            ("<%!-- x", "<%!-- x\n--%>"),
         ] {
             assert_eq!(reading(&arena, written, read).escalation(), None);
         }
