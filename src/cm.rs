@@ -27,7 +27,7 @@ use crate::parser::phoenix_heex::NodeHeexBlock;
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{CODE_INDENT, block_ids, is_math_block_fence};
 use crate::scanners;
-use crate::strings::{Case, trim_start_match};
+use crate::strings::{Case, ltrim_slice, rtrim_slice, trim_slice, trim_start_match};
 use crate::{node_matches, strings};
 
 #[cfg(feature = "grid_table")]
@@ -2163,6 +2163,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
     }
 
+    fn output_wikilink_url(&mut self, url: &str) -> fmt::Result {
+        let held = ltrim_slice(url);
+        let (leading, held) = (&url[..url.len() - held.len()], rtrim_slice(held));
+        let trailing = &url[leading.len() + held.len()..];
+        for b in leading.bytes() {
+            write!(self, "&#{b};")?;
+        }
+        self.output(held, false, Escaping::WikilinkUrl)?;
+        for b in trailing.bytes() {
+            write!(self, "&#{b};")?;
+        }
+        Ok(())
+    }
+
     fn format_wikilink(
         &mut self,
         node: Node<'a>,
@@ -2183,7 +2197,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             && node
                 .children()
                 .all(|child| node_matches!(child, NodeValue::Text(_) | NodeValue::Escaped))
-            && node.collect_text() == nl.url;
+            && node.collect_text() == nl.url
+            && trim_slice(&nl.url) == nl.url;
         if entering {
             if nl.embed {
                 write!(self, "!")?;
@@ -2206,7 +2221,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.custom_escape = Some(wikilink_title_escape);
             }
             if mode == WikiLinksMode::UrlFirst {
-                self.output(&nl.url, false, Escaping::WikilinkUrl)?;
+                self.output_wikilink_url(&nl.url)?;
                 write!(self, "|")?;
             }
             let plain_label = node
@@ -2225,7 +2240,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             if mode == WikiLinksMode::TitleFirst {
                 write!(self, "|")?;
-                self.output(&nl.url, false, Escaping::WikilinkUrl)?;
+                self.output_wikilink_url(&nl.url)?;
             }
             write!(self, "]]")?;
             if !self.in_table {

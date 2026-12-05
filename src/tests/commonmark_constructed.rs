@@ -376,6 +376,24 @@ fn wikilink_url_matching_title_line_endings_stay_in_url() {
     assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("a\n\n# b".into()));
 }
 
+#[test_case("\t", "t", "[[&#9;|t]]\n")]
+#[test_case(" a\t", "t", "[[&#32;a&#9;|t]]\n")]
+#[test_case(" a", " a", "[[&#32;a| a]]\n")]
+fn wikilink_url_edge_whitespace_stays_in_url(url: &str, label: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    let root = document_paragraph(&arena, vec![wikilink(&arena, url, label)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new(url, false)),
+    );
+}
+
 #[test]
 fn code_block_lone_cr_stays_in_block_quote() {
     let arena = Arena::new();
