@@ -21,6 +21,8 @@ use crate::nodes::{
     NodeList, NodeMath, NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
+#[cfg(feature = "attributes")]
+use crate::parser::attributes;
 use crate::parser::inlines::cjk::FlankingCheckHelper;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
@@ -1892,6 +1894,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
+        #[cfg(feature = "attributes")]
+        if self.reads_as_attributes(node, literal) {
+            return self.output(literal, false, Escaping::Normal);
+        }
         let first_line = literal.split(['\r', '\n']).next().unwrap();
         let line_start = self.markup_line_start(node);
         let in_paragraph = matches!(line_start, Some(LineStart::Continuation));
@@ -1908,6 +1914,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             })
         };
         self.write_inline_markup(node, literal, opens_block)
+    }
+
+    #[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
+    fn reads_as_attributes(&self, node: Node<'a>, literal: &str) -> bool {
+        self.blanks
+            .previous_content(node)
+            .is_some_and(|previous| self.takes_inline_attributes(previous))
+            && attributes::parse(literal).is_some()
     }
 
     #[cfg(feature = "phoenix_heex")]

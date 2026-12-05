@@ -4404,3 +4404,31 @@ fn link_title_ending_in_backslash_stays_title() {
         &NodeValue::Link(Box::new(NodeLink::new("b", "c\\\\"))),
     );
 }
+
+#[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
+#[test_case("{m=n}", "[a](b)\\{m=n}\n", "text")]
+#[test_case("{.c}", "[a](b)\\{.c}\n", "text")]
+#[test_case("{m n}", "[a](b){m n}\n", "heex_inline")]
+fn heex_expression_after_link_does_not_read_as_its_attributes(
+    literal: &str,
+    commonmark: &str,
+    kind: &str,
+) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.extension.link_attributes = true;
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "b", "", "a"), heex_inline(&arena, literal)],
+    );
+
+    let reparsed = reparse(&arena, root, &options, commonmark);
+
+    assert_kinds(reparsed, &[0], &["link", kind]);
+    assert!(
+        reparsed
+            .descendants()
+            .all(|node| node.data().attrs.is_none())
+    );
+}

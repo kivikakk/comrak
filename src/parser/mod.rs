@@ -1,5 +1,5 @@
 #[cfg(feature = "attributes")]
-mod attributes;
+pub(crate) mod attributes;
 mod autolink;
 pub(crate) mod block_ids;
 mod callouts;
