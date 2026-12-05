@@ -885,8 +885,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if separated {
                 self.cr();
                 write!(self, "<!-- end list -->")?;
-                self.blankline();
             }
+            self.blankline();
         }
         Ok(())
     }
