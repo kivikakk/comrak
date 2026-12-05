@@ -213,7 +213,7 @@ fn opens_with_tab(node: Node<'_>) -> bool {
 
 fn names_footnote_with_span_opener(node: Node<'_>) -> bool {
     match node.data().value {
-        NodeValue::FootnoteReference(ref reference) => reference.name.contains(['<', '`']),
+        NodeValue::FootnoteReference(ref reference) => reference.name.contains(['<', '`', '$']),
         _ => false,
     }
 }
@@ -241,7 +241,7 @@ fn adjoins_emphasis(root: Node<'_>) -> bool {
     let starred = |node: Node<'_>| {
         matches!(
             node.data().value,
-            NodeValue::Emph(..) | NodeValue::Strong(..)
+            NodeValue::Emph(..) | NodeValue::Strong(..) | NodeValue::Underline
         )
     };
     root.descendants()
@@ -582,7 +582,13 @@ mod tests {
     fn leaves_out_the_spans_it_cannot_hold_to_their_form() {
         let options = options();
         let arena = Arena::new();
-        for written in ["^^^T^%^", "||\n||T", "![|a|]()", "*a***b**"] {
+        for written in [
+            "^^^T^%^",
+            "||\n||T",
+            "![|a|]()",
+            "*a***b**",
+            "_[___$\0\0\0____/[O____",
+        ] {
             assert_eq!(reading(&arena, written, "c").strict_html(&options), None);
         }
     }
@@ -591,7 +597,13 @@ mod tests {
     fn holds_spans_beside_those_it_leaves_out() {
         let options = options();
         let arena = Arena::new();
-        for written in ["^T^ ^", "||a\n||T", "![a](b) |c|", "*a* **b**"] {
+        for written in [
+            "^T^ ^",
+            "||a\n||T",
+            "![a](b) |c|",
+            "*a* **b**",
+            "__a__ __b__",
+        ] {
             let [written, read] = reading(&arena, written, "c").strict_html(&options).unwrap();
             assert_ne!(read, written);
         }
