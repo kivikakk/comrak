@@ -108,7 +108,8 @@ impl Reading<'_> {
                     || adjoins_span_of_one_character(node)
                     || opens_with_link_holding_label_end(node)
                     || ends_item_with_empty_details(node)
-                    || holds_fence_after_tab(node)
+                    || holds_indented_fence(node)
+                    || holds_lone_block_loosely(node)
             });
         if unwritable {
             return None;
@@ -290,14 +291,31 @@ fn ends_item_with_empty_details(node: Node<'_>) -> bool {
             .any(|ancestor| matches!(ancestor.data().value, NodeValue::Item(..)))
 }
 
-fn holds_fence_after_tab(node: Node<'_>) -> bool {
+fn holds_indented_fence(node: Node<'_>) -> bool {
     match node.data().value {
         NodeValue::MathBlock(ref math) => math
             .literal
             .lines()
-            .any(|line| line.trim_start_matches(' ').starts_with('\t') && line.trim() == "$$"),
+            .any(|line| line.starts_with([' ', '\t']) && line.trim() == "$$"),
         _ => false,
     }
+}
+
+fn holds_lone_block_loosely(node: Node<'_>) -> bool {
+    let loose = match node.data().value {
+        NodeValue::List(ref list) => !list.tight,
+        _ => false,
+    };
+    let blocks = node
+        .children()
+        .flat_map(|item| item.children())
+        .filter(|block| !matches!(block.data().value, NodeValue::MultilineComment(..)))
+        .count();
+    loose
+        && node
+            .first_child()
+            .is_some_and(|item| item.next_sibling().is_none())
+        && blocks <= 1
 }
 
 fn opens_with_link_holding_label_end(node: Node<'_>) -> bool {
@@ -805,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn leaves_out_math_blocks_holding_a_fence_after_a_tab() {
+    fn leaves_out_math_blocks_holding_an_indented_fence() {
         let options = options();
         let arena = Arena::new();
         assert_eq!(
@@ -815,10 +833,30 @@ mod tests {
     }
 
     #[test]
-    fn holds_math_blocks_holding_a_fence_after_spaces() {
+    fn holds_math_blocks_holding_no_fence() {
         let options = options();
         let arena = Arena::new();
-        let [written, read] = reading(&arena, "$$\n    $$\na", "c")
+        let [written, read] = reading(&arena, "$$\n  a\n$$", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_loose_lists_of_one_block() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "- a\n\n  %%\n  b\n  %%", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_loose_lists_of_two_blocks() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "- a\n\n  b", "c")
             .strict_html(&options)
             .unwrap();
         assert_ne!(read, written);
