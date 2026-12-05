@@ -1251,8 +1251,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_thematic_break(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
-            let underlines = self.in_tight_list_item && self.blanks.previous_block(node).is_some();
-            self.blankline();
+            let opens_item = self.begin_content && opens_item(node);
+            let underlines = opens_item
+                || (self.in_tight_list_item && self.blanks.previous_block(node).is_some());
+            if !opens_item {
+                self.blankline();
+            }
             write!(self, "{}", if underlines { "_____" } else { "-----" })?;
             self.blankline();
         }
@@ -2880,9 +2884,15 @@ fn is_word_char(c: char) -> bool {
     !c.is_whitespace() && !c.is_punctuation() && !c.is_symbol()
 }
 
+fn opens_item(node: Node<'_>) -> bool {
+    node.parent()
+        .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)))
+}
+
 fn starts_after_blank_line(node: Node<'_>) -> bool {
     match node.data().value {
-        NodeValue::ThematicBreak(..) | NodeValue::Table(..) => true,
+        NodeValue::ThematicBreak(..) => !opens_item(node),
+        NodeValue::Table(..) => true,
         NodeValue::HtmlBlock(ref nhb) => !nhb.literal.starts_with('<'),
         #[cfg(feature = "phoenix_heex")]
         NodeValue::HeexBlock(..) => true,
