@@ -718,6 +718,18 @@ fn commonmark_emphasis_beside_underline_reads_back_alike(input: &str, cm: &str) 
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("r++~a++\n", "&#114;++\\~a++\n")]
+#[test_case("r==~a==\n", "&#114;==\\~a==\n")]
+#[test_case("*++a++b*\n", "*++a++b*\n")]
+fn commonmark_flanking_of_highlight_and_insert_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    options.extension.highlight = true;
+    options.extension.insert = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]

@@ -791,8 +791,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::Emph(..) => self.format_emphasis(node, entering, false)?,
             NodeValue::TaskItem(ref nti) => self.format_task_item(nti, node, entering)?,
             NodeValue::Strikethrough(..) => self.format_strikethrough(entering)?,
-            NodeValue::Highlight => self.format_highlight()?,
-            NodeValue::Insert => self.format_insert()?,
+            NodeValue::Highlight => self.format_highlight(entering)?,
+            NodeValue::Insert => self.format_insert(entering)?,
             NodeValue::Superscript => self.format_superscript()?,
             NodeValue::Link(ref nl) => return self.format_link(node, nl, entering),
             NodeValue::Image(ref nl) => self.format_image(node, nl, entering)?,
@@ -831,7 +831,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::Math(ref math) => self.format_math(math, node, entering)?,
             NodeValue::MathBlock(ref math) => self.format_math_block(node, math, entering)?,
             NodeValue::WikiLink(ref nl) => return self.format_wikilink(node, nl, entering),
-            NodeValue::Underline => self.format_underline()?,
+            NodeValue::Underline => self.format_underline(entering)?,
             NodeValue::Subscript => self.format_subscript(entering)?,
             NodeValue::SpoileredText => self.format_spoiler()?,
             NodeValue::EscapedTag(net) => self.format_escaped_tag(net)?,
@@ -1845,7 +1845,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn seen_through(&self, node: Node<'a>) -> bool {
-        node_matches!(node, NodeValue::Strikethrough(..)) && !self.blanks.writes_nothing(node)
+        node_matches!(
+            node,
+            NodeValue::Strikethrough(..)
+                | NodeValue::Subscript
+                | NodeValue::Highlight
+                | NodeValue::Insert
+        ) && !self.blanks.writes_nothing(node)
     }
 
     fn seen_before(&self, node: Node<'a>) -> Option<Node<'a>> {
@@ -1913,15 +1919,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn needs_punctuation_before(&self, node: Node<'a>) -> bool {
-        let underscored = self.writes_stars(node) && self.emphasis_delimiter(node, false) == '_';
+        let written = !self.blanks.writes_nothing(node);
+        let underscored = (self.writes_stars(node) && self.emphasis_delimiter(node, false) == '_')
+            || (written && node_matches!(node, NodeValue::Underline));
         underscored
-            || ((self.writes_stars(node) || self.writes_tildes(node))
+            || ((self.writes_stars(node) || self.writes_flanked(node))
                 && !is_word_char(self.inner_char(node, End::First)))
     }
 
-    fn writes_tildes(&self, node: Node<'a>) -> bool {
-        node_matches!(node, NodeValue::Strikethrough(..))
-            && !self.blanks.writes_nothing(node)
+    fn writes_flanked(&self, node: Node<'a>) -> bool {
+        node_matches!(
+            node,
+            NodeValue::Strikethrough(..) | NodeValue::Highlight | NodeValue::Insert
+        ) && !self.blanks.writes_nothing(node)
             && !self.edges_strikethrough(node)
     }
 
@@ -2003,14 +2013,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }) && self.blanks.following_content(node).is_none()
     }
 
-    fn format_highlight(&mut self) -> fmt::Result {
-        write!(self, "==")?;
-        Ok(())
+    fn format_highlight(&mut self, entering: bool) -> fmt::Result {
+        self.write_flanked("==", '=', entering)
     }
 
-    fn format_insert(&mut self) -> fmt::Result {
-        write!(self, "++")?;
-        Ok(())
+    fn format_insert(&mut self, entering: bool) -> fmt::Result {
+        self.write_flanked("++", '+', entering)
+    }
+
+    fn write_flanked(&mut self, delimiters: &str, delim: char, entering: bool) -> fmt::Result {
+        if !entering {
+            self.last_emphasis = Some((self.node, delim));
+        }
+        self.write_str(delimiters)
     }
 
     fn format_superscript(&mut self) -> fmt::Result {
@@ -2018,8 +2033,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_underline(&mut self) -> fmt::Result {
-        write!(self, "__")?;
+    fn format_underline(&mut self, entering: bool) -> fmt::Result {
+        self.write_flanked("__", '_', entering)?;
         self.after_underscores = true;
         Ok(())
     }
