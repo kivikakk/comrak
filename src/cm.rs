@@ -2078,7 +2078,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 .find(|&child| !self.blanks.is_empty_paragraph(child))
                 .filter(|lead| !node_matches!(lead, NodeValue::Paragraph));
             match lead {
-                Some(lead) if tight_container(node) && self.interrupts_paragraph(lead) => self.cr(),
+                Some(lead) if tight_container(node) && self.interrupts_paragraph(lead) => {
+                    self.in_tight_list_item = true;
+                    self.cr();
+                }
                 Some(_) => {
                     self.in_tight_list_item = false;
                     self.blankline();
@@ -2112,6 +2115,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             NodeValue::CodeBlock(ref ncb) => ncb.fenced,
             NodeValue::BlockQuote | NodeValue::MultilineBlockQuote(..) => true,
+            NodeValue::HtmlBlock(ref nhb) => {
+                let first_line = nhb.literal.split(['\r', '\n']).next().unwrap();
+                scanners::html_block_start(&format!("{}\n", first_line.trim_start())).is_some()
+            }
             NodeValue::Heading(ref nh) => !self.writes_setext(nh, block),
             _ => false,
         }
