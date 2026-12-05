@@ -928,6 +928,20 @@ fn commonmark_alert_title_beside_callouts_reads_back_alike(input: &str, cm: &str
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case(">>>[!tip]\na\n>>>\n", "> [!TIP]Tip\n> a\n")]
+#[test_case(">>>>[!warning]", "> [!WARNING]Warning\n> \n")]
+fn commonmark_untitled_alert_beside_callouts_stays_an_alert(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.alerts = true;
+    options.extension.ofm_callouts = true;
+    options.extension.multiline_block_quotes = true;
+    commonmark(input, cm, Some(&options));
+    assert_eq!(
+        markdown_to_html(cm, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
 #[test_case(":::\n%%\na\n", ":::\n\n%%\na\n%%\n:::\n")]
 #[test_case(":::\n%%a\n", ":::\n\n%%a\n%%\n:::\n")]
 #[test_case(":::\n%%\na\n%%\n:::\nb\n", ":::\n\n%%\na\n%%\n:::\n\nb\n")]
