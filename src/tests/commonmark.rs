@@ -813,6 +813,17 @@ fn commonmark_block_after_block_comment_reads_back_alike(input: &str, cm: &str) 
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("a\n :  b\n  $$\n", "a\n: b\n\n$$\n$$\n")]
+#[test_case("- a\n\n $$\n b\n", "- a\n\n$$\nb\n$$\n")]
+fn commonmark_indented_math_block_after_list_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = true;
+    options.extension.description_lists = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("$$\n\t$$\n", "$$\n\t$$\n$$\n")]
 #[test_case("$$\n    $$\n", "$$\n    $$\n$$\n")]
 #[test_case("$$\na\n   $$\n", "$$\na\n$$\n")]

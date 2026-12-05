@@ -2608,7 +2608,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
 
-        if !self.math_block_holds(math) {
+        let absorbed = self.blanks.previous_block(node).is_some_and(|previous| {
+            node_matches!(previous, NodeValue::List(..) | NodeValue::DescriptionList)
+        });
+        let fence_offset = if absorbed { 0 } else { math.fence_offset };
+        if !self.math_block_holds(math, fence_offset) {
             let ncb = NodeCodeBlock::fenced("math", math.literal.clone());
             return self.format_code_block(node, &ncb, entering);
         }
@@ -2626,7 +2630,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
         // Restore the indentation stripped by the parser so literal dollar
         // fences do not become closing fences on reparse.
-        let indent = " ".repeat(math.fence_offset);
+        let indent = " ".repeat(fence_offset);
         self.write_str(&indent)?;
         self.write_str("$$")?;
         let prefix_len = self.prefix.len();
@@ -2643,13 +2647,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn math_block_holds(&self, math: &NodeMathBlock) -> bool {
+    fn math_block_holds(&self, math: &NodeMathBlock, fence_offset: usize) -> bool {
         self.options.extension.math_dollars
             && self.options.extension.math_dollars_block
-            && math.fence_offset <= 3
+            && fence_offset <= 3
             && !math.literal.split(['\r', '\n']).any(|line| {
                 let content = line.trim_start_matches([' ', '\t']);
-                let start = self.prefix.len() + math.fence_offset;
+                let start = self.prefix.len() + fence_offset;
                 let end =
                     line[..line.len() - content.len()]
                         .bytes()
@@ -2657,7 +2661,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                             b'\t' => column + TAB_STOP - column % TAB_STOP,
                             _ => column + 1,
                         });
-                math.fence_offset + end - start <= 3 && is_math_block_fence(content)
+                fence_offset + end - start <= 3 && is_math_block_fence(content)
             })
     }
 
