@@ -1741,9 +1741,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn needs_punctuation_before(&self, node: Node<'a>) -> bool {
-        self.writes_stars(node)
-            && (self.emphasis_delimiter(node, node_matches!(node, NodeValue::Strong(..))) == '_'
-                || !is_word_char(self.inner_char(node, End::First)))
+        let underscored = self.writes_stars(node)
+            && self.emphasis_delimiter(node, node_matches!(node, NodeValue::Strong(..))) == '_';
+        underscored
+            || ((self.writes_stars(node) || self.writes_tildes(node))
+                && !is_word_char(self.inner_char(node, End::First)))
+    }
+
+    fn writes_tildes(&self, node: Node<'a>) -> bool {
+        node_matches!(node, NodeValue::Strikethrough(..))
+            && !self.blanks.writes_nothing(node)
+            && !self.edges_strikethrough(node)
     }
 
     fn needs_punctuation_after(&self, node: Node<'a>) -> bool {
@@ -1788,6 +1796,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn format_strikethrough(&mut self, entering: bool) -> fmt::Result {
         if !entering {
             self.strikethrough_depth -= 1;
+            self.last_emphasis = Some((self.node, '~'));
         }
         let nested = self.strikethrough_depth % 2 == 1 && !self.options.extension.subscript;
         write!(self, "{}", if nested { "~" } else { "~~" })?;
