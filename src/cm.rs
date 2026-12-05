@@ -868,6 +868,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
+    fn line_start(&self, node: Node<'a>) -> Option<LineStart> {
+        if self.no_linebreaks {
+            return None;
+        }
+        self.blanks.line_start(node)
+    }
+
+    fn writes_backslash(&self, node: Node<'a>) -> bool {
+        node_matches!(node, NodeValue::LineBreak) && !self.blanks.trails_block(node)
+    }
+
     fn blank_line_follows(&self, block: Node<'a>) -> bool {
         node_matches!(block, NodeValue::Paragraph)
             && !(self.blanks.next_block(block).is_some()
@@ -1272,7 +1283,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_line_break(&mut self, entering: bool, next_is_block: bool) -> fmt::Result {
-        if entering && self.blanks.edges_emphasis(self.node) {
+        if entering && self.blanks.ends_emphasis(self.node) {
             write!(self, "&#10;")?;
         } else if entering {
             if !next_is_block && !self.blanks.trails_block(self.node) {
@@ -1369,12 +1380,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let alone = scanners::html_block_start_7(&first_line_ended).is_some()
             && (first_line.len() < literal.len()
                 || match self.blanks.following_content(node) {
-                    Some(next) => self.blanks.is_line_break(next),
+                    Some(next) => self.blanks.is_line_break(next) && !self.writes_backslash(next),
                     None => !node
                         .parent()
                         .is_some_and(|block| self.blank_line_follows(block)),
                 });
-        let line_start = self.blanks.line_start(node);
+        let line_start = self.line_start(node);
         if matches!(line_start, Some(LineStart::Block)) && (interrupts || alone) {
             return self.output(&literal, false, Escaping::Normal);
         }
@@ -1567,7 +1578,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let line_start = autolink
             .as_deref()
             .filter(|written| scanners::html_block_start(written).is_some())
-            .and_then(|_| self.blanks.line_start(node));
+            .and_then(|_| self.line_start(node));
         match (autolink, line_start) {
             (Some(written), None) if entering => {
                 self.write_str(&written)?;
@@ -2788,8 +2799,11 @@ impl<'a> Blanks<'a> {
     }
 
     fn edges_emphasis(&self, node: Node<'a>) -> bool {
-        self.edges_emphasis_by(node, |node| self.previous_content(node))
-            || self.edges_emphasis_by(node, |node| self.following_content(node))
+        self.edges_emphasis_by(node, |node| self.previous_content(node)) || self.ends_emphasis(node)
+    }
+
+    fn ends_emphasis(&self, node: Node<'a>) -> bool {
+        self.edges_emphasis_by(node, |node| self.following_content(node))
     }
 
     fn edges_emphasis_by(
