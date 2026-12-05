@@ -1008,7 +1008,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let min_width = self.following_html_block_indent(node) + 1;
 
         let marker_width = if parent.list_type == ListType::Bullet {
-            min_width.max(2)
+            if self.bare_bullets(node) == 1 {
+                2
+            } else {
+                min_width.max(2)
+            }
         } else {
             let list_number = if let Some(last_stack) = self.ol_stack.last_mut() {
                 let list_number = *last_stack;
