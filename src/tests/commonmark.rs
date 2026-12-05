@@ -806,6 +806,27 @@ fn commonmark_shortcode_after_footnote_reference_reads_back_alike(input: &str, c
 }
 
 #[cfg(feature = "shortcodes")]
+#[test_case("^[c]:b:_*_\n")]
+#[test_case("^[c]:b:*.d*\n")]
+#[test_case("*.d*^[c]:b:\n")]
+#[test_case("^[c]*:b:*\n")]
+#[test_case("^[c]:b:**:b:**\n")]
+fn commonmark_emoji_shortcode_beside_emphasis_reads_back_alike(input: &str) {
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    options.extension.footnotes = true;
+    options.extension.inline_footnotes = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
+#[cfg(feature = "shortcodes")]
 #[test_case("a\\:smile:b\n", "a\\:smile:b\n")]
 #[test_case("\\:\\:smile:\n", ":\\:smile:\n")]
 #[test_case(":smile\\:\n", "\\:smile:\n")]

@@ -623,14 +623,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 NodeValue::Escaped => next.collect_text().as_bytes().first().copied().unwrap_or(0),
                 NodeValue::CommentInline(_) => b'%',
                 #[cfg(feature = "shortcodes")]
-                NodeValue::ShortCode(nsc) if self.writes_shortcode(nsc) => b':',
+                NodeValue::ShortCode(nsc) if self.writes_shortcode(next, nsc) => b':',
                 _ => 0,
             })
-    }
-
-    #[cfg(feature = "shortcodes")]
-    fn writes_shortcode(&self, nsc: &NodeShortCode) -> bool {
-        self.options.extension.shortcodes && NodeShortCode::resolve(&nsc.code).as_ref() == Some(nsc)
     }
 
     #[cfg(feature = "shortcodes")]
@@ -820,7 +815,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::Link(ref nl) => return self.format_link(node, nl, entering),
             NodeValue::Image(ref nl) => self.format_image(node, nl, entering)?,
             #[cfg(feature = "shortcodes")]
-            NodeValue::ShortCode(ref ne) => self.format_shortcode(ne, entering)?,
+            NodeValue::ShortCode(ref ne) => self.format_shortcode(node, ne, entering)?,
             NodeValue::Table(..) | NodeValue::TableRow(..) if !self.options.extension.table => (),
             NodeValue::TableCell if !self.options.extension.table => {
                 self.format_paragraph(entering)
@@ -2058,8 +2053,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let encoded =
             matches!(end, End::Last) && self.encoded_end.is_some_and(|text| text.same_node(node));
         let c = match node.data().value {
-            NodeValue::Text(..) if encoded => Some(';'),
+            _ if encoded => Some(';'),
             NodeValue::Text(ref literal) => self.flanking_char(literal, end),
+            #[cfg(feature = "shortcodes")]
+            NodeValue::ShortCode(ref ne) if self.writes_shortcode(node, ne) => Some(':'),
+            #[cfg(feature = "shortcodes")]
+            NodeValue::ShortCode(ref ne) => self.flanking_char(&ne.emoji, end),
             NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => end.of(literal),
             _ if self.seen_through(node) => return self.inner_char(node, end),
             _ => None,
@@ -2630,15 +2629,43 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     #[cfg(feature = "shortcodes")]
-    fn format_shortcode(&mut self, ne: &NodeShortCode, entering: bool) -> fmt::Result {
+    fn format_shortcode(
+        &mut self,
+        node: Node<'a>,
+        ne: &NodeShortCode,
+        entering: bool,
+    ) -> fmt::Result {
         if !entering {
             return Ok(());
         }
-        if self.writes_shortcode(ne) && !self.escape_after_footnote_reference {
+        if self.writes_shortcode(node, ne) {
             write!(self, ":{}:", ne.code)
         } else {
-            self.output(&ne.emoji, false, Escaping::Normal)
+            self.format_text(&ne.emoji, node, entering)
         }
+    }
+
+    #[cfg(feature = "shortcodes")]
+    fn writes_shortcode(&self, node: Node<'a>, ne: &NodeShortCode) -> bool {
+        let follows_reference = self.blanks.previous_content(node).is_some_and(|previous| {
+            match previous.data().value {
+                NodeValue::FootnoteReference(ref nfr) => {
+                    self.footnote_reference_label(&nfr.name).is_some()
+                }
+                _ => false,
+            }
+        });
+        self.options.extension.shortcodes
+            && !follows_reference
+            && NodeShortCode::resolve(&ne.code).as_ref() == Some(ne)
+    }
+
+    fn footnote_reference_label(&self, name: &str) -> Option<String> {
+        let extension = &self.options.extension;
+        spanned_footnote_label(name, extension, &self.footnote_spans).filter(|label| {
+            self.footnote_labels
+                .contains(&strings::normalize_label(label, Case::Fold))
+        })
     }
 
     fn format_table(&mut self, entering: bool) {
@@ -2754,12 +2781,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
-        let extension = &self.options.extension;
-        let label = spanned_footnote_label(name, extension, &self.footnote_spans).filter(|label| {
-            self.footnote_labels
-                .contains(&strings::normalize_label(label, Case::Fold))
-        });
-        match label {
+        match self.footnote_reference_label(name) {
             Some(label) => {
                 write!(self, "[^{}]", label)?;
                 self.escape_after_footnote_reference = true;
