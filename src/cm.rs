@@ -885,7 +885,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn text_line_start(&self, node: Node<'a>) -> Option<LineStart> {
         self.blanks
-            .line_start(node, |line_break| self.writes_entity(line_break))
+            .line_start(node, |line_break| self.writes_line_ending(line_break))
+    }
+
+    fn writes_line_ending(&self, line_break: Node<'a>) -> bool {
+        !self.skips_soft_break(line_break) && !self.writes_entity(line_break)
+    }
+
+    fn skips_soft_break(&self, soft_break: Node<'a>) -> bool {
+        !self.options.render.hardbreaks
+            && node_matches!(soft_break, NodeValue::SoftBreak)
+            && self
+                .blanks
+                .led_block(soft_break)
+                .is_some_and(|block| !follows_task_marker(block))
     }
 
     fn writes_entity(&self, line_break: Node<'a>) -> bool {
@@ -1337,11 +1350,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.options.render.hardbreaks {
             return self.format_line_break(entering);
         }
-        let leads = self
-            .blanks
-            .led_block(self.node)
-            .is_some_and(|block| !follows_task_marker(block));
-        if entering && leads {
+        if entering && self.skips_soft_break(self.node) {
             return Ok(());
         }
         if entering {
@@ -3014,23 +3023,27 @@ impl<'a> Blanks<'a> {
     fn line_start(
         &self,
         node: Node<'a>,
-        writes_entity: impl Fn(Node<'a>) -> bool,
+        writes_line_ending: impl Fn(Node<'a>) -> bool,
     ) -> Option<LineStart> {
         let mut preceding = node
             .preceding_siblings()
             .skip(1)
             .filter(|&previous| !self.is_empty(previous));
+        let previous = preceding.next();
+        if previous.is_some_and(|previous| !self.is_line_break(previous)) {
+            return None;
+        }
         let in_block = node
             .parent()
             .is_some_and(|parent| parent.data().value.block());
-        match preceding.next() {
-            Some(previous) if !self.is_line_break(previous) => None,
-            Some(_) if preceding.any(|previous| !self.is_line_break(previous)) => {
-                Some(LineStart::Continuation)
-            }
-            Some(previous) if !in_block => (!(is_line_break(previous) && writes_entity(previous)))
-                .then_some(LineStart::Continuation),
-            _ => in_block.then_some(LineStart::Block),
+        let ends_line = previous
+            .into_iter()
+            .chain(preceding)
+            .any(|previous| !is_line_break(previous) || writes_line_ending(previous));
+        if ends_line {
+            Some(LineStart::Continuation)
+        } else {
+            in_block.then_some(LineStart::Block)
         }
     }
 
