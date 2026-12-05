@@ -3542,7 +3542,7 @@ impl<'a> Blanks<'a> {
             match inner.parent() {
                 Some(parent) if is_emphasis_delimiter_node(&parent.data().value) => {
                     if self.breaks(parent).is_none() {
-                        return true;
+                        return !node_matches!(parent, NodeValue::SpoileredText);
                     }
                     inner = parent;
                 }

@@ -730,6 +730,15 @@ fn commonmark_flanking_of_highlight_and_insert_reads_back_alike(input: &str, cm:
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("||\n/\\\n||\n", "||\n/\\\n||\n")]
+#[test_case("||w\\\n||_\n", "||w\\\n||\\_\n")]
+fn commonmark_line_breaks_edging_spoilers_read_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.spoiler = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]
