@@ -90,6 +90,13 @@ where
 
     fn reclaim(&mut self, child: Parser<'a, 'o, 'c, 'd>, fragments: &[Fragment<'_>]) {
         self.refmap = child.refmap;
+        self.link_ref_defs
+            .extend(child.link_ref_defs.into_iter().map(|mut group| {
+                for def in &mut group.defs {
+                    def.sourcepos = remap_sourcepos(def.sourcepos, fragments);
+                }
+                group
+            }));
         self.autocompleted_cells = child.autocompleted_cells;
         self.cell_line_ends.extend(
             child
@@ -103,14 +110,23 @@ where
     }
 }
 
+fn remap_position(lc: LineColumn, fragments: &[Fragment<'_>]) -> LineColumn {
+    let fragment = &fragments[lc.line - 1];
+    LineColumn {
+        line: fragment.line,
+        column: fragment.byte + lc.column,
+    }
+}
+
+fn remap_sourcepos(sourcepos: Sourcepos, fragments: &[Fragment<'_>]) -> Sourcepos {
+    Sourcepos {
+        start: remap_position(sourcepos.start, fragments),
+        end: remap_position(sourcepos.end, fragments),
+    }
+}
+
 fn remap(container: Node<'_>, fragments: &[Fragment<'_>]) {
-    let at = |lc: LineColumn| {
-        let fragment = &fragments[lc.line - 1];
-        LineColumn {
-            line: fragment.line,
-            column: fragment.byte + lc.column,
-        }
-    };
+    let at = |lc: LineColumn| remap_position(lc, fragments);
 
     for node in container.descendants().skip(1) {
         let mut ast = node.data_mut();
@@ -124,10 +140,7 @@ fn remap(container: Node<'_>, fragments: &[Fragment<'_>]) {
                 *position = at(*position);
             }
         }
-        ast.sourcepos = Sourcepos {
-            start: at(ast.sourcepos.start),
-            end: at(ast.sourcepos.end),
-        };
+        ast.sourcepos = remap_sourcepos(ast.sourcepos, fragments);
     }
 }
 

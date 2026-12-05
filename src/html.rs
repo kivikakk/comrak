@@ -387,6 +387,7 @@ pub fn format_node_default<T>(
         NodeValue::Strong(..) => render_strong(context, node, entering),
         NodeValue::Text(ref literal) => render_text(context, entering, literal),
         NodeValue::ThematicBreak(..) => render_thematic_break(context, node, entering),
+        NodeValue::LinkReferenceDefinition(_) => Ok(ChildRendering::Skip),
 
         // GFM
         NodeValue::FootnoteDefinition(ref nfd) => {

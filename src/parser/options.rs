@@ -1052,6 +1052,35 @@ pub struct Parse<'c> {
     #[cfg_attr(feature = "bon", builder(default))]
     pub leave_footnote_definitions: bool,
 
+    /// Leave link reference definitions in place in the document tree,
+    /// rather than removing them.
+    ///
+    /// ```rust
+    /// # use comrak::{Arena, parse_document, Node, Options};
+    /// let mut options = Options::default();
+    /// let arena = Arena::new();
+    /// let input = "[comrak]: https://comrak.ee\n\nSee [comrak].\n";
+    ///
+    /// fn node_kinds<'a>(doc: Node<'a>) -> Vec<&'static str> {
+    ///   doc.descendants().map(|n| n.data().value.xml_node_name()).collect()
+    /// }
+    ///
+    /// let root = parse_document(&arena, input, &options);
+    /// assert_eq!(
+    ///   node_kinds(root),
+    ///   &["document", "paragraph", "text", "link", "text", "text"],
+    /// );
+    ///
+    /// options.parse.leave_link_reference_definitions = true;
+    /// let root = parse_document(&arena, input, &options);
+    /// assert_eq!(
+    ///   node_kinds(root),
+    ///   &["document", "link_reference_definition", "paragraph", "text", "link", "text", "text"],
+    /// );
+    /// ```
+    #[cfg_attr(feature = "bon", builder(default))]
+    pub leave_link_reference_definitions: bool,
+
     /// Leave escaped characters in an `Escaped` node in the document tree.
     ///
     /// ```rust

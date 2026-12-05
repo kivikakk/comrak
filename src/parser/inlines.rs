@@ -234,6 +234,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             NodeValue::Link(Box::new(NodeLink {
                 url: strings::clean_autolink(url, kind).into(),
                 title: String::new(),
+                reference: None,
             })),
             start_column,
             end_column,
@@ -1903,6 +1904,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                         is_image,
                         url.into(),
                         title.into(),
+                        None,
                         after_link_text_pos,
                         parent_line_offsets,
                     );
@@ -1960,6 +1962,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                 is_image,
                 reff.url,
                 reff.title,
+                Some(normalized_lab),
                 after_link_text_pos,
                 parent_line_offsets,
             );
@@ -2010,12 +2013,17 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         is_image: bool,
         url: String,
         title: String,
+        reference: Option<String>,
         after_link_text_pos: usize,
         parent_line_offsets: &[usize],
     ) {
         let last = self.brackets.pop().unwrap();
 
-        let nl = NodeLink { url, title };
+        let nl = NodeLink {
+            url,
+            title,
+            reference,
+        };
         let inl = make_inline(
             self.arena,
             if is_image {

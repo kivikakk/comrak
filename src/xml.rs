@@ -246,6 +246,15 @@ impl<'o, 'c> XmlFormatter<'o, 'c> {
                     self.escape(&nl.title)?;
                     self.output.write_str("\"")?;
                 }
+                NodeValue::LinkReferenceDefinition(ref nlrd) => {
+                    self.output.write_str(" label=\"")?;
+                    self.escape(&nlrd.label)?;
+                    self.output.write_str("\" destination=\"")?;
+                    self.escape(&nlrd.url)?;
+                    self.output.write_str("\" title=\"")?;
+                    self.escape(&nlrd.title)?;
+                    self.output.write_str("\"")?;
+                }
                 NodeValue::Table(..) => {
                     // noop
                 }

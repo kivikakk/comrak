@@ -552,6 +552,11 @@ after"#,
 
 const BLOCK_ID: TestCase = (&[sourcepos!((1:7-1:10))], "hello ^abc\n");
 
+const LINK_REFERENCE_DEFINITION: TestCase = (
+    &[sourcepos!((1:3-3:9)), sourcepos!((5:3-5:9))],
+    "- [a]:\n  /url\n  'title'\n\n> [b]: /c\n",
+);
+
 const COMMENT_INLINE: TestCase = (&[sourcepos!((1:3-1:8))], "x %%aa%% tail");
 
 const MULTILINE_COMMENT: TestCase = (&[sourcepos!((1:1-2:4))], "%%\naa%%bb");
@@ -586,6 +591,7 @@ fn node_values() -> HashMap<NodeValueDiscriminants, TestCase> {
                 Paragraph => PARAGRAPH,
                 Heading => HEADING,
                 ThematicBreak => THEMATIC_BREAK,
+                LinkReferenceDefinition => LINK_REFERENCE_DEFINITION,
                 FootnoteDefinition => FOOTNOTE_DEFINITION,
                 FootnoteReference => FOOTNOTE_REFERENCE,
                 #[cfg(feature = "shortcodes")]
@@ -669,6 +675,7 @@ fn sourcepos() {
     options.extension.subtext = true;
     options.extension.block_directive = true;
     options.extension.ofm_comments = true;
+    options.parse.leave_link_reference_definitions = true;
     #[cfg(feature = "phoenix_heex")]
     {
         options.extension.phoenix_heex = true;

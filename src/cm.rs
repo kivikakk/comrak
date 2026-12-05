@@ -14,8 +14,9 @@ use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace, isspace_cha
 use crate::entity;
 use crate::nodes::{
     AstNode, CalloutFold, ESCAPED_TAGS, ListDelimType, ListType, Node, NodeAlert,
-    NodeBlockDirective, NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeList,
-    NodeMath, NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
+    NodeBlockDirective, NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink,
+    NodeLinkReferenceDefinition, NodeList, NodeMath, NodeMathBlock, NodeTaskItem, NodeValue,
+    NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
@@ -676,6 +677,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             #[cfg(feature = "phoenix_heex")]
             NodeValue::HeexBlock(ref nhb) => self.format_heex_block(nhb, entering)?,
             NodeValue::ThematicBreak(..) => self.format_thematic_break(entering)?,
+            NodeValue::LinkReferenceDefinition(ref nlrd) => {
+                self.format_link_reference_definition(node, nlrd, entering)?
+            }
             NodeValue::Paragraph => self.format_paragraph(entering),
             NodeValue::Text(ref literal) => self.format_text(literal, node, entering)?,
             NodeValue::LineBreak => self.format_line_break(entering, next_is_block)?,
@@ -1086,6 +1090,33 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             self.blankline();
             write!(self, "-----")?;
+            self.blankline();
+        }
+        Ok(())
+    }
+
+    fn format_link_reference_definition(
+        &mut self,
+        node: Node<'a>,
+        nlrd: &NodeLinkReferenceDefinition,
+        entering: bool,
+    ) -> fmt::Result {
+        if entering {
+            if node.previous_sibling().is_some_and(absorbs_following_line) {
+                self.in_tight_list_item = false;
+                self.blankline();
+            }
+            write!(self, "[{}]: ", nlrd.label)?;
+            if nlrd.url.is_empty() {
+                write!(self, "<>")?;
+            } else {
+                self.output(&nlrd.url, false, Escaping::Url)?;
+            }
+            if !nlrd.title.is_empty() {
+                write!(self, " \"")?;
+                self.output(&nlrd.title, false, Escaping::Title)?;
+                write!(self, "\"")?;
+            }
             self.blankline();
         }
         Ok(())
@@ -2453,6 +2484,14 @@ fn ends_line(node: Node<'_>) -> bool {
         #[cfg(feature = "phoenix_heex")]
         NodeValue::HeexInline(ref literal) => literal.contains(['\r', '\n']),
         _ => false,
+    }
+}
+
+fn absorbs_following_line(node: Node<'_>) -> bool {
+    match node.data().value {
+        NodeValue::Paragraph | NodeValue::Table(..) => true,
+        NodeValue::HtmlBlock(ref nhb) => nhb.block_type >= 6,
+        _ => node.last_child().is_some_and(absorbs_following_line),
     }
 }
 

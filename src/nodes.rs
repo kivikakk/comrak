@@ -9,6 +9,7 @@ use crate::ctype::isspace;
 pub use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock};
 #[cfg(feature = "shortcodes")]
 pub use crate::parser::shortcodes::NodeShortCode;
+use crate::strings::{self, Case};
 use crate::{arena_tree, options::AlertStyleType};
 
 /// Shorthand for checking if a node's value matches the given expression.
@@ -85,7 +86,7 @@ pub enum NodeValue {
     /// Non-Markdown front matter.  Treated as an opaque blob.
     FrontMatter(String),
 
-    /// **Block**. A [block quote](https://github.github.com/gfm/#block-quotes).  Contains other
+    /// **Block**. A [block quote](https://spec.commonmark.org/0.31.2/#block-quotes).  Contains other
     /// **blocks**.
     ///
     /// ```markdown
@@ -93,8 +94,8 @@ pub enum NodeValue {
     /// ```
     BlockQuote,
 
-    /// **Block**.  A [list](https://github.github.com/gfm/#lists).  Contains
-    /// [list items](https://github.github.com/gfm/#list-items).
+    /// **Block**.  A [list](https://spec.commonmark.org/0.31.2/#lists).  Contains
+    /// [list items](https://spec.commonmark.org/0.31.2/#list-items).
     ///
     /// ```markdown
     /// * An unordered list
@@ -105,7 +106,7 @@ pub enum NodeValue {
     /// ```
     List(NodeList),
 
-    /// **Block**.  A [list item](https://github.github.com/gfm/#list-items).  Contains other
+    /// **Block**.  A [list item](https://spec.commonmark.org/0.31.2/#list-items).  Contains other
     /// **blocks**.
     Item(NodeList),
 
@@ -134,12 +135,12 @@ pub enum NodeValue {
     /// **Block**. Details of an item in a definition list.
     DescriptionDetails,
 
-    /// **Block**. A code block; may be [fenced](https://github.github.com/gfm/#fenced-code-blocks)
-    /// or [indented](https://github.github.com/gfm/#indented-code-blocks).  Contains raw text
+    /// **Block**. A code block; may be [fenced](https://spec.commonmark.org/0.31.2/#fenced-code-blocks)
+    /// or [indented](https://spec.commonmark.org/0.31.2/#indented-code-blocks).  Contains raw text
     /// which is not parsed as Markdown, although is HTML escaped.
     CodeBlock(Box<NodeCodeBlock>),
 
-    /// **Block**. A [HTML block](https://github.github.com/gfm/#html-blocks).  Contains raw text
+    /// **Block**. A [HTML block](https://spec.commonmark.org/0.31.2/#html-blocks).  Contains raw text
     /// which is neither parsed as Markdown nor HTML escaped.
     HtmlBlock(NodeHtmlBlock),
 
@@ -148,17 +149,21 @@ pub enum NodeValue {
     /// which is neither parsed as Markdown nor HTML escaped.
     HeexBlock(Box<NodeHeexBlock>),
 
-    /// **Block**. A [paragraph](https://github.github.com/gfm/#paragraphs).  Contains **inlines**.
+    /// **Block**. A [paragraph](https://spec.commonmark.org/0.31.2/#paragraphs).  Contains **inlines**.
     Paragraph,
 
-    /// **Block**. A heading; may be an [ATX heading](https://github.github.com/gfm/#atx-headings)
-    /// or a [setext heading](https://github.github.com/gfm/#setext-headings). Contains
+    /// **Block**. A heading; may be an [ATX heading](https://spec.commonmark.org/0.31.2/#atx-headings)
+    /// or a [setext heading](https://spec.commonmark.org/0.31.2/#setext-headings). Contains
     /// **inlines**.
     Heading(NodeHeading),
 
-    /// **Block**. A [thematic break](https://github.github.com/gfm/#thematic-breaks).  Has no
+    /// **Block**. A [thematic break](https://spec.commonmark.org/0.31.2/#thematic-breaks).  Has no
     /// children.
     ThematicBreak(NodeThematicBreak),
+
+    /// **Block**. A [link reference definition](https://spec.commonmark.org/0.31.2/#link-reference-definitions).
+    /// Has no children.  Only parsed into an AST with `parse.leave_link_reference_definitions`.
+    LinkReferenceDefinition(Box<NodeLinkReferenceDefinition>),
 
     /// **Block**. A footnote definition.  The `String` is the footnote's name.
     /// Contains other **blocks**.
@@ -186,7 +191,7 @@ pub enum NodeValue {
     /// **Block**. A cell in a grid table row.  Contains **blocks**.
     GridTableCell(NodeGridTableCell),
 
-    /// **Inline**.  [Textual content](https://github.github.com/gfm/#textual-content).  All text
+    /// **Inline**.  [Textual content](https://spec.commonmark.org/0.31.2/#textual-content).  All text
     /// in a document will be contained in a `Text` node.
     Text(Cow<'static, str>),
 
@@ -195,18 +200,18 @@ pub enum NodeValue {
     /// `None` if the item is unchecked.
     TaskItem(NodeTaskItem),
 
-    /// **Inline**.  A [soft line break](https://github.github.com/gfm/#soft-line-breaks).  If
+    /// **Inline**.  A [soft line break](https://spec.commonmark.org/0.31.2/#soft-line-breaks).  If
     /// the `hardbreaks` option is set in `Options` during formatting, it will be formatted
     /// as a `LineBreak`.
     SoftBreak,
 
-    /// **Inline**.  A [hard line break](https://github.github.com/gfm/#hard-line-breaks).
+    /// **Inline**.  A [hard line break](https://spec.commonmark.org/0.31.2/#hard-line-breaks).
     LineBreak,
 
-    /// **Inline**.  A [code span](https://github.github.com/gfm/#code-spans).
+    /// **Inline**.  A [code span](https://spec.commonmark.org/0.31.2/#code-spans).
     Code(NodeCode),
 
-    /// **Inline**.  [Raw HTML](https://github.github.com/gfm/#raw-html) contained inline.
+    /// **Inline**.  [Raw HTML](https://spec.commonmark.org/0.31.2/#raw-html) contained inline.
     HtmlInline(String),
 
     #[cfg(feature = "phoenix_heex")]
@@ -218,11 +223,11 @@ pub enum NodeValue {
     /// HTML output. It can only be created programmatically, and is never parsed from input.
     Raw(String),
 
-    /// **Inline**.  [Emphasized](https://github.github.com/gfm/#emphasis-and-strong-emphasis)
+    /// **Inline**.  [Emphasized](https://spec.commonmark.org/0.31.2/#emphasis-and-strong-emphasis)
     /// text.
     Emph(NodeEmph),
 
-    /// **Inline**.  [Strong](https://github.github.com/gfm/#emphasis-and-strong-emphasis) text.
+    /// **Inline**.  [Strong](https://spec.commonmark.org/0.31.2/#emphasis-and-strong-emphasis) text.
     Strong(NodeStrong),
 
     /// **Inline**.  [Strikethrough](https://github.github.com/gfm/#strikethrough-extension-) text
@@ -238,11 +243,11 @@ pub enum NodeValue {
     /// **Inline**.  Superscript.  Enabled with `superscript` option.
     Superscript,
 
-    /// **Inline**.  A [link](https://github.github.com/gfm/#links) to some URL, with possible
+    /// **Inline**.  A [link](https://spec.commonmark.org/0.31.2/#links) to some URL, with possible
     /// title.
     Link(Box<NodeLink>),
 
-    /// **Inline**.  An [image](https://github.github.com/gfm/#images).
+    /// **Inline**.  An [image](https://spec.commonmark.org/0.31.2/#images).
     Image(Box<NodeLink>),
 
     /// **Inline**.  A footnote reference.
@@ -269,7 +274,7 @@ pub enum NodeValue {
     /// parsed as Markdown, although is HTML escaped.
     MathBlock(Box<NodeMathBlock>),
 
-    /// **Block**. A [multiline block quote](https://github.github.com/gfm/#block-quotes).  Spans multiple
+    /// **Block**. A [multiline block quote](https://spec.commonmark.org/0.31.2/#block-quotes).  Spans multiple
     /// lines and contains other **blocks**.
     ///
     /// ```markdown
@@ -282,7 +287,7 @@ pub enum NodeValue {
     /// ```
     MultilineBlockQuote(NodeMultilineBlockQuote),
 
-    /// **Inline**.  A character that has been [escaped](https://github.github.com/gfm/#backslash-escapes)
+    /// **Inline**.  A character that has been [escaped](https://spec.commonmark.org/0.31.2/#backslash-escapes)
     ///
     /// Included in the document tree only if the `escaped_char_spans` [parse
     /// option](crate::options::ParseBuilder::escaped_char_spans) and/or [render
@@ -568,7 +573,7 @@ impl NodeTaskItem {
     }
 }
 
-/// An inline [code span](https://github.github.com/gfm/#code-spans).
+/// An inline [code span](https://spec.commonmark.org/0.31.2/#code-spans).
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
@@ -606,12 +611,47 @@ pub struct NodeLink {
     /// Note this field is used for the `title` attribute by the HTML formatter even for images;
     /// `alt` text is supplied in the image inline text.
     pub title: String,
+
+    /// The case-folded reference label used to resolve this link's URL
+    /// and title, if any.
+    pub reference: Option<String>,
 }
 
 impl NodeLink {
     /// Create a new `NodeLink` with the given URL and title.
     pub fn new(url: impl Into<String>, title: impl Into<String>) -> Self {
         NodeLink {
+            url: url.into(),
+            title: title.into(),
+            reference: None,
+        }
+    }
+}
+
+/// The details of a link reference definition.
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct NodeLinkReferenceDefinition {
+    /// The label; whitespace is trimmed and collapsed.
+    pub label: String,
+
+    /// The case-normalised label, used for matching with links.
+    pub normalized_label: String,
+
+    /// The URL.
+    pub url: String,
+
+    /// The title.
+    pub title: String,
+}
+
+impl NodeLinkReferenceDefinition {
+    /// Create a new `NodeLinkReferenceDefinition` with the given label, URL and title.
+    pub fn new(label: &str, url: impl Into<String>, title: impl Into<String>) -> Self {
+        NodeLinkReferenceDefinition {
+            label: strings::normalize_label(label, Case::Preserve),
+            normalized_label: strings::normalize_label(label, Case::Fold),
             url: url.into(),
             title: title.into(),
         }
@@ -664,7 +704,7 @@ pub struct NodeList {
     #[cfg_attr(feature = "serde", serde(with = "ascii_char"))]
     pub bullet_char: u8,
 
-    /// Whether the list is [tight](https://github.github.com/gfm/#tight), i.e. whether the
+    /// Whether the list is [tight](https://spec.commonmark.org/0.31.2/#tight), i.e. whether the
     /// paragraphs are wrapped in `<p>` tags when formatted as HTML.
     pub tight: bool,
 
@@ -706,7 +746,7 @@ pub struct NodeDescriptionItem {
     /// Number of characters between the start of the list marker and the item text (including the list marker(s)).
     pub padding: usize,
 
-    /// Whether the list is [tight](https://github.github.com/gfm/#tight), i.e. whether the
+    /// Whether the list is [tight](https://spec.commonmark.org/0.31.2/#tight), i.e. whether the
     /// paragraphs are wrapped in `<p>` tags when formatted as HTML.
     pub tight: bool,
 }
@@ -772,7 +812,7 @@ pub struct NodeCodeBlock {
     /// For fenced code blocks, the indentation level of the code within the block.
     pub fence_offset: usize,
 
-    /// For fenced code blocks, the [info string](https://github.github.com/gfm/#info-string) after
+    /// For fenced code blocks, the [info string](https://spec.commonmark.org/0.31.2/#info-string) after
     /// the opening fence, if any.
     pub info: String,
 
@@ -1296,6 +1336,7 @@ impl NodeValue {
             | NodeValue::Paragraph
             | NodeValue::Heading(..)
             | NodeValue::ThematicBreak(..)
+            | NodeValue::LinkReferenceDefinition(_)
             | NodeValue::Table(..)
             | NodeValue::TableRow(..)
             | NodeValue::TableCell
@@ -1369,6 +1410,7 @@ impl NodeValue {
             NodeValue::Paragraph => "paragraph",
             NodeValue::Heading(..) => "heading",
             NodeValue::ThematicBreak(..) => "thematic_break",
+            NodeValue::LinkReferenceDefinition(_) => "link_reference_definition",
             NodeValue::Table(..) => "table",
             NodeValue::TableRow(NodeTableRow { header: true }) => "table_header",
             NodeValue::TableRow(NodeTableRow { header: false }) => "table_row",
@@ -1718,7 +1760,10 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
                 child.block() && !matches!(*child, NodeValue::Item(..) | NodeValue::TaskItem(..))
             }
             NodeValue::List(..) => matches!(*child, NodeValue::Item(..) | NodeValue::TaskItem(..)),
-            NodeValue::DescriptionList => matches!(*child, NodeValue::DescriptionItem(_)),
+            NodeValue::DescriptionList => matches!(
+                *child,
+                NodeValue::DescriptionItem(_) | NodeValue::LinkReferenceDefinition(_)
+            ),
             NodeValue::DescriptionItem(_) => matches!(
                 *child,
                 NodeValue::DescriptionTerm | NodeValue::DescriptionDetails
@@ -1812,6 +1857,7 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
             | NodeValue::CodeBlock(_)
             | NodeValue::HtmlBlock(_)
             | NodeValue::ThematicBreak(..)
+            | NodeValue::LinkReferenceDefinition(_)
             | NodeValue::Text(_)
             | NodeValue::SoftBreak
             | NodeValue::LineBreak

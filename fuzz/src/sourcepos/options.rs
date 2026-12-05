@@ -81,6 +81,9 @@ pub const TOGGLES: &[Toggle] = &[
         o.parse.leave_footnote_definitions = true;
     }),
     ("escaped_char_spans", |o| o.parse.escaped_char_spans = true),
+    ("leave_link_reference_definitions", |o| {
+        o.parse.leave_link_reference_definitions = true
+    }),
     ("front_matter", |o| {
         o.extension.front_matter_delimiter = Some("---".to_string())
     }),
@@ -97,6 +100,7 @@ pub const COMPOSITES: &[(&str, &[&str])] = &[
             "tasklist",
             "footnotes",
             "leave_footnote_definitions",
+            "leave_link_reference_definitions",
         ],
     ),
     (
@@ -128,6 +132,7 @@ pub const COMPOSITES: &[(&str, &[&str])] = &[
             "block_directive",
             "smart",
             "leave_footnote_definitions",
+            "leave_link_reference_definitions",
             "escaped_char_spans",
         ],
     ),
@@ -166,6 +171,7 @@ pub const COMPOSITES: &[(&str, &[&str])] = &[
             "description_lists",
             "footnotes",
             "leave_footnote_definitions",
+            "leave_link_reference_definitions",
             "table",
             "grid_table",
             "tasklist",
