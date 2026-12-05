@@ -1775,7 +1775,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
-        self.write_inline_markup(node, literal, false)
+        let opens_block = opens_heex_tag(&self.options.extension, literal);
+        self.write_inline_markup(node, literal, opens_block)
     }
 
     fn markup_line_start(&self, node: Node<'a>) -> Option<LineStart> {

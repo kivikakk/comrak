@@ -3134,6 +3134,27 @@ fn heex_inline_opening_paragraph_stays_out_of_block(literal: &str, cm: &str) {
 
 #[cfg(feature = "phoenix_heex")]
 #[test]
+fn html_inline_opening_paragraph_stays_out_of_heex_block() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            node(&arena, NodeValue::HtmlInline("<L b={>".to_string())),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<L b=\\{\\>c\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
 fn heex_closing_tag_alone_on_opening_line_stays_out_of_html_block() {
     let arena = Arena::new();
     let mut options = Options::default();
