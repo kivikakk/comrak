@@ -692,6 +692,18 @@ fn commonmark_emphasis_beside_strikethrough_reads_back_alike(input: &str, cm: &s
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("[^a\\b]: x\n\n[^a\\b]\n", "[^a\\b]\n\n[^a\\b]:\n    x\n")]
+#[test_case("[^a\\[b]: x\n\n[^a\\[b]\n", "[^a\\[b]\n\n[^a\\[b]:\n    x\n")]
+#[test_case("[^a`b]: x\n\n[^a`b]\n", "[^a`b]\n\n[^a`b]:\n    x\n")]
+#[test_case("[^<?]: x\n\n[^<?] a\n", "[^<?] a\n\n[^<?]:\n    x\n")]
+#[test_case("[^`a]:\n\n[^`a]>\n", "[^`a]\\>\n\n[^`a]:\n")]
+fn commonmark_footnote_name_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]

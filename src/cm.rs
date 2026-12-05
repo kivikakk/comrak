@@ -187,6 +187,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     width: usize,
     footnote_ix: u32,
     footnote_labels: HashSet<String>,
+    footnote_spans: [HashSet<String>; 4],
     directive_fences: HashMap<*const AstNode<'a>, usize>,
     blanks: Blanks<'a>,
     links_holding_links: HashSet<*const AstNode<'a>>,
@@ -220,6 +221,11 @@ impl Write for CommonMarkFormatter<'_, '_, '_, '_> {
 impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn new(node: Node<'a>, options: &'o Options<'c>, output: &'w mut dyn Write) -> Self {
         let (links_holding_links, encoded_autolinks) = links_holding_links(node);
+        let footnote_spans = if options.extension.footnotes {
+            spanned_footnote_names(node)
+        } else {
+            Default::default()
+        };
         CommonMarkFormatter {
             node,
             options,
@@ -249,10 +255,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             width: options.render.width,
             footnote_ix: 0,
             footnote_labels: if options.extension.footnotes {
-                written_footnote_labels(node, &options.extension)
+                written_footnote_labels(node, &options.extension, &footnote_spans)
             } else {
                 HashSet::new()
             },
+            footnote_spans,
             directive_fences: if options.extension.block_directive {
                 directive_fences(node)
             } else {
@@ -2200,8 +2207,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         name: &str,
         entering: bool,
     ) -> fmt::Result {
-        let Some(label) = written_footnote_definition_label(node, name, &self.options.extension)
-        else {
+        let Some(label) = written_footnote_definition_label(
+            node,
+            name,
+            &self.options.extension,
+            &self.footnote_spans,
+        ) else {
             return Ok(());
         };
         if entering {
@@ -2219,7 +2230,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
-        let label = footnote_label(name, &self.options.extension).filter(|label| {
+        let extension = &self.options.extension;
+        let label = spanned_footnote_label(name, extension, &self.footnote_spans).filter(|label| {
             self.footnote_labels
                 .contains(&strings::normalize_label(label, Case::Fold))
         });
@@ -2889,19 +2901,32 @@ fn multiline_comment_holds(literal: &str) -> bool {
     !first_line.contains('%') && !literal.contains("%%") && !literal.ends_with('%')
 }
 
-fn footnote_label(name: &str, extension: &Extension) -> Option<String> {
+fn footnote_label(name: &str, extension: &Extension, spans: [bool; 4]) -> Option<String> {
     if name.is_empty() || name.contains(']') {
         return None;
     }
-    let escape_backticks = !backtick_runs_pair(name);
+    let [angle_spans, backtick_spans, dollar_spans, percent_spans] = spans;
+    let escape_backticks = backtick_spans && !backtick_runs_pair(name);
     let mut label = String::with_capacity(name.len());
-    for (i, c) in name.char_indices() {
+    let mut chars = name.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let escaped = match chars.peek() {
+            Some(&(_, next)) if c == '\\' && next.is_ascii_punctuation() => Some(next),
+            _ => None,
+        };
+        if let Some(next) = escaped {
+            label.push('\\');
+            label.push(next);
+            chars.next();
+            continue;
+        }
         let escape = match c {
-            '[' | '\\' => true,
-            '<' => phoenix_heex(extension) || angle_may_span(&name[i + 1..]),
+            '[' => true,
+            '\\' => chars.peek().is_none(),
+            '<' => angle_spans && (phoenix_heex(extension) || angle_may_span(&name[i + 1..])),
             '`' => escape_backticks,
-            '$' => extension.math_dollars || extension.math_code,
-            '%' => extension.ofm_comments,
+            '$' => dollar_spans && (extension.math_dollars || extension.math_code),
+            '%' => percent_spans && extension.ofm_comments,
             '{' | '}' => phoenix_heex(extension),
             _ => false,
         };
@@ -2945,12 +2970,58 @@ fn backtick_runs_pair(s: &str) -> bool {
     true
 }
 
-fn written_footnote_labels(node: Node<'_>, extension: &Extension) -> HashSet<String> {
+const SPAN_OPENERS: [char; 4] = ['<', '`', '$', '%'];
+
+const SPAN_CLOSERS: [char; 4] = ['>', '`', '$', '%'];
+
+fn spanned_footnote_names(node: Node<'_>) -> [HashSet<String>; 4] {
+    let root = node.ancestors().last().unwrap();
+    let mut spanned: [HashSet<String>; 4] = Default::default();
+    let mut pending: [Vec<String>; 4] = Default::default();
+    for node in root.descendants() {
+        let closers = match node.data().value {
+            ref value if value.block() => {
+                pending.iter_mut().for_each(Vec::clear);
+                continue;
+            }
+            NodeValue::Text(ref literal) => SPAN_CLOSERS.map(|c| literal.contains(c)),
+            NodeValue::FootnoteReference(ref nfr) => SPAN_CLOSERS.map(|c| nfr.name.contains(c)),
+            NodeValue::SoftBreak
+            | NodeValue::LineBreak
+            | NodeValue::Emph(..)
+            | NodeValue::Strong(..)
+            | NodeValue::Strikethrough(..) => continue,
+            _ => [true; 4],
+        };
+        for (i, _) in closers.iter().enumerate().filter(|&(_, &closes)| closes) {
+            spanned[i].extend(pending[i].drain(..));
+        }
+        if let NodeValue::FootnoteReference(ref nfr) = node.data().value
+            && nfr.name.contains(SPAN_OPENERS)
+        {
+            let name = strings::normalize_label(&nfr.name, Case::Fold);
+            for (i, &closes) in closers.iter().enumerate() {
+                if closes && SPAN_CLOSERS[i] != '`' {
+                    spanned[i].insert(name.clone());
+                } else {
+                    pending[i].push(name.clone());
+                }
+            }
+        }
+    }
+    spanned
+}
+
+fn written_footnote_labels(
+    node: Node<'_>,
+    extension: &Extension,
+    spanned: &[HashSet<String>; 4],
+) -> HashSet<String> {
     let root = node.ancestors().last().unwrap();
     root.descendants()
         .filter_map(|node| match node.data().value {
             NodeValue::FootnoteDefinition(ref nfd) => {
-                written_footnote_definition_label(node, &nfd.name, extension)
+                written_footnote_definition_label(node, &nfd.name, extension, spanned)
                     .map(|label| strings::normalize_label(&label, Case::Fold))
             }
             _ => None,
@@ -2962,11 +3033,25 @@ fn written_footnote_definition_label(
     node: Node<'_>,
     name: &str,
     extension: &Extension,
+    spanned: &[HashSet<String>; 4],
 ) -> Option<String> {
     if !extension.footnotes || in_callout_title(node, extension) {
         return None;
     }
-    footnote_label(name, extension)
+    spanned_footnote_label(name, extension, spanned)
+}
+
+fn spanned_footnote_label(
+    name: &str,
+    extension: &Extension,
+    spanned: &[HashSet<String>; 4],
+) -> Option<String> {
+    if !name.contains(SPAN_OPENERS) {
+        return footnote_label(name, extension, [false; 4]);
+    }
+    let name_folded = strings::normalize_label(name, Case::Fold);
+    let spans = [0, 1, 2, 3].map(|i| spanned[i].contains(&name_folded));
+    footnote_label(name, extension, spans)
 }
 
 fn callout_header_holds(nc: &NodeCallout, extension: &Extension) -> bool {
