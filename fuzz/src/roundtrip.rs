@@ -97,6 +97,7 @@ impl Reading<'_> {
             flatten_emphasis(self.written);
             flatten_emphasis(self.read);
         }
+        join_math_lines(self.written);
         Some(self.html(options))
     }
 
@@ -173,6 +174,14 @@ fn flatten_emphasis(root: Node<'_>) {
         } else if let NodeValue::Text(ref mut text) = node.data_mut().value {
             text.to_mut()
                 .retain(|c| !matches!(c, '*' | '_' | '~' | '^' | '=' | '+' | '|'));
+        }
+    }
+}
+
+fn join_math_lines(root: Node<'_>) {
+    for node in root.descendants() {
+        if let NodeValue::Math(ref mut math) = node.data_mut().value {
+            math.literal = math.literal.replace("\r\n", " ").replace(['\r', '\n'], " ");
         }
     }
 }
