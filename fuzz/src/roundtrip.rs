@@ -75,10 +75,11 @@ impl Reading<'_> {
 
     pub fn strict_html(&self, options: &Options) -> Option<[String; 2]> {
         let unwritable = opens_with_block_tag(self.written, options)
-            || self
-                .written
-                .descendants()
-                .any(|node| opens_with_tab(node) || precedes_empty_item_tightly(node));
+            || self.written.descendants().any(|node| {
+                opens_with_tab(node)
+                    || precedes_empty_item_tightly(node)
+                    || names_footnote_with_span_opener(node)
+            });
         if unwritable {
             return None;
         }
@@ -177,6 +178,13 @@ fn opens_with_tab(node: Node<'_>) -> bool {
             .chars()
             .take_while(|c| c.is_whitespace())
             .any(|c| c == '\t'),
+        _ => false,
+    }
+}
+
+fn names_footnote_with_span_opener(node: Node<'_>) -> bool {
+    match node.data().value {
+        NodeValue::FootnoteReference(ref reference) => reference.name.contains(['<', '`']),
         _ => false,
     }
 }
@@ -454,6 +462,31 @@ mod tests {
         let options = options();
         let arena = Arena::new();
         let [written, read] = reading(&arena, "  <!a>", "<!a>")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_footnotes_named_with_a_span_opener() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(
+                &arena,
+                "[^`a]: b\n\n[^`a] [c](d)",
+                "[^\\`a] [c](d)\n\n[^\\`a]:\n    b"
+            )
+            .strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_footnotes_named_without_a_span_opener() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "[^a]: b\n\n[^a]", "[^c]: b\n\n[^c]")
             .strict_html(&options)
             .unwrap();
         assert_ne!(read, written);
