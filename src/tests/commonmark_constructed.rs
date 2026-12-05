@@ -1498,6 +1498,34 @@ fn footnote_name_with_whitespace_stays_footnote() {
 }
 
 #[test]
+fn footnote_name_opening_a_span_is_escaped_before_its_closer() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "a<?b`c";
+    let root = footnote_document(
+        &arena,
+        vec![
+            footnote_reference(&arena, name),
+            tree(
+                &arena,
+                NodeValue::Emph(Default::default()),
+                vec![text(&arena, "` ?>")],
+            ),
+        ],
+        name,
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^a\\<?b\\`c]*\\` ?\\>*\n\n[^a\\<?b\\`c]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["footnote_reference", "emph"]);
+}
+
+#[test]
 fn unnamed_footnote_definition_stays_after_open_html_block() {
     let arena = Arena::new();
     let options = footnotes_options();
