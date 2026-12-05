@@ -1869,26 +1869,28 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     #[cfg(feature = "phoenix_heex")]
     fn heex_tag_stays_inline(&self, node: Node<'a>, tag: &str, name: &str) -> bool {
-        let mut closed = scanners::phoenix_self_closing_tag_end(tag).is_some();
+        let mut closed = scanners::phoenix_self_closing_tag_end(tag).is_some()
+            || scanners::phoenix_closing_tag_end(tag, name).is_some();
         for sibling in node.following_siblings().skip(1) {
             if self.blanks.is_empty(sibling) {
                 continue;
             }
+            if closed {
+                return match sibling.data().value {
+                    NodeValue::Text(ref text) if text.trim().is_empty() => continue,
+                    NodeValue::SoftBreak | NodeValue::LineBreak => self.writes_backslash(sibling),
+                    NodeValue::HtmlInline(ref literal) | NodeValue::HeexInline(ref literal) => {
+                        !literal.starts_with(['\r', '\n'])
+                    }
+                    _ => true,
+                };
+            }
             if sibling.descendants().any(ends_line) {
                 return false;
             }
-            match sibling.data().value {
-                NodeValue::HeexInline(ref closer) if !closed => {
-                    closed = scanners::phoenix_block_closing_tag(closer)
-                        .is_some_and(|name_len| &closer[2..2 + name_len] == name);
-                }
-                NodeValue::Text(ref text) if closed => {
-                    if !text.trim().is_empty() {
-                        return true;
-                    }
-                }
-                _ if closed => return true,
-                _ => {}
+            if let NodeValue::HeexInline(ref closer) = sibling.data().value {
+                closed = scanners::phoenix_block_closing_tag(closer)
+                    .is_some_and(|name_len| &closer[2..2 + name_len] == name);
             }
         }
         false
