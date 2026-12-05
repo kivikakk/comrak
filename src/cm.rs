@@ -951,6 +951,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
         let new_len = self.prefix.len() - 2;
         self.prefix.truncate(new_len);
+        let merges = self.node.parent().is_some_and(tight_container)
+            && self.blanks.next_block(self.node).is_some_and(|next| {
+                node_matches!(
+                    next,
+                    NodeValue::BlockQuote
+                        | NodeValue::MultilineBlockQuote(..)
+                        | NodeValue::Alert(..)
+                        | NodeValue::Callout(..)
+                )
+            });
+        if merges {
+            self.need_cr = 1;
+            write!(self, "<!-- end list -->")?;
+        }
         self.blankline();
         Ok(())
     }

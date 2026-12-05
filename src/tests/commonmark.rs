@@ -855,6 +855,25 @@ fn commonmark_block_directive_in_tight_list_reads_back_alike(input: &str, cm: &s
     );
 }
 
+#[test_case(
+    "- >>>\n  >>>\n  >>>\n  a\n- b\n",
+    "- > \n  <!-- end list -->\n  > a\n- b\n"
+)]
+#[test_case(
+    "- >>>\n  a\n  >>>\n  > [!NOTE]\n  > b\n- c\n",
+    "- > a\n  <!-- end list -->\n  > [!NOTE]\n  > b\n- c\n"
+)]
+#[test_case("a\n: >>>\n  >>>\n  >>>\n", "a\n: > \n  <!-- end list -->\n  > \n")]
+#[test_case(">>>\na\n>>>\n>>>\nb\n>>>\n", "> a\n\n> b\n")]
+fn commonmark_adjoining_quotes_in_tight_container_read_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.multiline_block_quotes = true;
+    options.extension.description_lists = true;
+    options.extension.alerts = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case(":::\n%%\na\n", ":::\n\n%%\na\n%%\n:::\n")]
 #[test_case(":::\n%%a\n", ":::\n\n%%a\n%%\n:::\n")]
 #[test_case(":::\n%%\na\n%%\n:::\nb\n", ":::\n\n%%\na\n%%\n:::\n\nb\n")]
