@@ -802,6 +802,17 @@ fn commonmark_block_id_after_lone_form_feed_reads_back_alike(input: &str, cm: &s
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("%%\na\n%%\n# b\n", "%%\na\n%%\n\n# b\n")]
+#[test_case("%%\na\n%%\n- b\n", "%%\na\n%%\n\n- b\n")]
+#[test_case("%%\na\n%%\nb\n", "%%\na\n%%b\n")]
+fn commonmark_block_after_block_comment_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.ofm_comments = true;
+    options.extension.footnotes = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("- [ ]\n  - a\n", "- [ ]\n  - a\n")]
 #[test_case("- [x]\n  - [ ]\n    > a\n", "- [x]\n  - [ ]\n    > a\n")]
 #[test_case("- [ ]\n  ```\n  a\n  ```\n", "- [ ]\n  ```\n  a\n  ```\n")]

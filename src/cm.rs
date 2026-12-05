@@ -886,6 +886,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     if comment.closed || node.next_sibling().is_some() {
                         write!(self, "%%")?;
                     }
+                    let glued = self
+                        .blanks
+                        .next_block(node)
+                        .is_none_or(|next| node_matches!(next, NodeValue::Paragraph));
+                    if !glued {
+                        self.blankline();
+                    }
                 }
             }
         };
