@@ -10,6 +10,12 @@ pub fn options() -> Options<'static> {
     options.extension.autolink = true;
     options.extension.tasklist = true;
     options.extension.footnotes = true;
+    options.extension.superscript = true;
+    options.extension.subscript = true;
+    options.extension.underline = true;
+    options.extension.highlight = true;
+    options.extension.insert = true;
+    options.extension.spoiler = true;
     options
 }
 
@@ -560,6 +566,25 @@ mod tests {
             .strict_html(&options)
             .unwrap();
         assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_the_spans_it_cannot_hold_to_their_form() {
+        let options = options();
+        let arena = Arena::new();
+        for written in ["^^^T^%^", "||\n||T", "![|a|]()", "*a***b**"] {
+            assert_eq!(reading(&arena, written, "c").strict_html(&options), None);
+        }
+    }
+
+    #[test]
+    fn holds_spans_beside_those_it_leaves_out() {
+        let options = options();
+        let arena = Arena::new();
+        for written in ["^T^ ^", "||a\n||T", "![a](b) |c|", "*a* **b**"] {
+            let [written, read] = reading(&arena, written, "c").strict_html(&options).unwrap();
+            assert_ne!(read, written);
+        }
     }
 
     #[test]
