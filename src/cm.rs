@@ -2225,6 +2225,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 scanners::html_block_start(&format!("{}\n", first_line.trim_start())).is_some()
             }
             NodeValue::Heading(ref nh) => !self.writes_setext(nh, block),
+            #[cfg(feature = "phoenix_heex")]
+            NodeValue::HeexBlock(ref nhb) => {
+                let first_line = nhb.literal.split(['\r', '\n']).next().unwrap();
+                matches!(nhb.node, HeexNode::Tag(..))
+                    || !nhb.node.ends_block(first_line.trim_start(), &mut 0)
+            }
             _ => false,
         }
     }
