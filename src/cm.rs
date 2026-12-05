@@ -728,6 +728,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                             }
                             let swallows = match ch.data().value {
                                 NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
+                                NodeValue::FootnoteDefinition(..) => ch
+                                    .reverse_children()
+                                    .find(|&block| !self.blanks.is_empty_paragraph(block))
+                                    .is_some_and(|block| match block.data().value {
+                                        NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
+                                        _ => false,
+                                    }),
                                 _ => false,
                             };
                             if swallows {

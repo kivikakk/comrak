@@ -1765,6 +1765,50 @@ fn unnamed_footnote_definition_stays_out_of_open_html_block() {
 }
 
 #[test]
+fn unnamed_footnote_definition_ending_in_open_html_block_follows_named_definitions() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![footnote_reference(&arena, "a")],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new("")),
+                vec![
+                    node(
+                        &arena,
+                        NodeValue::HtmlBlock(NodeHtmlBlock {
+                            block_type: 4,
+                            literal: "<!X\n".to_string(),
+                        }),
+                    ),
+                    node(&arena, NodeValue::Paragraph),
+                ],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new("a")),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[^a]\n\n[^a]:\n    d\n\n<!X\n");
+
+    assert_kinds(
+        reparsed,
+        &[],
+        &["paragraph", "html_block", "footnote_definition"],
+    );
+}
+
+#[test]
 fn footnote_name_with_paired_backticks_is_kept() {
     let arena = Arena::new();
     let options = footnotes_options();
