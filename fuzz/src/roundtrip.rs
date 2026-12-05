@@ -105,6 +105,7 @@ impl Reading<'_> {
                     || delimits_only_breaks(node)
                     || describes_image_with_escaped_tag(node)
                     || marks_block_without_space(node)
+                    || adjoins_span_of_one_character(node)
             });
         if unwritable {
             return None;
@@ -271,9 +272,22 @@ fn marks_block_without_space(node: Node<'_>) -> bool {
         && !node
             .previous_sibling()
             .is_some_and(|previous| match previous.data().value {
-                NodeValue::Text(ref text) => text.ends_with(char::is_whitespace),
+                NodeValue::Text(ref text) => {
+                    text.ends_with(char::is_whitespace) && !text.trim().is_empty()
+                }
                 _ => false,
             })
+}
+
+fn adjoins_span_of_one_character(node: Node<'_>) -> bool {
+    let one_character = node
+        .first_child()
+        .filter(|child| child.next_sibling().is_none())
+        .is_some_and(|child| match child.data().value {
+            NodeValue::Text(ref text) => text.chars().count() == 1,
+            _ => false,
+        });
+    is_emphasis(node) && one_character && node.next_sibling().is_some_and(is_emphasis)
 }
 
 fn adjoins_emphasis(root: Node<'_>) -> bool {
@@ -677,6 +691,9 @@ mod tests {
             "![|a|]()",
             "*a***b**",
             "_[___$\0\0\0____/[O____",
+            "\u{17}==J==*=\u{1}*",
+            "~~[~~]Sv==A==~~=~~\u{1}=A",
+            "- [ ]  ^8",
         ] {
             assert_eq!(reading(&arena, written, "c").strict_html(&options), None);
         }
@@ -692,6 +709,7 @@ mod tests {
             "![a](b) |c|",
             "*a* **b**",
             "__a__ __b__",
+            "==JK==*=a*",
         ] {
             let [written, read] = reading(&arena, written, "c").strict_html(&options).unwrap();
             assert_ne!(read, written);
