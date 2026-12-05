@@ -669,6 +669,19 @@ fn commonmark_html_block_ending_footnote_reads_back_alike(input: &str, cm: &str)
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("a[^a]\n\n[^a]: x\n\n<pre>\n", "a[^a]\n\n[^a]:\n    x\n\n<pre>\n")]
+#[test_case("[^a]:\n\na[^a]\n<?\n", "a[^a]\n\n[^a]:\n<?\n")]
+#[test_case(
+    "> a[^a]\n>\n> <!--\n\n[^a]: x\n",
+    "> a[^a]\n> \n> <!--\n\n[^a]:\n    x\n"
+)]
+fn commonmark_footnote_after_open_html_block_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]

@@ -659,9 +659,27 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 Phase::Pre => {
                     if self.format_node(node, true)? {
                         stack.push((node, Phase::Post));
+                        let mut definitions = vec![];
                         for ch in node.reverse_children() {
-                            stack.push((ch, Phase::Pre));
+                            if self.options.extension.footnotes
+                                && node_matches!(ch, NodeValue::FootnoteDefinition(..))
+                            {
+                                definitions.push(ch);
+                                continue;
+                            }
+                            let swallows = match ch.data().value {
+                                NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
+                                _ => false,
+                            };
+                            if swallows {
+                                stack.push((ch, Phase::Pre));
+                            }
+                            stack.extend(definitions.drain(..).map(|d| (d, Phase::Pre)));
+                            if !swallows {
+                                stack.push((ch, Phase::Pre));
+                            }
                         }
+                        stack.extend(definitions.into_iter().map(|d| (d, Phase::Pre)));
                     }
                 }
                 Phase::Post => {
