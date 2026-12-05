@@ -596,6 +596,29 @@ fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
     assert!(last_block(cm) == last_block(input));
 }
 
+#[test]
+fn commonmark_indented_html_block_stays_out_of_bare_bullets() {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let input = "-\n    - -\n    <?\n";
+    let cm = "- -  \n     - \n  <!-- end list -->\n    <?\n";
+    commonmark(input, cm, Some(&options));
+
+    let arena = Arena::new();
+    let depth = |markdown: &str| {
+        let root = parse_document(&arena, markdown, &options);
+        let block = root
+            .descendants()
+            .find(|node| match node.data().value {
+                NodeValue::HtmlBlock(ref block) => block.literal == "  <?\n",
+                _ => false,
+            })
+            .unwrap();
+        block.ancestors().count()
+    };
+    assert!(depth(cm) == depth(input));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]
