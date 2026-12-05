@@ -3115,7 +3115,7 @@ impl<'a> Blanks<'a> {
         let mut preceding = node
             .preceding_siblings()
             .skip(1)
-            .filter(|&previous| !self.is_empty(previous));
+            .filter(|&previous| self.breaks(previous).is_none() || is_line_break(previous));
         let previous = preceding.next();
         if previous.is_some_and(|previous| !self.is_line_break(previous)) {
             return None;
@@ -3126,7 +3126,7 @@ impl<'a> Blanks<'a> {
         let ends_line = previous
             .into_iter()
             .chain(preceding)
-            .any(|previous| !is_line_break(previous) || writes_line_ending(previous));
+            .any(writes_line_ending);
         if ends_line {
             Some(LineStart::Continuation)
         } else {
