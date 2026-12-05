@@ -576,7 +576,7 @@ fn commonmark_nested_empty_items_stay_lists(input: &str, cm: &str) {
     commonmark(cm, cm, None);
 }
 
-#[test_case("-  <?\n  <?\n", "-  \n   \n   <?\n\n<!-- end list -->\n\n  <?\n")]
+#[test_case("-  <?\n  <?\n", "-  \n   \n   <?\n<!-- end list -->\n\n  <?\n")]
 #[test_case("-\n\n  <?\n", "-  \n<!-- end list -->\n\n  <?\n")]
 #[test_case("-   a\n\n  <?\n", "-  a\n\n  <?\n")]
 fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
@@ -608,6 +608,13 @@ fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
 #[test_case("*)\t*@**\n", "*)\t_@_*\n")]
 #[test_case("a\t\nb\n", "a\nb\n")]
 #[test_case("\\\n<b>\nc\n", "\\\n<b>\nc\n")]
+#[test_case("* <?\n)\n", "- \n  \n  <?\n)\n")]
+#[test_case("- <pre\np\n", "- \n  \n  <pre\np\n")]
+#[test_case("- a\n\n  <!--\n\nb\n", "- a\n  \n  <!--\n  \nb\n")]
+#[test_case("> <?\n    c\n", "> \n> \n> <?\n\n```\nc\n```\n")]
+#[test_case("> <!--\n\n> a\n", "> \n> \n> <!--\n\n> a\n")]
+#[test_case("> - <?\n> a\n", "> - \n>   \n>   <?\n> a\n")]
+#[test_case("- > <?\n\n  a\n", "- > \n  > \n  > <?\n  \n  a\n")]
 #[test_case("_*a*:_*\n", "*_a_:*\\*\n")]
 #[test_case("_*a*b_\0\n", "_*a*b_\u{fffd}\n")]
 #[test_case("&#6;*;*\n", "&#6;*;*\n")]
