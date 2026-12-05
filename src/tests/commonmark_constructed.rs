@@ -759,6 +759,28 @@ fn strikethrough_of_empty_text_is_not_a_code_fence() {
     assert_kinds(reparsed, &[], &[]);
 }
 
+#[test_case(":-", "a\n\\:-\n")]
+#[test_case("-|-", "a\n\\-|-\n")]
+#[test_case("|-", "a\n\\|-\n")]
+fn text_line_of_table_delimiters_stays_in_paragraph(line: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, line),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
+
 #[test]
 fn html_inline_tag_after_line_break_is_not_indented() {
     let arena = Arena::new();
