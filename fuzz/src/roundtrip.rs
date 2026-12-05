@@ -106,6 +106,7 @@ impl Reading<'_> {
                     || describes_image_with_escaped_tag(node)
                     || marks_block_without_space(node)
                     || adjoins_span_of_one_character(node)
+                    || opens_with_link_holding_label_end(node)
             });
         if unwritable {
             return None;
@@ -277,6 +278,17 @@ fn marks_block_without_space(node: Node<'_>) -> bool {
                 }
                 _ => false,
             })
+}
+
+fn opens_with_link_holding_label_end(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::Link(..))
+        && node.previous_sibling().is_none()
+        && node.descendants().any(|inner| match inner.data().value {
+            NodeValue::Code(ref code) => code.literal.contains("]:"),
+            NodeValue::Math(ref math) => math.literal.contains("]:"),
+            NodeValue::HtmlInline(ref literal) => literal.contains("]:"),
+            _ => false,
+        })
 }
 
 fn adjoins_span_of_one_character(node: Node<'_>) -> bool {
@@ -714,6 +726,26 @@ mod tests {
             let [written, read] = reading(&arena, written, "c").strict_html(&options).unwrap();
             assert_ne!(read, written);
         }
+    }
+
+    #[test]
+    fn leaves_out_links_that_would_read_as_reference_definitions() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[[]`]:()`)]()", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_links_that_hold_code() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "[`a`](b)", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
     }
 
     #[test]
