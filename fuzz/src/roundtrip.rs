@@ -16,6 +16,14 @@ pub fn options() -> Options<'static> {
     options.extension.highlight = true;
     options.extension.insert = true;
     options.extension.spoiler = true;
+    options.extension.description_lists = true;
+    options.extension.multiline_block_quotes = true;
+    options.extension.alerts = true;
+    options.extension.greentext = true;
+    options.extension.subtext = true;
+    options.extension.math_dollars = true;
+    options.extension.math_code = true;
+    options.extension.wikilinks_title_after_pipe = true;
     options
 }
 
@@ -538,7 +546,7 @@ mod tests {
         let options = options();
         let arena = Arena::new();
         assert_eq!(
-            reading(&arena, ">> \t<!a>", "> >     <!a>").strict_html(&options),
+            reading(&arena, "> \t<!a>", ">   <!a>").strict_html(&options),
             None
         );
     }
@@ -566,6 +574,30 @@ mod tests {
             .strict_html(&options),
             None
         );
+    }
+
+    #[test]
+    fn leaves_out_footnotes_named_with_a_dollar() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[^a$]: b\n\n[^a$]", "[^a\\$]: b\n\n[^a\\$]").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_math_written_on_one_line_to_its_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "$a\nb$", "$a b$")
+            .strict_html(&options)
+            .unwrap();
+        assert_eq!(read, written);
+        let [written, read] = reading(&arena, "$a\nb$", "$a c$")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
     }
 
     #[test]
@@ -664,6 +696,12 @@ mod tests {
     fn allows_inline_html_to_become_an_html_block() {
         let arena = Arena::new();
         assert_eq!(reading(&arena, "a <b>", "<b>").escalation(), None);
+    }
+
+    #[test]
+    fn allows_multiline_block_quotes_to_become_block_quotes() {
+        let arena = Arena::new();
+        assert_eq!(reading(&arena, ">>>\na\n>>>", "> a").escalation(), None);
     }
 
     #[test]
