@@ -489,6 +489,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || c == '!'
                     || (self.options.extension.superscript && c == '^')
                     || (self.options.extension.autolink && c == '@')
+                    || (self.options.extension.autolink
+                        && ((c == ':' && nextb == b'/')
+                            || (c == '.' && self.window.eq_ignore_ascii_case(b"ww"))))
                     || ((self.options.extension.math_dollars
                         || self.options.extension.math_dollars_block
                         || self.options.extension.math_code)
