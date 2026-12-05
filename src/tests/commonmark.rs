@@ -1033,6 +1033,7 @@ fn commonmark_bare_bullets_in_callout_title_read_back_alike(input: &str, cm: &st
 #[test_case("- a\n- [ ]\n  %%\n  b\n  %%\n", "- a\n- [ ]\n  %%\n  b\n  %%\n")]
 #[test_case("- a\n- [ ]\n  $$\n  b\n  $$\n", "- a\n- [ ]\n  $$\n  b\n  $$\n")]
 #[test_case("- a\n- [ ]\n  -# b\n", "- a\n- [ ]\n  -# b\n")]
+#[test_case("- a\n- [ ]\n  b\n  :-\n", "- a\n- [ ]\n  | b |\n  | :-- |\n")]
 #[cfg_attr(
     feature = "phoenix_heex",
     test_case("- a\n- [ ]\n   <N\n", "- a\n- [ ]\n   <N\n")
@@ -1055,6 +1056,7 @@ fn commonmark_task_item_opening_without_paragraph_reads_back_alike(input: &str, 
     options.extension.math_dollars = true;
     options.extension.math_dollars_block = true;
     options.extension.subtext = true;
+    options.extension.table = true;
     #[cfg(feature = "phoenix_heex")]
     {
         options.extension.phoenix_heex = true;
