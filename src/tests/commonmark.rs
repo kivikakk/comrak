@@ -795,7 +795,9 @@ fn commonmark_text_reading_as_shortcode_reads_back_alike(input: &str, cm: &str) 
 #[test_case("\u{c}^a\n", "\u{c}^a\n")]
 #[test_case("- \u{b}^a\n", "- \u{b}^a\n")]
 #[test_case("\u{c}a ^b\n", "&#12;a ^b\n")]
-fn commonmark_block_id_after_lone_form_feed_reads_back_alike(input: &str, cm: &str) {
+#[test_case("8\u{c}^a\n", "8\u{c}^a\n")]
+#[test_case("9\t^b\n", "9\t^b\n")]
+fn commonmark_block_id_after_form_feed_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.ofm_block_ids = true;
     commonmark(input, cm, Some(&options));

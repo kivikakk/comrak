@@ -491,6 +491,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 None => !node_matches!(self.node, NodeValue::Text(..)),
             };
 
+        let marks_block = rest.is_empty()
+            && matches!(c, '\t' | '\x0b' | '\x0c')
+            && (c != '\t' || !self.begin_line)
+            && self.marks_block(self.blanks.following_content(self.node));
+
         let nextb = match rest.as_bytes().first() {
             Some(&b) => b,
             None if escaping == Escaping::Normal => self.next_inline_first_byte(),
@@ -503,7 +508,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             && escaping != Escaping::Literal
             && ((escaping == Escaping::Normal
                 && (matches!(c, '\0' | '\n' | '\r')
-                    || (edges_line && matches!(c, '\t' | '\x0b' | '\x0c'))
+                    || (edges_line && matches!(c, '\t' | '\x0b' | '\x0c') && !marks_block)
                     || c == '*'
                     || c == '_'
                     || c == '['
