@@ -15,10 +15,9 @@ use crate::arena_tree::NodeEdge;
 use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace};
 use crate::entity;
 use crate::nodes::{
-    AstNode, CalloutFold, ESCAPED_TAGS, ListDelimType, ListType, Node, NodeAlert,
-    NodeBlockDirective, NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink,
-    NodeLinkReferenceDefinition, NodeList, NodeMath, NodeMathBlock, NodeTaskItem, NodeValue,
-    NodeWikiLink, TableAlignment,
+    AstNode, CalloutFold, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective,
+    NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeLinkReferenceDefinition,
+    NodeList, NodeMath, NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
@@ -1969,11 +1968,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_escaped_tag(&mut self, net: &str) -> fmt::Result {
-        if ESCAPED_TAGS.contains(&net) {
-            self.output(net, false, Escaping::Literal)
-        } else {
-            self.output(net, false, Escaping::Normal)
-        }
+        self.output(net, false, Escaping::Normal)
     }
 
     fn format_link(

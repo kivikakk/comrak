@@ -2519,7 +2519,7 @@ fn shortcode_becomes_emoji_text_when_disabled() {
 }
 
 #[test]
-fn escaped_tag_kept_when_known() {
+fn escaped_tag_becomes_text_when_known() {
     let arena = Arena::new();
     let mut options = Options::default();
     options.extension.spoiler = true;
@@ -2532,9 +2532,9 @@ fn escaped_tag_kept_when_known() {
         )],
     );
 
-    let reparsed = reparse(&arena, root, &options, "|a|\n");
+    let reparsed = reparse(&arena, root, &options, "\\|a\\|\n");
 
-    assert_node_eq(reparsed, &[0, 0], &NodeValue::EscapedTag("|"));
+    assert_kinds(reparsed, &[0], &["text"]);
 }
 
 #[test]
