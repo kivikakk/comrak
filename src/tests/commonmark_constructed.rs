@@ -1480,6 +1480,24 @@ fn footnote_name_with_spanning_characters_is_escaped() {
 }
 
 #[test]
+fn footnote_name_with_whitespace_stays_footnote() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = " a b\tc";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^\u{a0}a\u{a0}b\u{a0}c]\n\n[^\u{a0}a\u{a0}b\u{a0}c]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "footnote_definition"]);
+    assert_footnote_reference(reparsed, &[0, 0], " a b c");
+}
+
+#[test]
 fn footnote_name_with_paired_backticks_is_kept() {
     let arena = Arena::new();
     let options = footnotes_options();
