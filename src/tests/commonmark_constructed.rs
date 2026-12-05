@@ -209,6 +209,18 @@ fn image_title_entity_stays_literal() {
 }
 
 #[test]
+fn image_alt_opening_with_caret_stays_image() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![image(&arena, "b", "", "^a")]);
+
+    let reparsed = reparse(&arena, root, &options, "![\\^a](b)\n");
+
+    assert_kinds(reparsed, &[0], &["image"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+}
+
+#[test]
 fn link_title_stays_title_without_url() {
     let arena = Arena::new();
     let options = Options::default();

@@ -1343,6 +1343,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.output("\\{", true, Escaping::Literal)?;
                 body = &body[1..];
             }
+            if body.starts_with('^')
+                && previous.is_none()
+                && node
+                    .parent()
+                    .is_some_and(|parent| node_matches!(parent, NodeValue::Image(..)))
+            {
+                self.output("\\^", true, Escaping::Literal)?;
+                body = &body[1..];
+            }
             match block_ids::trailing_marker_caret(body).filter(|_| {
                 self.options.extension.ofm_block_ids
                     && node.parent().is_some_and(|p| p.data().value.block())
