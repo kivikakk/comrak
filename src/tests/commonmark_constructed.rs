@@ -741,6 +741,25 @@ fn html_inline_after_emphasis_of_line_break_alone_stays_in_paragraph() {
 }
 
 #[test]
+fn strikethrough_of_empty_text_is_not_a_code_fence() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::Strikethrough(crate::nodes::NodeStrikethrough::default()),
+            vec![text(&arena, "")],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "");
+
+    assert_kinds(reparsed, &[], &[]);
+}
+
+#[test]
 fn html_inline_tag_after_line_break_is_not_indented() {
     let arena = Arena::new();
     let options = Options::default();

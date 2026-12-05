@@ -684,6 +684,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.in_tight_list_item = parent_node.is_some_and(tight_container);
         }
 
+        let delimits_nothing = is_emphasis_delimiter_node(&node.data().value)
+            && !is_starred(node)
+            && self.blanks.writes_nothing(node);
+        if delimits_nothing {
+            return Ok(true);
+        }
+
         match node.data().value {
             NodeValue::Document => (),
             NodeValue::FrontMatter(ref fm) => self.format_front_matter(node, fm, entering)?,
@@ -3229,6 +3236,7 @@ fn is_emphasis_delimiter_node(value: &NodeValue) -> bool {
             | NodeValue::Strong(..)
             | NodeValue::Strikethrough(..)
             | NodeValue::Highlight
+            | NodeValue::Insert
             | NodeValue::Superscript
             | NodeValue::Subscript
             | NodeValue::SpoileredText
