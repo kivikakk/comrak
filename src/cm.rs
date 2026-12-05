@@ -1510,7 +1510,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let absorbed = self.blanks.previous_block(node).is_some_and(|previous| {
             node_matches!(previous, NodeValue::List(..) | NodeValue::DescriptionList)
         });
-        let literal = if absorbed {
+        let literal = if absorbed || self.callout_title_depth > 0 {
             nhb.literal.trim_start_matches([' ', '\t'])
         } else {
             &nhb.literal

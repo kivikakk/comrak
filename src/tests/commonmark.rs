@@ -928,6 +928,16 @@ fn commonmark_alert_title_beside_callouts_reads_back_alike(input: &str, cm: &str
     commonmark(cm, cm, Some(&options));
 }
 
+#[cfg(feature = "phoenix_heex")]
+#[test_case(">[!ab]\u{b}\t<D\n", "> [!ab] <D\n")]
+fn commonmark_indented_heex_block_in_callout_title_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.ofm_callouts = true;
+    options.extension.phoenix_heex = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case(">>>[!tip]\na\n>>>\n", "> [!TIP]Tip\n> a\n")]
 #[test_case(">>>>[!warning]", "> [!WARNING]Warning\n> \n")]
 fn commonmark_untitled_alert_beside_callouts_stays_an_alert(input: &str, cm: &str) {
