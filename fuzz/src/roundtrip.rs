@@ -104,6 +104,7 @@ impl Reading<'_> {
                     || adjoins_literal_caret(node)
                     || delimits_only_breaks(node)
                     || describes_image_with_escaped_tag(node)
+                    || marks_block_without_space(node)
             });
         if unwritable {
             return None;
@@ -263,6 +264,16 @@ fn describes_image_with_escaped_tag(node: Node<'_>) -> bool {
         && node
             .ancestors()
             .any(|ancestor| matches!(ancestor.data().value, NodeValue::Image(..)))
+}
+
+fn marks_block_without_space(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::BlockId(..))
+        && !node
+            .previous_sibling()
+            .is_some_and(|previous| match previous.data().value {
+                NodeValue::Text(ref text) => text.ends_with(char::is_whitespace),
+                _ => false,
+            })
 }
 
 fn adjoins_emphasis(root: Node<'_>) -> bool {
@@ -685,6 +696,26 @@ mod tests {
             let [written, read] = reading(&arena, written, "c").strict_html(&options).unwrap();
             assert_ne!(read, written);
         }
+    }
+
+    #[test]
+    fn leaves_out_block_ids_that_follow_no_space() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "www..\u{c}^N", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_block_ids_that_follow_a_space() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "a ^N", "a ^M")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
     }
 
     #[test]
