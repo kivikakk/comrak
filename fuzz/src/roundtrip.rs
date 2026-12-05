@@ -107,6 +107,8 @@ impl Reading<'_> {
                     || marks_block_without_space(node)
                     || adjoins_span_of_one_character(node)
                     || opens_with_link_holding_label_end(node)
+                    || ends_item_with_empty_details(node)
+                    || holds_fence_after_tab(node)
             });
         if unwritable {
             return None;
@@ -278,6 +280,24 @@ fn marks_block_without_space(node: Node<'_>) -> bool {
                 }
                 _ => false,
             })
+}
+
+fn ends_item_with_empty_details(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::DescriptionDetails)
+        && node.first_child().is_none()
+        && node
+            .ancestors()
+            .any(|ancestor| matches!(ancestor.data().value, NodeValue::Item(..)))
+}
+
+fn holds_fence_after_tab(node: Node<'_>) -> bool {
+    match node.data().value {
+        NodeValue::MathBlock(ref math) => math
+            .literal
+            .lines()
+            .any(|line| line.trim_start_matches(' ').starts_with('\t') && line.trim() == "$$"),
+        _ => false,
+    }
 }
 
 fn opens_with_link_holding_label_end(node: Node<'_>) -> bool {
@@ -743,6 +763,46 @@ mod tests {
         let options = options();
         let arena = Arena::new();
         let [written, read] = reading(&arena, "[`a`](b)", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_empty_description_details_in_list_items() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "- a\n  : [b]: c\n- d", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_description_details_in_list_items() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "- a\n  : b\n- d", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_math_blocks_holding_a_fence_after_a_tab() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "$$\n\t$$\na", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_math_blocks_holding_a_fence_after_spaces() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "$$\n    $$\na", "c")
             .strict_html(&options)
             .unwrap();
         assert_ne!(read, written);
