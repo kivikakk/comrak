@@ -1111,6 +1111,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 Some(parent) if node_matches!(parent, NodeValue::FootnoteDefinition(..)) => {
                     return true;
                 }
+                Some(parent) if node_matches!(parent, NodeValue::BlockDirective(..)) => break,
                 _ => return false,
             }
         }
@@ -2650,12 +2651,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn precedes_swallowed_block(&self, node: Node<'a>) -> bool {
-        node.following_siblings().skip(1).any(|next| {
-            let empty = self.blanks.is_empty_paragraph(next)
-                || (node_matches!(next, NodeValue::FootnoteDefinition(..))
-                    && next.first_child().is_none());
-            !empty && !self.writes_footnote_definition(next)
-        })
+        let fenced = node
+            .parent()
+            .is_some_and(|parent| node_matches!(parent, NodeValue::BlockDirective(..)));
+        fenced
+            || node.following_siblings().skip(1).any(|next| {
+                let empty = self.blanks.is_empty_paragraph(next)
+                    || (node_matches!(next, NodeValue::FootnoteDefinition(..))
+                        && next.first_child().is_none());
+                !empty && !self.writes_footnote_definition(next)
+            })
     }
 
     fn writes_footnote_definition(&self, node: Node<'a>) -> bool {
