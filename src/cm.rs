@@ -399,9 +399,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             self.lazy_line = false;
 
-            if self.custom_escape.is_some_and(|f| f(self.node, c))
-                && !(escaping == Escaping::WikilinkUrl && c == '|')
-            {
+            let encodes_pipe = c == '|'
+                && (escaping == Escaping::WikilinkUrl
+                    || (escaping == Escaping::Normal && self.options.extension.spoiler));
+            if self.custom_escape.is_some_and(|f| f(self.node, c)) && !encodes_pipe {
                 self.write("\\")?;
             }
 
@@ -499,6 +500,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || c == '~'
                     || c == '!'
                     || (self.options.extension.superscript && c == '^')
+                    || (self.options.extension.spoiler && c == '|')
+                    || (self.options.extension.highlight && c == '=')
+                    || (self.options.extension.insert && c == '+')
                     || (self.options.extension.autolink && c == '@')
                     || (self.options.extension.autolink
                         && ((c == ':' && nextb == b'/')
@@ -557,7 +561,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             // (c as u64) < 256 is implied.
             let out = if begins_entity && escaping != Escaping::Normal {
                 "&amp;".to_string()
-            } else if escaping == Escaping::WikilinkUrl && c == '|' && self.in_table {
+            } else if c == '|'
+                && self.in_table
+                && matches!(escaping, Escaping::WikilinkUrl | Escaping::Normal)
+            {
                 "&#124;".to_string()
             } else if c == '\0' {
                 "\u{fffd}".to_string()

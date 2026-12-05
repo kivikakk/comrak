@@ -795,6 +795,22 @@ fn text_reading_as_extended_autolink_stays_text(literal: &str, cm: &str) {
     assert_kinds(reparsed, &[0], &["text"]);
 }
 
+#[test_case("||a||", "\\|\\|a\\|\\|\n")]
+#[test_case("a ==b== c", "a \\=\\=b\\=\\= c\n")]
+#[test_case("a ++b++ c", "a \\+\\+b\\+\\+ c\n")]
+fn text_reading_as_delimited_span_stays_text(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.spoiler = true;
+    options.extension.highlight = true;
+    options.extension.insert = true;
+    let root = document_paragraph(&arena, vec![text(&arena, literal)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
 #[test]
 fn strikethrough_opening_strikethrough_is_not_a_code_fence() {
     let arena = Arena::new();
@@ -2737,6 +2753,25 @@ fn one_cell_table<'a>(arena: &'a Arena<'a>, cell: Vec<Node<'a>>) -> Node<'a> {
             )],
         )],
     )
+}
+
+#[test]
+fn table_cell_text_reading_as_spoiler_stays_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.spoiler = true;
+    let root = one_cell_table(&arena, vec![text(&arena, "||a||")]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "| &#124;&#124;a&#124;&#124; |\n| --- |\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0], &["table_cell"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
 }
 
 #[test]
