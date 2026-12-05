@@ -789,6 +789,8 @@ fn commonmark_adjoining_description_lists_read_back_alike(input: &str, cm: &str)
 #[test_case("a:smile:b\n", "a:smile:b\n")]
 #[test_case("12:30:45\n", "12:30:45\n")]
 #[test_case("a: b\n", "a: b\n")]
+#[test_case("a:\\-1:-1:\n", "a\\:-1:-1:\n")]
+#[test_case("a:b:-1:\n", "a:b:-1:\n")]
 fn commonmark_text_reading_as_shortcode_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.shortcodes = true;
