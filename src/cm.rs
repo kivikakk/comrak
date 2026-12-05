@@ -1393,13 +1393,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || (self.text_line_start(node).is_some()
                         && matches!(c, ' ' | '\t' | '\x0b' | '\x0c'))
                     || (is_word_char(written_char(c))
-                        && previous.is_some_and(|previous| self.needs_punctuation_after(previous)))
+                        && self
+                            .seen_before(node)
+                            .is_some_and(|previous| self.needs_punctuation_after(previous)))
             });
             let trailing = literal.chars().next_back().filter(|&c| {
                 (in_emphasis && next.is_none() && c.is_whitespace())
                     || (self.blanks.line_end(node) && matches!(c, ' ' | '\t' | '\x0b' | '\x0c'))
                     || (is_word_char(written_char(c))
-                        && next.is_some_and(|next| self.needs_punctuation_before(next)))
+                        && self
+                            .seen_after(node)
+                            .is_some_and(|next| self.needs_punctuation_before(next)))
             });
 
             if let Some(leading) = leading {
@@ -1714,9 +1718,37 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let c = match node.data().value {
             NodeValue::Text(ref literal) => end.of(literal),
             NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => end.of(literal),
+            _ if self.seen_through(node) => return self.inner_char(node, end),
             _ => None,
         };
         c.map_or('*', written_char)
+    }
+
+    fn seen_through(&self, node: Node<'a>) -> bool {
+        node_matches!(node, NodeValue::Strikethrough(..)) && !self.blanks.writes_nothing(node)
+    }
+
+    fn seen_before(&self, node: Node<'a>) -> Option<Node<'a>> {
+        self.seen_beside(node, |node| self.blanks.previous_content(node))
+    }
+
+    fn seen_after(&self, node: Node<'a>) -> Option<Node<'a>> {
+        self.seen_beside(node, |node| self.blanks.following_content(node))
+    }
+
+    fn seen_beside(
+        &self,
+        node: Node<'a>,
+        beside: impl Fn(Node<'a>) -> Option<Node<'a>>,
+    ) -> Option<Node<'a>> {
+        let mut inner = node;
+        for _ in 0..MERGED_RUN_DEPTH {
+            match (beside(inner), inner.parent()) {
+                (None, Some(parent)) if self.seen_through(parent) => inner = parent,
+                (seen, _) => return seen,
+            }
+        }
+        None
     }
 
     fn inner_char(&self, node: Node<'a>, end: End) -> char {
@@ -1735,6 +1767,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 Some(child) if self.writes_stars(child) && self.edged_emphasis(child).is_none() => {
                     holder = child;
                 }
+                Some(child) if self.seen_through(child) => holder = child,
                 Some(child) => {
                     let c = self.facing_char(child, end);
                     return if c.is_whitespace() { '*' } else { c };
@@ -1751,12 +1784,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn takes_underscore(&self, node: Node<'a>) -> bool {
         let before = self
-            .blanks
-            .previous_content(node)
+            .seen_before(node)
             .map(|previous| self.facing_char(previous, End::Last));
         let after = self
-            .blanks
-            .following_content(node)
+            .seen_after(node)
             .map(|next| self.facing_char(next, End::First));
         !before.is_some_and(is_word_char) && !after.is_some_and(is_word_char)
     }

@@ -682,6 +682,16 @@ fn commonmark_footnote_after_open_html_block_reads_back_alike(input: &str, cm: &
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("*a~*~T~*a*\n", "*a\\~*~~&#84;~~*a*\n")]
+#[test_case("~l~*~a*\n", "~~&#108;~~*\\~a*\n")]
+#[test_case("a ~~_b_~~ c\n", "a ~~*b*~~ c\n")]
+fn commonmark_emphasis_beside_strikethrough_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]
