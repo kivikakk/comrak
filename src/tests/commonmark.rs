@@ -847,6 +847,16 @@ fn commonmark_math_block_holding_indented_fence_reads_back_alike(input: &str, cm
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("> [!a] * * +\n", "> [!a] - * - \n")]
+#[test_case("> [!a] * * * +\n", "> [!a] - * - * \n")]
+#[test_case("> [!a] * b\n", "> [!a] - b\n")]
+fn commonmark_bare_bullets_in_callout_title_read_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.ofm_callouts = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("- [ ]\n  - a\n", "- [ ]\n  - a\n")]
 #[test_case("- [x]\n  - [ ]\n    > a\n", "- [x]\n  - [ ]\n    > a\n")]
 #[test_case("- [ ]\n  ```\n  a\n  ```\n", "- [ ]\n  ```\n  a\n  ```\n")]

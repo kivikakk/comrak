@@ -1211,7 +1211,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
         if entering {
             if parent.list_type == ListType::Bullet {
-                let bullet = char::from(self.options.render.list_style as u8);
+                let style = char::from(self.options.render.list_style as u8);
+                let bullet = match style {
+                    _ if self.callout_title_depth == 0 || self.line_bullets % 2 == 0 => style,
+                    '-' => '*',
+                    _ => '-',
+                };
                 write!(self, "{}{}", bullet, " ".repeat(marker_width - 1)).unwrap();
                 self.line_bullets = if self.bare_bullets(node) > 1 {
                     self.line_bullets + 1
