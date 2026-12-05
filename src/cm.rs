@@ -1085,6 +1085,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         node_matches!(block, NodeValue::Paragraph)
             && !(self.blanks.next_block(block).is_some()
                 && block.parent().is_some_and(tight_container))
+            && !block
+                .parent()
+                .is_some_and(|parent| node_matches!(parent, NodeValue::DescriptionTerm))
     }
 
     fn following_html_block_indent(&self, item: Node<'a>) -> usize {

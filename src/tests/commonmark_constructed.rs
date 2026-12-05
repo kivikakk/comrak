@@ -664,6 +664,24 @@ fn description_details_without_term_keep_their_item(source: &str, cm: &str, kind
 }
 
 #[test]
+fn description_term_of_lone_tag_stays_term() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, "t<v>\n: a\n", &options);
+    let term = root
+        .descendants()
+        .find(|node| matches!(node.data().value, NodeValue::Text(ref text) if text == "t"))
+        .unwrap();
+    term.data_mut().value = NodeValue::Text("".into());
+
+    let reparsed = reparse(&arena, root, &options, "\\<v\\>\n: a\n");
+
+    assert_kinds(reparsed, &[], &["description_list"]);
+}
+
+#[test]
 fn emphasis_never_reads_back_as_underline() {
     let arena = Arena::new();
     let mut options = Options::default();
