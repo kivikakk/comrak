@@ -31,6 +31,7 @@ pub fn options() -> Options<'static> {
     options.extension.math_latex = true;
     options.extension.shortcodes = true;
     options.extension.cjk_friendly_emphasis = true;
+    options.extension.inline_footnotes = true;
     options
 }
 
@@ -110,6 +111,7 @@ impl Reading<'_> {
                     || ends_item_with_empty_details(node)
                     || holds_indented_fence(node)
                     || holds_lone_block_loosely(node)
+                    || (options.extension.inline_footnotes && adjoins_bracket(node))
             });
         if unwritable {
             return None;
@@ -120,6 +122,8 @@ impl Reading<'_> {
         }
         join_math_lines(self.written);
         end_math_blocks(self.written);
+        trim_note_breaks(self.written);
+        trim_note_breaks(self.read);
         Some(self.html(options))
     }
 
@@ -216,6 +220,53 @@ fn end_math_blocks(root: Node<'_>) {
             }
         }
     }
+}
+
+fn trim_note_breaks(root: Node<'_>) {
+    let is_break = |node: Node<'_>| {
+        matches!(
+            node.data().value,
+            NodeValue::SoftBreak | NodeValue::LineBreak
+        )
+    };
+    let paragraphs: Vec<_> = root
+        .descendants()
+        .filter(|node| matches!(node.data().value, NodeValue::FootnoteDefinition(..)))
+        .flat_map(|definition| definition.children())
+        .filter(|node| matches!(node.data().value, NodeValue::Paragraph))
+        .collect();
+
+    for paragraph in paragraphs {
+        while let Some(edge) = paragraph.first_child().filter(|&first| is_break(first)) {
+            edge.detach();
+        }
+        while let Some(edge) = paragraph.last_child().filter(|&last| is_break(last)) {
+            edge.detach();
+        }
+    }
+}
+
+fn writes_bracket(node: Node<'_>) -> bool {
+    matches!(
+        node.data().value,
+        NodeValue::Link(..) | NodeValue::WikiLink(..) | NodeValue::FootnoteReference(..)
+    )
+}
+
+fn opens_bracket(node: Node<'_>) -> bool {
+    let mut lead = Some(node);
+    while let Some(inner) = lead {
+        if !matches!(inner.data().value, NodeValue::Superscript) {
+            return writes_bracket(inner);
+        }
+        lead = inner.first_child();
+    }
+    false
+}
+
+fn adjoins_bracket(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::Superscript)
+        && (opens_bracket(node) || node.next_sibling().is_some_and(opens_bracket))
 }
 
 fn opens_with_block_tag(root: Node<'_>, options: &Options) -> bool {
@@ -707,6 +758,44 @@ mod tests {
             reading(&arena, "[^a%]: b\n\n[^a%]", "[^a\\%]: b\n\n[^a\\%]").strict_html(&options),
             None
         );
+    }
+
+    #[test]
+    fn holds_inline_footnotes_ending_in_a_line_break_to_their_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "^[\na\n]", "[^__inline_1]\n\n[^__inline_1]: a")
+            .strict_html(&options)
+            .unwrap();
+        assert_eq!(read, written);
+        let [written, read] = reading(&arena, "^[a\n]", "[^__inline_1]\n\n[^__inline_1]: c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_superscripts_beside_a_bracket() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "^<http://a>^", "c").strict_html(&options),
+            None
+        );
+        assert_eq!(
+            reading(&arena, "^a^<http://b>", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_superscripts_beside_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "^a^ <http://b>", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
     }
 
     #[test]
