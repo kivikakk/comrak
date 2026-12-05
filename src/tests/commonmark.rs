@@ -626,6 +626,14 @@ fn commonmark_indented_html_block_stays_put_by_bare_bullets(input: &str, cm: &st
     assert!(depth(cm) == depth(input));
 }
 
+#[test_case("- a\n  b\n--\n  -|\n", "- a\n  b\n  | \\-- |\n  | --- |\n")]
+fn commonmark_table_header_of_dashes_stays_header(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.table = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]

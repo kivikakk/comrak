@@ -918,6 +918,27 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.text_line_start(node)
     }
 
+    fn ends_continuation_line(&self, node: Node<'a>) -> bool {
+        matches!(self.text_line_start(node), Some(LineStart::Continuation))
+            && self.blanks.line_end(node)
+    }
+
+    fn fills_header_cell(&self, node: Node<'a>) -> bool {
+        let heads = node
+            .parent()
+            .filter(|cell| node_matches!(cell, NodeValue::TableCell))
+            .and_then(|cell| cell.parent())
+            .is_some_and(|row| {
+                node_matches!(
+                    row,
+                    NodeValue::TableRow(crate::nodes::NodeTableRow { header: true, .. })
+                )
+            });
+        heads
+            && self.blanks.previous_content(node).is_none()
+            && self.blanks.following_content(node).is_none()
+    }
+
     fn text_line_start(&self, node: Node<'a>) -> Option<LineStart> {
         self.blanks
             .line_start(node, |line_break| self.writes_line_ending(line_break))
@@ -1368,8 +1389,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let delimits_table = self.options.extension.table
                 && leading.is_none()
                 && !body.is_empty()
-                && matches!(self.text_line_start(node), Some(LineStart::Continuation))
-                && self.blanks.line_end(node)
+                && (self.ends_continuation_line(node) || self.fills_header_cell(node))
                 && scanners::table_start(&format!("{literal}\n")).is_some();
             if delimits_table {
                 let first = body.chars().next().unwrap().len_utf8();
