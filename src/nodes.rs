@@ -1908,8 +1908,8 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
 
     /// Collects this node and all of its children in depth-first
     /// (document) order, returning the concatenated literal contents of text,
-    /// code and math blocks. Line breaks and soft breaks are represented as a
-    /// single whitespace character.
+    /// code and math blocks, and escaped tag delimiters. Line breaks and soft
+    /// breaks are represented as a single whitespace character.
     pub fn collect_text(&'a self) -> String {
         let mut text = String::with_capacity(20);
         self.collect_text_append(&mut text);
@@ -1918,18 +1918,35 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
 
     /// Collects this node and all of its children in depth-first
     /// (document) order, appending the literal contents of text, code and math
-    /// blocks to an output buffer. Line breaks and soft breaks are represented
-    /// as a single whitespace character.
+    /// blocks, and escaped tag delimiters to an output buffer. Line breaks and
+    /// soft breaks are represented as a single whitespace character.
     pub fn collect_text_append(&'a self, output: &mut String) {
-        let mut stack = vec![self];
-        while let Some(node) = stack.pop() {
+        enum Pending<'a> {
+            Node(Node<'a>),
+            Literal(&'static str),
+        }
+
+        let mut stack = vec![Pending::Node(self)];
+        while let Some(pending) = stack.pop() {
+            let node = match pending {
+                Pending::Node(node) => node,
+                Pending::Literal(literal) => {
+                    output.push_str(literal);
+                    continue;
+                }
+            };
             match node.data().value {
                 NodeValue::Text(ref literal) => output.push_str(literal),
                 NodeValue::Code(NodeCode { ref literal, .. }) => output.push_str(literal),
                 NodeValue::LineBreak | NodeValue::SoftBreak => output.push(' '),
                 NodeValue::Math(NodeMath { ref literal, .. }) => output.push_str(literal),
                 NodeValue::MathBlock(ref nmb) => output.push_str(&nmb.literal),
-                _ => stack.extend(node.reverse_children()),
+                NodeValue::EscapedTag(tag) => {
+                    output.push_str(tag);
+                    stack.push(Pending::Literal(tag));
+                    stack.extend(node.reverse_children().map(Pending::Node));
+                }
+                _ => stack.extend(node.reverse_children().map(Pending::Node)),
             }
         }
     }

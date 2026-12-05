@@ -328,6 +328,10 @@ pub fn format_document_with_formatter<'a, 'o, 'c: 'o, T>(
                             NodeValue::ShortCode(ref nsc) => {
                                 context.escape(&nsc.emoji)?;
                             }
+                            NodeValue::EscapedTag(tag) => {
+                                context.escape(tag)?;
+                                stack.push((node, ChildRendering::Plain, Phase::Post));
+                            }
                             _ => (),
                         }
                         ChildRendering::Plain
@@ -348,10 +352,18 @@ pub fn format_document_with_formatter<'a, 'o, 'c: 'o, T>(
                     }
                 }
             }
-            Phase::Post => {
-                debug_assert!(matches!(child_rendering, ChildRendering::HTML));
-                formatter(&mut context, node, false)?;
-            }
+            Phase::Post => match child_rendering {
+                ChildRendering::HTML => {
+                    formatter(&mut context, node, false)?;
+                }
+                ChildRendering::Plain => {
+                    let NodeValue::EscapedTag(tag) = node.data().value else {
+                        unreachable!()
+                    };
+                    context.escape(tag)?;
+                }
+                ChildRendering::Skip => unreachable!(),
+            },
         }
     }
 
