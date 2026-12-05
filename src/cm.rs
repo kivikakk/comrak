@@ -447,6 +447,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn outc(&mut self, c: char, escaping: Escaping, rest: &str) -> fmt::Result {
         let follows_digit = self.window.last().is_some_and(|&b| isdigit(b));
+        let edges_line = self.begin_line
+            || self.begin_content
+            || match rest.as_bytes().first() {
+                Some(&b) => matches!(b, b'\n' | b'\r'),
+                None => !node_matches!(self.node, NodeValue::Text(..)),
+            };
 
         let nextb = match rest.as_bytes().first() {
             Some(&b) => b,
@@ -459,7 +465,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let needs_escaping = (c as u64) < 0x80
             && escaping != Escaping::Literal
             && ((escaping == Escaping::Normal
-                && (matches!(c, '\0' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
+                && (matches!(c, '\0' | '\n' | '\r')
+                    || (edges_line && matches!(c, '\t' | '\x0b' | '\x0c'))
                     || c == '*'
                     || c == '_'
                     || c == '['
@@ -1286,13 +1293,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let next = self.blanks.following_content(node);
             let leading = literal.chars().next().filter(|&c| {
                 (in_emphasis && previous.is_none() && c.is_whitespace())
-                    || (self.blanks.line_start(node).is_some() && matches!(c, ' ' | '\t'))
+                    || (self.blanks.line_start(node).is_some()
+                        && matches!(c, ' ' | '\t' | '\x0b' | '\x0c'))
                     || (is_word_char(written_char(c))
                         && previous.is_some_and(|previous| self.needs_punctuation_after(previous)))
             });
             let trailing = literal.chars().next_back().filter(|&c| {
                 (in_emphasis && next.is_none() && c.is_whitespace())
-                    || (self.blanks.line_end(node) && matches!(c, ' ' | '\t'))
+                    || (self.blanks.line_end(node) && matches!(c, ' ' | '\t' | '\x0b' | '\x0c'))
                     || (is_word_char(written_char(c))
                         && next.is_some_and(|next| self.needs_punctuation_before(next)))
             });
