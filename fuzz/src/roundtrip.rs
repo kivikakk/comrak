@@ -79,6 +79,8 @@ impl Reading<'_> {
                 opens_with_tab(node)
                     || precedes_empty_item_tightly(node)
                     || names_footnote_with_span_opener(node)
+                    || adjoins_literal_caret(node)
+                    || delimits_only_breaks(node)
             });
         if unwritable {
             return None;
@@ -133,7 +135,16 @@ fn detach_separators(root: Node<'_>) {
 fn is_emphasis(node: Node<'_>) -> bool {
     matches!(
         node.data().value,
-        NodeValue::Emph(..) | NodeValue::Strong(..) | NodeValue::Strikethrough(..)
+        NodeValue::Emph(..)
+            | NodeValue::Strong(..)
+            | NodeValue::Strikethrough(..)
+            | NodeValue::Underline
+            | NodeValue::Subscript
+            | NodeValue::Superscript
+            | NodeValue::Highlight
+            | NodeValue::Insert
+            | NodeValue::SpoileredText
+            | NodeValue::EscapedTag(..)
     )
 }
 
@@ -152,7 +163,8 @@ fn flatten_emphasis(root: Node<'_>) {
             }
             node.detach();
         } else if let NodeValue::Text(ref mut text) = node.data_mut().value {
-            text.to_mut().retain(|c| !matches!(c, '*' | '_' | '~'));
+            text.to_mut()
+                .retain(|c| !matches!(c, '*' | '_' | '~' | '^' | '=' | '+' | '|'));
         }
     }
 }
@@ -187,6 +199,30 @@ fn names_footnote_with_span_opener(node: Node<'_>) -> bool {
         NodeValue::FootnoteReference(ref reference) => reference.name.contains(['<', '`']),
         _ => false,
     }
+}
+
+fn delimits_only_breaks(node: Node<'_>) -> bool {
+    is_emphasis(node)
+        && node.first_child().is_some()
+        && node.descendants().skip(1).all(|inner| {
+            is_emphasis(inner)
+                || matches!(
+                    inner.data().value,
+                    NodeValue::SoftBreak | NodeValue::LineBreak
+                )
+        })
+}
+
+fn adjoins_literal_caret(node: Node<'_>) -> bool {
+    let caret = |sibling: Option<Node<'_>>, edge: fn(&str) -> bool| {
+        sibling.is_some_and(|sibling| match sibling.data().value {
+            NodeValue::Text(ref text) => edge(text),
+            _ => false,
+        })
+    };
+    matches!(node.data().value, NodeValue::Superscript)
+        && (caret(node.previous_sibling(), |text| text.ends_with('^'))
+            || caret(node.next_sibling(), |text| text.starts_with('^')))
 }
 
 fn precedes_empty_item_tightly(node: Node<'_>) -> bool {
