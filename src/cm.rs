@@ -989,6 +989,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 {
                     ended = parent;
                 }
+                Some(parent) if node_matches!(parent, NodeValue::FootnoteDefinition(..)) => {
+                    return true;
+                }
                 _ => return false,
             }
         }
