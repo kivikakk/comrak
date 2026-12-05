@@ -2292,7 +2292,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             .or_else(|| {
                 is_autolink(node, nl).then(|| format!("<{}>", trim_start_match(&nl.url, "mailto:")))
             })
-            .map(|written| written.replace('\0', "\u{fffd}"));
+            .map(|written| written.replace('\0', "\u{fffd}"))
+            .filter(|written| !opens_heex_tag(&self.options.extension, written));
         let line_start = autolink
             .as_deref()
             .filter(|written| scanners::html_block_start(written).is_some())
@@ -3352,6 +3353,16 @@ fn phoenix_heex(extension: &Extension) -> bool {
 
 #[cfg(not(feature = "phoenix_heex"))]
 fn phoenix_heex(_extension: &Extension) -> bool {
+    false
+}
+
+#[cfg(feature = "phoenix_heex")]
+fn opens_heex_tag(extension: &Extension, s: &str) -> bool {
+    extension.phoenix_heex && (s.starts_with("<%") || scanners::phoenix_opening_tag(s).is_some())
+}
+
+#[cfg(not(feature = "phoenix_heex"))]
+fn opens_heex_tag(_extension: &Extension, _s: &str) -> bool {
     false
 }
 

@@ -802,6 +802,20 @@ fn commonmark_text_reading_as_shortcode_reads_back_alike(input: &str, cm: &str) 
     commonmark(cm, cm, Some(&options));
 }
 
+#[cfg(feature = "phoenix_heex")]
+#[test_case("a D@b.c\n", "a [D\\@b.c](mailto:D@b.c)\n")]
+#[test_case("a d@b.c\n", "a <d@b.c>\n")]
+#[test_case("a Http://b\n", "a [Http\\://b](Http://b)\n")]
+#[test_case("a http://b\n", "a <http://b>\n")]
+#[test_case("a <%@b.c>\n", "a [%\\@b.c](mailto:%@b.c)\n")]
+fn commonmark_autolink_reading_as_heex_tag_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.autolink = true;
+    options.extension.phoenix_heex = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("\u{c}^a\n", "\u{c}^a\n")]
 #[test_case("- \u{b}^a\n", "- \u{b}^a\n")]
 #[test_case("\u{c}a ^b\n", "&#12;a ^b\n")]
