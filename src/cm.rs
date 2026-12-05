@@ -1,8 +1,8 @@
-#[cfg(feature = "grid_table")]
 use std::cell::Cell;
 use std::cmp::max;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
+#[cfg(feature = "grid_table")]
 use std::ptr;
 #[cfg(feature = "grid_table")]
 use std::rc::Rc;
@@ -709,7 +709,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
         let delimits_nothing = is_emphasis_delimiter_node(&node.data().value)
             && !is_starred(node)
-            && self.blanks.writes_nothing(node);
+            && (self.blanks.writes_nothing(node) || self.edges_strikethrough(node));
         if delimits_nothing {
             return Ok(true);
         }
@@ -939,6 +939,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return None;
         }
         self.text_line_start(node)
+    }
+
+    fn edges_strikethrough(&self, node: Node<'a>) -> bool {
+        let struck = |node: Node<'a>| node_matches!(node, NodeValue::Strikethrough(..));
+        struck(node)
+            && node.parent().is_some_and(struck)
+            && (self.blanks.previous_content(node).is_none()
+                || self.blanks.following_content(node).is_none())
     }
 
     fn ends_continuation_line(&self, node: Node<'a>) -> bool {

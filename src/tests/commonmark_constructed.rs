@@ -796,6 +796,30 @@ fn text_reading_as_extended_autolink_stays_text(literal: &str, cm: &str) {
 }
 
 #[test]
+fn strikethrough_opening_strikethrough_is_not_a_code_fence() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    let strikethrough = || NodeValue::Strikethrough(crate::nodes::NodeStrikethrough::default());
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            strikethrough(),
+            vec![
+                tree(&arena, strikethrough(), vec![text(&arena, "a")]),
+                text(&arena, "b"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "~~ab~~\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["strikethrough"]);
+}
+
+#[test]
 fn html_inline_tag_after_line_break_is_not_indented() {
     let arena = Arena::new();
     let options = Options::default();
