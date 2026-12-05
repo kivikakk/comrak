@@ -812,6 +812,31 @@ fn text_reading_as_delimited_span_stays_text(literal: &str, cm: &str) {
 }
 
 #[test]
+fn subscript_beside_strikethrough_delimiters_is_not_a_code_fence() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    options.extension.subscript = true;
+    let strikethrough = || NodeValue::Strikethrough(crate::nodes::NodeStrikethrough::default());
+    let subscript = |literal| tree(&arena, NodeValue::Subscript, vec![text(&arena, literal)]);
+    let root = document_paragraph(
+        &arena,
+        vec![
+            tree(
+                &arena,
+                strikethrough(),
+                vec![subscript("a"), text(&arena, "b"), subscript("c")],
+            ),
+            subscript("d"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "~~abc~~d\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
 fn strikethrough_opening_strikethrough_is_not_a_code_fence() {
     let arena = Arena::new();
     let mut options = Options::default();

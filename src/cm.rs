@@ -197,6 +197,8 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     html_block_open: bool,
     line_bullets: usize,
     strikethrough_depth: usize,
+    after_tildes: bool,
+    tildes_written: Vec<bool>,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
     callout_title_depth: usize,
@@ -274,6 +276,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             html_block_open: false,
             line_bullets: 0,
             strikethrough_depth: 0,
+            after_tildes: false,
+            tildes_written: vec![],
             ol_stack: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
@@ -342,6 +346,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn output(&mut self, s: &str, wrap: bool, escaping: Escaping) -> fmt::Result {
         let bytes = s.as_bytes();
+        self.after_tildes &= s.is_empty();
         let wrap = self.allow_wrap && wrap && !self.no_linebreaks;
 
         if self.in_tight_list_item && self.need_cr > 1 {
@@ -822,7 +827,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::MathBlock(ref math) => self.format_math_block(node, math, entering)?,
             NodeValue::WikiLink(ref nl) => return self.format_wikilink(node, nl, entering),
             NodeValue::Underline => self.format_underline()?,
-            NodeValue::Subscript => self.format_subscript()?,
+            NodeValue::Subscript => self.format_subscript(entering)?,
             NodeValue::SpoileredText => self.format_spoiler()?,
             NodeValue::EscapedTag(net) => self.format_escaped_tag(net)?,
             NodeValue::Alert(ref alert) => self.format_alert(alert, entering)?,
@@ -1923,11 +1928,32 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.last_emphasis = Some((self.node, '~'));
         }
         let nested = self.strikethrough_depth % 2 == 1 && !self.options.extension.subscript;
-        write!(self, "{}", if nested { "~" } else { "~~" })?;
         if entering {
             self.strikethrough_depth += 1;
         }
+        self.write_tildes(if nested { "~" } else { "~~" }, entering)
+    }
+
+    fn write_tildes(&mut self, tildes: &str, entering: bool) -> fmt::Result {
+        let written = if entering {
+            let adjoins = self.after_tildes && self.need_cr == 0;
+            let written = !adjoins && !self.ends_tilde_parent(self.node);
+            self.tildes_written.push(written);
+            written
+        } else {
+            self.tildes_written.pop().unwrap()
+        };
+        if written {
+            self.write_str(tildes)?;
+            self.after_tildes = true;
+        }
         Ok(())
+    }
+
+    fn ends_tilde_parent(&self, node: Node<'a>) -> bool {
+        node.parent().is_some_and(|parent| {
+            node_matches!(parent, NodeValue::Strikethrough(..) | NodeValue::Subscript)
+        }) && self.blanks.following_content(node).is_none()
     }
 
     fn format_highlight(&mut self) -> fmt::Result {
@@ -1950,9 +1976,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_subscript(&mut self) -> fmt::Result {
-        write!(self, "~")?;
-        Ok(())
+    fn format_subscript(&mut self, entering: bool) -> fmt::Result {
+        self.write_tildes("~", entering)
     }
 
     fn format_spoiler(&mut self) -> fmt::Result {
