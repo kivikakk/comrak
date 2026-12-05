@@ -723,6 +723,24 @@ fn html_inline_after_line_break_opening_emphasis_stays_in_paragraph() {
 }
 
 #[test]
+fn html_inline_after_emphasis_of_line_break_alone_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            emph(&arena, vec![node(&arena, NodeValue::SoftBreak)]),
+            html_inline(&arena, "<?b?>"),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<?b?\\>c\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
 fn html_inline_tag_after_line_break_is_not_indented() {
     let arena = Arena::new();
     let options = Options::default();
