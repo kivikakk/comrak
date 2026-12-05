@@ -1758,7 +1758,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let enclosing = self
             .edged_emphasis(node)
             .and_then(|_| self.emphasis_delims.last().copied());
-        let taken = |delim: char| adjoining == Some(delim) || enclosing == Some(delim);
+        let starred = self.options.extension.underline
+            && self.blanks.following_content(node).is_some_and(|next| {
+                self.writes_stars(next)
+                    && (node_matches!(next, NodeValue::Strong(..)) || self.underscore_joins(next))
+            });
+        let taken = |delim: char| {
+            adjoining == Some(delim) || enclosing == Some(delim) || (starred && delim == '*')
+        };
         let star_costs = self.holds_star(node) || self.precedes_star(node);
         let underscore_costs = !self.takes_underscore(node);
 
@@ -1957,7 +1964,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn takes_star(&self, node: Node<'a>) -> bool {
         !self.takes_underscore(node)
-            || (self.options.extension.underline && node_matches!(node, NodeValue::Strong(..)))
+            || (self.options.extension.underline
+                && (node_matches!(node, NodeValue::Strong(..)) || self.underscore_joins(node)))
     }
 
     fn format_task_item(

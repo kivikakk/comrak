@@ -711,6 +711,8 @@ fn commonmark_footnote_name_reads_back_alike(input: &str, cm: &str) {
 #[test_case("__a__*b*\n", "__a__*b*\n")]
 #[test_case("*__a__ b*\n", "*__a__ b*\n")]
 #[test_case("_O_**@***\n", "_O_**@**\\*\n")]
+#[test_case("**_U_*U*__*__\n", "\\*\\*_U_*U*__\\*__\n")]
+#[test_case("a*K***b**\n", "&#97;_K_**b**\n")]
 fn commonmark_emphasis_beside_underline_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.underline = true;
