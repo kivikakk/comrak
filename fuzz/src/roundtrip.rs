@@ -151,7 +151,7 @@ fn detach_separators(root: Node<'_>) {
     let separators: Vec<_> = root
         .descendants()
         .filter(|node| match node.data().value {
-            NodeValue::HtmlBlock(ref block) => block.literal.trim_end() == LIST_SEPARATOR,
+            NodeValue::HtmlBlock(ref block) => block.literal.trim() == LIST_SEPARATOR,
             NodeValue::HtmlInline(ref literal) => literal == CODE_SEPARATOR,
             _ => false,
         })
@@ -511,6 +511,22 @@ mod tests {
         );
 
         assert!(reading.commonmark.contains(LIST_SEPARATOR));
+        let [written, read] = reading.html(&options);
+        assert_eq!(read, written);
+        assert_eq!(reading.escalation(), None);
+    }
+
+    #[test]
+    fn leaves_out_indented_list_separators() {
+        let options = options();
+        let arena = Arena::new();
+        let reading = read_back(
+            &arena,
+            parse_document(&arena, "*\n\t*\n\t\t+\n\t\t*\n\t<?", &options),
+            &options,
+        );
+
+        assert!(reading.commonmark.contains(&format!(" {LIST_SEPARATOR}")));
         let [written, read] = reading.html(&options);
         assert_eq!(read, written);
         assert_eq!(reading.escalation(), None);
