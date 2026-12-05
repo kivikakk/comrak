@@ -26,7 +26,7 @@ use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 use crate::parser::phoenix_heex::NodeHeexBlock;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::{self, NodeShortCode};
-use crate::parser::{CODE_INDENT, block_ids, is_math_block_fence};
+use crate::parser::{CODE_INDENT, TAB_STOP, block_ids, is_math_block_fence};
 use crate::scanners;
 use crate::strings::{Case, ltrim_slice, rtrim_slice, trim_slice, trim_start_match};
 use crate::{node_matches, strings};
@@ -2649,7 +2649,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             && math.fence_offset <= 3
             && !math.literal.split(['\r', '\n']).any(|line| {
                 let content = line.trim_start_matches([' ', '\t']);
-                math.fence_offset + line.len() - content.len() <= 3 && is_math_block_fence(content)
+                let start = self.prefix.len() + math.fence_offset;
+                let end =
+                    line[..line.len() - content.len()]
+                        .bytes()
+                        .fold(start, |column, b| match b {
+                            b'\t' => column + TAB_STOP - column % TAB_STOP,
+                            _ => column + 1,
+                        });
+                math.fence_offset + end - start <= 3 && is_math_block_fence(content)
             })
     }
 
