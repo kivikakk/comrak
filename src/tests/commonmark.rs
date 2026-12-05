@@ -787,6 +787,25 @@ fn commonmark_adjoining_description_lists_read_back_alike(input: &str, cm: &str)
 }
 
 #[cfg(feature = "shortcodes")]
+#[test_case(
+    "^[c]:a:\n",
+    "[^__inline_1]\u{1f170}\u{fe0f}\n\n[^__inline_1]:\n    c\n"
+)]
+#[test_case("x[^b] :a:\n\n[^b]: c\n", "x[^b] :a:\n\n[^b]:\n    c\n")]
+fn commonmark_shortcode_after_footnote_reference_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    options.extension.footnotes = true;
+    options.extension.inline_footnotes = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+    assert_eq!(
+        markdown_to_html(cm, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
+#[cfg(feature = "shortcodes")]
 #[test_case("a\\:smile:b\n", "a\\:smile:b\n")]
 #[test_case("\\:\\:smile:\n", ":\\:smile:\n")]
 #[test_case(":smile\\:\n", "\\:smile:\n")]

@@ -2618,7 +2618,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
-        if self.writes_shortcode(ne) {
+        if self.writes_shortcode(ne) && !self.escape_after_footnote_reference {
             write!(self, ":{}:", ne.code)
         } else {
             self.output(&ne.emoji, false, Escaping::Normal)
