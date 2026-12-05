@@ -808,7 +808,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.format_html_inline(node, literal, entering)?
             }
             #[cfg(feature = "phoenix_heex")]
-            NodeValue::HeexInline(ref literal) => self.format_heex_inline(literal, entering)?,
+            NodeValue::HeexInline(ref literal) => {
+                self.format_heex_inline(node, literal, entering)?
+            }
             NodeValue::Raw(ref literal) => self.format_raw(literal, entering)?,
             NodeValue::Strong(..) => self.format_emphasis(node, entering, true)?,
             NodeValue::Emph(..) => self.format_emphasis(node, entering, false)?,
@@ -1752,11 +1754,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
+        self.write_inline_markup(node, literal, false)
+    }
 
+    fn write_inline_markup(
+        &mut self,
+        node: Node<'a>,
+        literal: &str,
+        opens_block: bool,
+    ) -> fmt::Result {
         let literal = literal.replace("\r\n", "\n").replace('\r', "\n");
         let first_line = literal.split('\n').next().unwrap();
         let first_line_ended = format!("{first_line}\n");
-        let interrupts = scanners::html_block_start(&first_line_ended).is_some();
+        let line_start = self.line_start(node);
+        let interrupts = opens_block || scanners::html_block_start(&first_line_ended).is_some();
         let alone = scanners::html_block_start_7(&first_line_ended).is_some()
             && (first_line.len() < literal.len()
                 || match self.blanks.following_content(node) {
@@ -1765,7 +1776,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         .parent()
                         .is_some_and(|block| self.blank_line_follows(block)),
                 });
-        let line_start = self.line_start(node);
         if matches!(line_start, Some(LineStart::Block)) && (interrupts || alone) {
             return self.output(&literal, false, Escaping::Normal);
         }
@@ -1803,11 +1813,50 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     #[cfg(feature = "phoenix_heex")]
-    fn format_heex_inline(&mut self, literal: &str, entering: bool) -> fmt::Result {
-        if entering {
-            self.write_str(literal)?;
+    fn format_heex_inline(&mut self, node: Node<'a>, literal: &str, entering: bool) -> fmt::Result {
+        if !entering {
+            return Ok(());
         }
-        Ok(())
+        let first_line = literal.split(['\r', '\n']).next().unwrap();
+        let in_paragraph = matches!(self.line_start(node), Some(LineStart::Continuation));
+        let opens_block = if first_line.starts_with('{') {
+            !(in_paragraph && scanners::phoenix_block_expression_end(first_line))
+        } else if first_line.starts_with("<%") {
+            !(in_paragraph && scanners::phoenix_block_directive_end(first_line))
+        } else {
+            scanners::phoenix_opening_tag(first_line).is_some_and(|name_len| {
+                first_line.len() < literal.len()
+                    || !self.heex_tag_stays_inline(node, first_line, &first_line[1..=name_len])
+            })
+        };
+        self.write_inline_markup(node, literal, opens_block)
+    }
+
+    #[cfg(feature = "phoenix_heex")]
+    fn heex_tag_stays_inline(&self, node: Node<'a>, tag: &str, name: &str) -> bool {
+        let mut closed = scanners::phoenix_self_closing_tag_end(tag).is_some();
+        for sibling in node.following_siblings().skip(1) {
+            if self.blanks.is_empty(sibling) {
+                continue;
+            }
+            if sibling.descendants().any(ends_line) {
+                return false;
+            }
+            match sibling.data().value {
+                NodeValue::HeexInline(ref closer) if !closed => {
+                    closed = scanners::phoenix_block_closing_tag(closer)
+                        .is_some_and(|name_len| &closer[2..2 + name_len] == name);
+                }
+                NodeValue::Text(ref text) if closed => {
+                    if !text.trim().is_empty() {
+                        return true;
+                    }
+                }
+                _ if closed => return true,
+                _ => {}
+            }
+        }
+        false
     }
 
     fn format_raw(&mut self, literal: &str, entering: bool) -> fmt::Result {
@@ -3488,6 +3537,7 @@ fn in_callout_title(node: Node<'_>, extension: &Extension) -> bool {
     })
 }
 
+#[derive(Clone, Copy)]
 enum LineStart {
     Block,
     Continuation,
@@ -3858,10 +3908,15 @@ impl<'a> Blanks<'a> {
 }
 
 fn may_interrupt_paragraph(line: &str) -> bool {
-    line.trim_start()
-        .bytes()
-        .next()
-        .is_some_and(|b| b.is_ascii_punctuation() || b.is_ascii_digit())
+    let line = line.trim_start();
+    match line.bytes().next() {
+        Some(b'|') => line
+            .bytes()
+            .all(|b| matches!(b, b'|' | b'-' | b':' | b' ' | b'\t')),
+        Some(b'%') => line.starts_with("%%"),
+        Some(b) => b.is_ascii_digit() || b">#-+*_=`~<{:$[".contains(&b),
+        None => false,
+    }
 }
 
 fn ends_line(node: Node<'_>) -> bool {

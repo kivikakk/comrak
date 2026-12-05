@@ -3026,6 +3026,75 @@ fn text_brace_escaped_with_heex() {
     assert_kinds(reparsed, &[0], &["text"]);
 }
 
+#[cfg(feature = "phoenix_heex")]
+fn heex_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
+    node(arena, NodeValue::HeexInline(literal.to_string()))
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test_case("<K>", "\\<K\\>b\n")]
+#[test_case("{x}", "\\{x}b\n")]
+#[test_case("<%= x %>", "\\<%= x %\\>b\n")]
+fn heex_inline_opening_paragraph_stays_out_of_block(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let root = document_paragraph(
+        &arena,
+        vec![heex_inline(&arena, literal), text(&arena, "b")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn heex_closing_tag_alone_on_opening_line_stays_out_of_html_block() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            heex_inline(&arena, "</S>"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\</S\\>\nc\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn heex_tag_closed_before_text_on_opening_line_stays_inline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            heex_inline(&arena, "<K>"),
+            text(&arena, "b"),
+            heex_inline(&arena, "</K>"),
+            text(&arena, " c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "<K>b</K> c\n");
+
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["heex_inline", "text", "heex_inline", "text"],
+    );
+}
+
 fn one_cell_table<'a>(arena: &'a Arena<'a>, cell: Vec<Node<'a>>) -> Node<'a> {
     tree(
         arena,

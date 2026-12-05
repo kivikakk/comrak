@@ -803,6 +803,21 @@ fn commonmark_text_reading_as_shortcode_reads_back_alike(input: &str, cm: &str) 
 }
 
 #[cfg(feature = "phoenix_heex")]
+#[test_case("K\n\t<K>:\n", "K\n    <K>:\n")]
+#[test_case("*<L\n\t> x\n", "\\*<L\n    > x\n")]
+#[test_case("a\n<K>b</K> c\n", "a\n<K>b</K> c\n")]
+#[test_case("a\n<K/> c\n", "a\n<K/> c\n")]
+#[test_case("<K>b</K> c\n", "<K>b</K> c\n")]
+#[test_case("a <%=\n  |> b\n%>\n", "a <%=\n  |> b\n%>\n")]
+#[test_case("a\n\t{x\ny}\n", "a\n    {x\ny}\n")]
+fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
+#[cfg(feature = "phoenix_heex")]
 #[test_case("a D@b.c\n", "a [D\\@b.c](mailto:D@b.c)\n")]
 #[test_case("a d@b.c\n", "a <d@b.c>\n")]
 #[test_case("a Http://b\n", "a [Http\\://b](Http://b)\n")]
