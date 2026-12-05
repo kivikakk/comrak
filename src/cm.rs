@@ -2528,7 +2528,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             && dollar_math_holds(
                 literal,
                 math.display_math,
-                node.next_sibling(),
+                self.blanks.following_content(node),
                 extension.math_code,
             );
         let latex = extension.math_latex && latex_math_holds(literal, math.display_math);

@@ -1149,6 +1149,25 @@ fn empty_code_math_renders() {
 }
 
 #[test]
+fn dollar_math_before_digit_past_empty_text_becomes_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            node(&arena, NodeValue::Math(NodeMath::new("*~*", false))),
+            text(&arena, ""),
+            text(&arena, "0"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\$\\*\\~\\*\\$0\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
 fn code_span_line_endings_become_spaces() {
     let arena = Arena::new();
     let mut options = Options::default();
