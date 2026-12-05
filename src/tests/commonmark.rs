@@ -745,6 +745,10 @@ fn commonmark_line_breaks_edging_spoilers_read_back_alike(input: &str, cm: &str)
     "- a\n  | b |\n  | - |\n  |\n  c\n",
     "- a\n  \n  | b |\n  | --- |\n  \n  |\n  c\n"
 )]
+#[test_case(
+    "- a\n  | b |\n  | - |\n  |\n  c\n  -\n",
+    "- a\n  \n  | b |\n  | --- |\n  \n  |\n  c\n  ---\n"
+)]
 fn commonmark_lone_pipe_ending_table_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.table = true;

@@ -1017,8 +1017,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn ends_table(&self, node: Node<'a>) -> bool {
         let follows_table = node
             .parent()
-            .filter(|parent| node_matches!(parent, NodeValue::Paragraph))
-            .and_then(|paragraph| self.blanks.previous_block(paragraph))
+            .filter(|parent| match parent.data().value {
+                NodeValue::Paragraph => true,
+                NodeValue::Heading(ref nh) => self.writes_setext(nh, parent),
+                _ => false,
+            })
+            .and_then(|block| self.blanks.previous_block(block))
             .is_some_and(|previous| node_matches!(previous, NodeValue::Table(..)));
         follows_table && self.blanks.previous_content(node).is_none() && self.blanks.line_end(node)
     }
