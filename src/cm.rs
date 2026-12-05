@@ -667,9 +667,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         {
             self.in_tight_list_item = parent_node.is_some_and(tight_container);
         }
-        let next_is_block = node
-            .next_sibling()
-            .is_none_or(|next| next.data().value.block());
 
         match node.data().value {
             NodeValue::Document => (),
@@ -689,8 +686,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::ThematicBreak(..) => self.format_thematic_break(node, entering)?,
             NodeValue::Paragraph => self.format_paragraph(entering),
             NodeValue::Text(ref literal) => self.format_text(literal, node, entering)?,
-            NodeValue::LineBreak => self.format_line_break(entering, next_is_block)?,
-            NodeValue::SoftBreak => self.format_soft_break(entering, next_is_block)?,
+            NodeValue::LineBreak => self.format_line_break(entering)?,
+            NodeValue::SoftBreak => self.format_soft_break(entering)?,
             NodeValue::Code(ref code) => self.format_code(node, &code.literal, entering)?,
             NodeValue::HtmlInline(ref literal) => {
                 self.format_html_inline(node, literal, entering)?
@@ -1292,12 +1289,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_line_break(&mut self, entering: bool, next_is_block: bool) -> fmt::Result {
+    fn format_line_break(&mut self, entering: bool) -> fmt::Result {
         if entering && self.blanks.ends_emphasis(self.node) {
             write!(self, "&#10;")?;
         } else if entering {
-            if !next_is_block && !self.blanks.trails_block(self.node) {
-                // If the next element is a block, a backslash means a
+            let before_block = self
+                .node
+                .next_sibling()
+                .is_some_and(|next| next.data().value.block());
+            if !before_block && !self.blanks.trails_block(self.node) {
+                // TODO: If the next element is a block, a backslash means a
                 // literal backslash instead of a line break. In this case
                 // we can just skip the line break since it's meaningless
                 // before a block.
@@ -1309,9 +1310,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_soft_break(&mut self, entering: bool, next_is_block: bool) -> fmt::Result {
+    fn format_soft_break(&mut self, entering: bool) -> fmt::Result {
         if self.options.render.hardbreaks {
-            return self.format_line_break(entering, next_is_block);
+            return self.format_line_break(entering);
         }
         let leads = self
             .blanks

@@ -615,6 +615,7 @@ fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
 #[test_case("*_a_ b*\n", "**a* b*\n")]
 #[test_case("__a **b**__\n", "**a __b__**\n")]
 #[test_case("__a**b**__\n", "__a**b**__\n")]
+#[test_case("[a\\\n](b)\n", "[a\\\n](b)\n")]
 #[test_case("- -\n\n  a\n", "- - \n  \n  a\n")]
 #[test_case("- - a\n  - b\n- c\n", "- - a\n  - b\n- c\n")]
 #[test_case("**\u{4}**a\n", "**\u{4}**a\n")]
