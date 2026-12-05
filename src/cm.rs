@@ -1347,12 +1347,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || literal.len() <= 2
                     || isspace(literal[0])
                     || first_in_list_item
-                    || node.previous_sibling().is_some_and(|previous| {
-                        self.in_tight_list_item
-                            || node_matches!(
-                                previous,
-                                NodeValue::CodeBlock(..) | NodeValue::DescriptionList
-                            )
+                    || (node.previous_sibling().is_some() && self.in_tight_list_item)
+                    || self.blanks.previous_block(node).is_some_and(|previous| {
+                        node_matches!(
+                            previous,
+                            NodeValue::CodeBlock(..) | NodeValue::DescriptionList
+                        )
                     })
                     || self.options.render.prefer_fenced
                     || self.fenced_code_attributes() && has_attributes(node)

@@ -664,6 +664,23 @@ fn description_details_without_term_keep_their_item(source: &str, cm: &str, kind
 }
 
 #[test]
+fn code_block_after_description_list_past_empty_paragraph_stays_code() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    let root = parse_document(&arena, "a\n: b\n\nt\n\n    **c*\n", &options);
+    let gap = root
+        .descendants()
+        .find(|node| matches!(node.data().value, NodeValue::Text(ref text) if text == "t"))
+        .unwrap();
+    gap.data_mut().value = NodeValue::Text("".into());
+
+    let reparsed = reparse(&arena, root, &options, "a\n: b\n\n```\n**c*\n```\n");
+
+    assert_kinds(reparsed, &[], &["description_list", "code_block"]);
+}
+
+#[test]
 fn description_term_of_lone_tag_stays_term() {
     let arena = Arena::new();
     let mut options = Options::default();
