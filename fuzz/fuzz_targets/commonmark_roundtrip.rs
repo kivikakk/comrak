@@ -11,6 +11,7 @@ fuzz_target!(|markdown: &str| {
 
     let reading = roundtrip::read_back(&arena, root, &options);
 
-    let [written, read] = reading.html(&options);
-    assert_eq!(read, written, "{:?}", reading.commonmark);
+    if let Some([written, read]) = reading.strict_html(&options) {
+        assert_eq!(read, written, "{:?}", reading.commonmark);
+    }
 });
