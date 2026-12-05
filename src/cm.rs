@@ -2214,9 +2214,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         match block.data().value {
             NodeValue::List(ref nl) => {
                 (nl.list_type == ListType::Bullet || nl.start == 1)
-                    && block
-                        .first_child()
-                        .is_some_and(|item| self.bare_bullets(item) != 1)
+                    && block.first_child().is_some_and(|item| {
+                        node_matches!(item, NodeValue::TaskItem(..)) || self.bare_bullets(item) != 1
+                    })
             }
             NodeValue::CodeBlock(ref ncb) => ncb.fenced,
             NodeValue::BlockQuote | NodeValue::MultilineBlockQuote(..) => true,

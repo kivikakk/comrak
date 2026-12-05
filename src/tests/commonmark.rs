@@ -961,6 +961,7 @@ fn commonmark_bare_bullets_in_callout_title_read_back_alike(input: &str, cm: &st
 #[test_case("- [ ] a\n\n- [ ] b\n", "- [ ] a\n\n- [ ] b\n")]
 #[test_case("- [ ] a\n\n  b\n", "- [ ] a\n  \n  b\n")]
 #[test_case("- [ ]\n", "- [ ] \n")]
+#[test_case("- [ ]\n  - [ ]\n- a\n", "- [ ]\n  - [ ] \n- a\n")]
 fn commonmark_task_item_opening_without_paragraph_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.tasklist = true;
