@@ -318,6 +318,7 @@ fn kinds<'a>(root: Node<'a>) -> impl Iterator<Item = &'static str> + 'a {
         .map(|node| match node.data().value.xml_node_name() {
             "html_block" | "html_inline" | "heex_block" | "heex_inline" => "raw",
             "strong" => "emph",
+            "multiline_block_quote" => "block_quote",
             kind => kind,
         })
 }
