@@ -455,7 +455,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let needs_escaping = (c as u64) < 0x80
             && escaping != Escaping::Literal
             && ((escaping == Escaping::Normal
-                && ((c as u64) < 0x20
+                && (matches!(c, '\0' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
                     || c == '*'
                     || c == '_'
                     || c == '['
