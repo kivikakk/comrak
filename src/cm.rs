@@ -2887,7 +2887,7 @@ fn multiline_comment_holds(literal: &str) -> bool {
 }
 
 fn footnote_label(name: &str, extension: &Extension) -> Option<String> {
-    if name.is_empty() || name.contains([']', ' ', '\t', '\r', '\n']) {
+    if name.is_empty() || name.contains(']') {
         return None;
     }
     let escape_backticks = !backtick_runs_pair(name);
@@ -2905,7 +2905,10 @@ fn footnote_label(name: &str, extension: &Extension) -> Option<String> {
         if escape {
             label.push('\\');
         }
-        label.push(c);
+        label.push(match c {
+            ' ' | '\t' | '\r' | '\n' => '\u{a0}',
+            _ => c,
+        });
     }
     Some(label)
 }
