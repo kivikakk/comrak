@@ -415,6 +415,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 && (escaping == Escaping::WikilinkUrl
                     || (escaping == Escaping::Normal && self.options.extension.spoiler));
             if self.custom_escape.is_some_and(|f| f(self.node, c)) && !encodes_pipe {
+                let backslashes = bytes[..i].iter().rev().take_while(|&&b| b == b'\\').count();
+                if escaping == Escaping::Literal && self.in_table && backslashes % 2 == 1 {
+                    self.write("\\")?;
+                }
                 self.write("\\")?;
             }
 

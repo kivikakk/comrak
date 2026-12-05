@@ -2946,6 +2946,25 @@ fn table_cell_text_reading_as_spoiler_stays_text() {
     assert_kinds(reparsed, &[0, 0, 0], &["text"]);
 }
 
+#[test_case("a\\|b", "| `a\\\\\\|b` |\n| --- |\n")]
+#[test_case("a\\\\|b", "| `a\\\\\\|b` |\n| --- |\n")]
+#[test_case("||[||\\|", "| `\\|\\|[\\|\\|\\\\\\|` |\n| --- |\n")]
+fn table_cell_code_with_backslash_before_pipe_stays_code(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.spoiler = true;
+    let root = one_cell_table(
+        &arena,
+        vec![node(&arena, NodeValue::Code(NodeCode::new(literal)))],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0, 0], &["table_cell"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["code"]);
+}
+
 #[test]
 fn paragraph_text_above_table_reading_as_spoiler_stays_text() {
     let arena = Arena::new();
