@@ -1362,7 +1362,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             } else {
                 self.write_str(&nhb.literal)?;
             }
-            self.html_block_open = html_block_open(nhb) && self.ends_list_items(self.node);
+            let open = html_block_open(nhb);
+            if open && self.precedes_swallowed_block(self.node) {
+                self.cr();
+                self.write_str(&html_block_closer(nhb))?;
+            }
+            self.html_block_open = open && self.ends_list_items(self.node);
             self.blankline();
         }
         Ok(())
@@ -2294,6 +2299,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
+    fn precedes_swallowed_block(&self, node: Node<'a>) -> bool {
+        node.following_siblings().skip(1).any(|next| {
+            let empty = self.blanks.is_empty_paragraph(next)
+                || (node_matches!(next, NodeValue::FootnoteDefinition(..))
+                    && next.first_child().is_none());
+            !empty && !self.writes_footnote_definition(next)
+        })
+    }
+
     fn writes_footnote_definition(&self, node: Node<'a>) -> bool {
         match node.data().value {
             NodeValue::FootnoteDefinition(ref nfd) => written_footnote_definition_label(
@@ -3212,6 +3226,25 @@ impl End {
 
 fn written_char(c: char) -> char {
     if c == '\0' { '\u{fffd}' } else { c }
+}
+
+fn html_block_closer(nhb: &NodeHtmlBlock) -> String {
+    match nhb.block_type {
+        1 => {
+            let name: String = nhb
+                .literal
+                .trim_start()
+                .chars()
+                .skip(1)
+                .take_while(char::is_ascii_alphabetic)
+                .collect();
+            format!("</{name}>")
+        }
+        2 => "-->".to_string(),
+        3 => "?>".to_string(),
+        4 => ">".to_string(),
+        _ => "]]>".to_string(),
+    }
 }
 
 fn html_block_open(nhb: &NodeHtmlBlock) -> bool {

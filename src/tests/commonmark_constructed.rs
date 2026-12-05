@@ -1614,7 +1614,7 @@ fn footnote_name_opening_a_span_is_escaped_before_its_closer() {
 }
 
 #[test]
-fn unnamed_footnote_definition_stays_after_open_html_block() {
+fn unnamed_footnote_definition_stays_out_of_open_html_block() {
     let arena = Arena::new();
     let options = footnotes_options();
     let root = tree(
@@ -1636,9 +1636,9 @@ fn unnamed_footnote_definition_stays_after_open_html_block() {
         ],
     );
 
-    let reparsed = reparse(&arena, root, &options, "  <?\n>\n\nd\n");
+    let reparsed = reparse(&arena, root, &options, "  <?\n>\n?>\n\nd\n");
 
-    assert_kinds(reparsed, &[], &["html_block"]);
+    assert_kinds(reparsed, &[], &["html_block", "paragraph"]);
 }
 
 #[test]
