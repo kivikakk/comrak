@@ -855,6 +855,10 @@ fn commonmark_heex_block_in_container_reads_back_alike(input: &str, cm: &str) {
 #[test_case("a Http://b\n", "a [Http\\://b](Http://b)\n")]
 #[test_case("a http://b\n", "a <http://b>\n")]
 #[test_case("a <%@b.c>\n", "a [%\\@b.c](mailto:%@b.c)\n")]
+#[test_case("a\n\t<%@b.c>\n", "a\n[%\\@b.c](mailto:%@b.c)\n")]
+#[test_case("[<PP:{>]()\n", "\\[[PP:\\{](PP:{)\\]()\n")]
+#[test_case("a\n\t<PP:{>\n", "a\n[PP:\\{](PP:{)\n")]
+#[test_case("-HTTP://Q\"^\"\n", "\\-[HTTP\\://Q\"^](HTTP://Q\"^)\"\n")]
 fn commonmark_autolink_reading_as_heex_tag_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.autolink = true;
