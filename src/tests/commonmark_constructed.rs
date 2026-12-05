@@ -781,6 +781,20 @@ fn text_line_of_table_delimiters_stays_in_paragraph(line: &str, cm: &str) {
     assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
 }
 
+#[test_case("a www.b.cc", "a www\\.b.cc\n")]
+#[test_case("a http://b.cc", "a http\\://b.cc\n")]
+#[test_case("a c@b.cc", "a c\\@b.cc\n")]
+fn text_reading_as_extended_autolink_stays_text(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.autolink = true;
+    let root = document_paragraph(&arena, vec![text(&arena, literal)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
 #[test]
 fn html_inline_tag_after_line_break_is_not_indented() {
     let arena = Arena::new();
