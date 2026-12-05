@@ -195,6 +195,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     escape_after_footnote_reference: bool,
     html_block_open: bool,
     line_bullets: usize,
+    strikethrough_depth: usize,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
     callout_title_depth: usize,
@@ -264,6 +265,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             escape_after_footnote_reference: false,
             html_block_open: false,
             line_bullets: 0,
+            strikethrough_depth: 0,
             ol_stack: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
@@ -747,7 +749,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::Strong(..) => self.format_emphasis(node, entering, true)?,
             NodeValue::Emph(..) => self.format_emphasis(node, entering, false)?,
             NodeValue::TaskItem(ref nti) => self.format_task_item(nti, node, entering)?,
-            NodeValue::Strikethrough(..) => self.format_strikethrough()?,
+            NodeValue::Strikethrough(..) => self.format_strikethrough(entering)?,
             NodeValue::Highlight => self.format_highlight()?,
             NodeValue::Insert => self.format_insert()?,
             NodeValue::Superscript => self.format_superscript()?,
@@ -1834,8 +1836,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_strikethrough(&mut self) -> fmt::Result {
-        write!(self, "~~")?;
+    fn format_strikethrough(&mut self, entering: bool) -> fmt::Result {
+        if !entering {
+            self.strikethrough_depth -= 1;
+        }
+        let nested = self.strikethrough_depth % 2 == 1 && !self.options.extension.subscript;
+        write!(self, "{}", if nested { "~" } else { "~~" })?;
+        if entering {
+            self.strikethrough_depth += 1;
+        }
         Ok(())
     }
 
