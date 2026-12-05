@@ -68,6 +68,17 @@ impl Reading<'_> {
         })
     }
 
+    pub fn strict_html(&self, options: &Options) -> Option<[String; 2]> {
+        if opens_with_block_tag(self.written, options) {
+            return None;
+        }
+        if nests_emphasis(self.written) {
+            flatten_emphasis(self.written);
+            flatten_emphasis(self.read);
+        }
+        Some(self.html(options))
+    }
+
     pub fn escalation(&self) -> Option<Escalation> {
         let written_kinds: Vec<&str> = kinds(self.written).collect();
         let written_raw: String = raw(self.written).collect();
@@ -106,6 +117,68 @@ fn detach_separators(root: Node<'_>) {
     for separator in separators {
         separator.detach();
     }
+}
+
+fn is_emphasis(node: Node<'_>) -> bool {
+    matches!(
+        node.data().value,
+        NodeValue::Emph(..) | NodeValue::Strong(..)
+    )
+}
+
+fn nests_emphasis(root: Node<'_>) -> bool {
+    root.descendants()
+        .any(|node| is_emphasis(node) && node.parent().is_some_and(is_emphasis))
+}
+
+fn flatten_emphasis(root: Node<'_>) {
+    let nodes: Vec<_> = root.descendants().collect();
+    for node in nodes {
+        if is_emphasis(node) {
+            let children: Vec<_> = node.children().collect();
+            for child in children {
+                node.insert_before(child);
+            }
+            node.detach();
+        } else if let NodeValue::Text(ref mut text) = node.data_mut().value {
+            text.to_mut().retain(|c| !matches!(c, '*' | '_'));
+        }
+    }
+}
+
+fn opens_with_block_tag(root: Node<'_>, options: &Options) -> bool {
+    root.descendants().any(|node| {
+        let opens_line = match node.data().value {
+            NodeValue::Paragraph => true,
+            NodeValue::Heading(ref heading) => heading.setext,
+            _ => false,
+        };
+        opens_line
+            && node
+                .first_child()
+                .is_some_and(|first| opens_html_block(first, options))
+    })
+}
+
+fn opens_html_block(inline: Node<'_>, options: &Options) -> bool {
+    let NodeValue::HtmlInline(ref literal) = inline.data().value else {
+        return false;
+    };
+    let ends_line = !inline.next_sibling().is_some_and(|next| {
+        !matches!(
+            next.data().value,
+            NodeValue::SoftBreak | NodeValue::LineBreak
+        )
+    });
+    let line = if ends_line {
+        literal.clone()
+    } else {
+        format!("{literal}a")
+    };
+    let arena = Arena::new();
+    parse_document(&arena, &line, options)
+        .first_child()
+        .is_some_and(|block| matches!(block.data().value, NodeValue::HtmlBlock(..)))
 }
 
 fn strings(value: &mut NodeValue) -> Vec<&mut String> {
@@ -235,6 +308,86 @@ mod tests {
         let [written, read] = reading.html(&options);
         assert_eq!(read, written);
         assert_eq!(reading.escalation(), None);
+    }
+
+    #[test]
+    fn holds_emphasis_that_is_not_nested_to_its_delimiters() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "*a*", "\\*a\\*")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn allows_nested_emphasis_to_keep_its_delimiters_as_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "*_a_ b*", "*\\_a\\_ b*")
+            .strict_html(&options)
+            .unwrap();
+        assert_eq!(read, written);
+    }
+
+    #[test]
+    fn holds_nested_emphasis_to_its_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "*_a_ b*", "*_a_ c*")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_paragraphs_opening_with_a_tag_alone_on_its_line() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[d]: e\n<f>\ng", "<f>\ng").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_paragraphs_opening_with_a_block_tag_before_text() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[d]: e\n     <pre>g", "<pre>g").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_setext_headings_opening_with_a_tag_alone_on_its_line() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[d]: e\n<f>\ng\n---", "<f>\ng\n---").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_atx_headings_opening_with_a_tag() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "# <f>", "# \\<f>")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
+    fn holds_paragraphs_opening_with_a_tag_before_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "<f>g", "\\<f>g")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
     }
 
     #[test]
