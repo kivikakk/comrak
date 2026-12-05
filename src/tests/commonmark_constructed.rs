@@ -3064,6 +3064,50 @@ fn open_heex_block_closes_before_following_block(literal: &str, cm: &str) {
     assert_kinds(reparsed, &[], &["heex_block", "paragraph"]);
 }
 
+fn nested_subscript_after_break<'a>(arena: &'a Arena<'a>, markup: Node<'a>) -> Node<'a> {
+    document_paragraph(
+        arena,
+        vec![tree(
+            arena,
+            NodeValue::Subscript,
+            vec![
+                text(arena, "a"),
+                node(arena, NodeValue::SoftBreak),
+                tree(arena, NodeValue::Subscript, vec![markup, text(arena, "b")]),
+                text(arena, ""),
+            ],
+        )],
+    )
+}
+
+#[test]
+fn html_inline_opening_line_in_unwritten_subscript_stays_in_paragraph() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.subscript = true;
+    options.render.r#unsafe = true;
+    let markup = node(&arena, NodeValue::HtmlInline("<div>".to_string()));
+    let root = nested_subscript_after_break(&arena, markup);
+
+    let reparsed = reparse(&arena, root, &options, "~a\n    <div>b~\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn heex_inline_opening_line_in_unwritten_subscript_stays_in_paragraph() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.subscript = true;
+    options.extension.phoenix_heex = true;
+    let root = nested_subscript_after_break(&arena, heex_inline(&arena, "<K>"));
+
+    let reparsed = reparse(&arena, root, &options, "~a\n    <K>b~\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
 #[cfg(feature = "phoenix_heex")]
 fn heex_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
     node(arena, NodeValue::HeexInline(literal.to_string()))

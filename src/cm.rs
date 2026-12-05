@@ -1778,6 +1778,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.write_inline_markup(node, literal, false)
     }
 
+    fn markup_line_start(&self, node: Node<'a>) -> Option<LineStart> {
+        self.line_start(node).or_else(|| {
+            let unwritten = !self.no_linebreaks && (self.need_cr > 0 || self.begin_line);
+            unwritten.then_some(if self.begin_content {
+                LineStart::Block
+            } else {
+                LineStart::Continuation
+            })
+        })
+    }
+
     fn write_inline_markup(
         &mut self,
         node: Node<'a>,
@@ -1787,7 +1798,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let literal = literal.replace("\r\n", "\n").replace('\r', "\n");
         let first_line = literal.split('\n').next().unwrap();
         let first_line_ended = format!("{first_line}\n");
-        let line_start = self.line_start(node);
+        let line_start = self.markup_line_start(node);
         let interrupts = opens_block || scanners::html_block_start(&first_line_ended).is_some();
         let alone = scanners::html_block_start_7(&first_line_ended).is_some()
             && (first_line.len() < literal.len()
@@ -1839,7 +1850,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
         let first_line = literal.split(['\r', '\n']).next().unwrap();
-        let in_paragraph = matches!(self.line_start(node), Some(LineStart::Continuation));
+        let in_paragraph = matches!(self.markup_line_start(node), Some(LineStart::Continuation));
         let opens_block = if first_line.starts_with('{') {
             !(in_paragraph && scanners::phoenix_block_expression_end(first_line))
         } else if first_line.starts_with("<%") {
