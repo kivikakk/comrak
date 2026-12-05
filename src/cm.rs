@@ -2638,7 +2638,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let absorbed = self.blanks.previous_block(node).is_some_and(|previous| {
             node_matches!(previous, NodeValue::List(..) | NodeValue::DescriptionList)
         });
-        let fence_offset = if absorbed { 0 } else { math.fence_offset };
+        let fence_offset = if absorbed || follows_marker(node) {
+            0
+        } else {
+            math.fence_offset
+        };
         if !self.math_block_holds(math, fence_offset) {
             let ncb = NodeCodeBlock::fenced("math", math.literal.clone());
             return self.format_code_block(node, &ncb, entering);

@@ -825,6 +825,7 @@ fn commonmark_block_after_block_comment_reads_back_alike(input: &str, cm: &str) 
 #[test_case("a\n ~ $$\n  <?\nb\n", "a\n:  $$\n   $$\n\n  <?\nb\n")]
 #[test_case("a\n: ```\n  b\n  ```\n", "a\n: ```\n  b\n  ```\n")]
 #[test_case("a\n :  b\n  $$\n", "a\n: b\n\n$$\n$$\n")]
+#[test_case("-\n    $$\n    $$\n  c\n", "- $$\n  $$\n  c\n")]
 #[test_case("- a\n\n $$\n b\n", "- a\n\n$$\nb\n$$\n")]
 fn commonmark_indented_math_block_after_list_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
