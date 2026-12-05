@@ -191,6 +191,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     directive_fences: HashMap<*const AstNode<'a>, usize>,
     blanks: Blanks<'a>,
     links_holding_links: HashSet<*const AstNode<'a>>,
+    encoded_autolinks: HashMap<*const AstNode<'a>, String>,
     escape_after_footnote_reference: bool,
     html_block_open: bool,
     line_bullets: usize,
@@ -218,6 +219,7 @@ impl Write for CommonMarkFormatter<'_, '_, '_, '_> {
 
 impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn new(node: Node<'a>, options: &'o Options<'c>, output: &'w mut dyn Write) -> Self {
+        let (links_holding_links, encoded_autolinks) = links_holding_links(node);
         CommonMarkFormatter {
             node,
             options,
@@ -257,7 +259,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 HashMap::new()
             },
             blanks: Blanks::new(node),
-            links_holding_links: links_holding_links(node),
+            links_holding_links,
+            encoded_autolinks,
             escape_after_footnote_reference: false,
             html_block_open: false,
             line_bullets: 0,
@@ -1853,8 +1856,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(true);
         }
 
-        let autolink =
-            is_autolink(node, nl).then(|| format!("<{}>", trim_start_match(&nl.url, "mailto:")));
+        let autolink = self
+            .encoded_autolinks
+            .get(&ptr::from_ref(node))
+            .cloned()
+            .or_else(|| {
+                is_autolink(node, nl).then(|| format!("<{}>", trim_start_match(&nl.url, "mailto:")))
+            })
+            .map(|written| written.replace('\0', "\u{fffd}"));
         let line_start = autolink
             .as_deref()
             .filter(|written| scanners::html_block_start(written).is_some())
@@ -2983,8 +2992,40 @@ fn starts_after_blank_line(node: Node<'_>) -> bool {
     }
 }
 
-fn links_holding_links<'a>(root: Node<'a>) -> HashSet<*const AstNode<'a>> {
+fn encoded_autolink(node: Node<'_>, nl: &NodeLink) -> Option<String> {
+    if !nl.title.is_empty() || has_attributes(node) {
+        return None;
+    }
+    let child = node
+        .first_child()
+        .filter(|child| child.next_sibling().is_none())?;
+    let NodeValue::Text(ref text) = child.data().value else {
+        return None;
+    };
+    let mut encoded = String::new();
+    for c in text.chars() {
+        if c == '\0' {
+            encoded.push('\u{fffd}');
+        } else if c.is_ascii_control() || matches!(c, ' ' | '<' | '>' | '&') {
+            write!(encoded, "&#{};", c as u32).unwrap();
+        } else {
+            encoded.push(c);
+        }
+    }
+    let delimited = format!("{encoded}>");
+    (scanners::autolink_uri(&delimited) == Some(delimited.len())
+        && strings::clean_autolink(&encoded, AutolinkType::Uri) == nl.url.replace('\0', "\u{fffd}"))
+    .then(|| format!("<{encoded}>"))
+}
+
+fn links_holding_links<'a>(
+    root: Node<'a>,
+) -> (
+    HashSet<*const AstNode<'a>>,
+    HashMap<*const AstNode<'a>, String>,
+) {
     let mut holding = HashSet::new();
+    let mut encoded = HashMap::new();
     let mut open = vec![];
     for edge in root.traverse() {
         let (node, entering) = match edge {
@@ -3003,10 +3044,14 @@ fn links_holding_links<'a>(root: Node<'a>) -> HashSet<*const AstNode<'a>> {
             holding.insert(ptr::from_ref(node));
         }
         if let Some(outer) = open.last_mut() {
-            *outer |= holds || !is_autolink(node, nl);
+            let autolink = is_autolink(node, nl)
+                || encoded_autolink(node, nl)
+                    .map(|written| encoded.insert(ptr::from_ref(node), written))
+                    .is_some();
+            *outer |= holds || !autolink;
         }
     }
-    holding
+    (holding, encoded)
 }
 
 fn is_line_break(node: Node<'_>) -> bool {
