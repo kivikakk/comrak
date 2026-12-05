@@ -192,6 +192,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     blanks: Blanks<'a>,
     links_holding_links: HashSet<*const AstNode<'a>>,
     escape_after_footnote_reference: bool,
+    html_block_open: bool,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
     callout_title_depth: usize,
@@ -257,6 +258,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             blanks: Blanks::new(node),
             links_holding_links: links_holding_links(node),
             escape_after_footnote_reference: false,
+            html_block_open: false,
             ol_stack: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
@@ -355,6 +357,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             self.need_cr -= 1;
         }
+        self.html_block_open &= s.is_empty();
 
         let mut it = s.char_indices();
 
@@ -608,7 +611,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.callout_title_depth > 0 {
             return;
         }
-        self.need_cr = max(self.need_cr, 2);
+        self.need_cr = max(self.need_cr, if self.html_block_open { 1 } else { 2 });
     }
 
     /// Encode an info string for single-line title output in code fences,
@@ -934,6 +937,24 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
     }
 
+    fn ends_list_items(&self, block: Node<'a>) -> bool {
+        let mut ended = block;
+        while self.blanks.next_block(ended).is_none() {
+            match ended.parent() {
+                Some(parent)
+                    if node_matches!(
+                        parent,
+                        NodeValue::Item(..) | NodeValue::TaskItem(..) | NodeValue::List(..)
+                    ) =>
+                {
+                    ended = parent;
+                }
+                _ => return false,
+            }
+        }
+        !ended.same_node(block)
+    }
+
     fn writes_backslash(&self, node: Node<'a>) -> bool {
         node_matches!(node, NodeValue::LineBreak) && !self.blanks.trails_block(node)
     }
@@ -1224,6 +1245,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             } else {
                 self.write_str(&nhb.literal)?;
             }
+            self.html_block_open = html_block_open(nhb) && self.ends_list_items(self.node);
             self.blankline();
         }
         Ok(())
@@ -2878,6 +2900,18 @@ impl End {
 
 fn written_char(c: char) -> char {
     if c == '\0' { '\u{fffd}' } else { c }
+}
+
+fn html_block_open(nhb: &NodeHtmlBlock) -> bool {
+    let last_line = nhb.literal.lines().next_back().unwrap_or("");
+    match nhb.block_type {
+        1 => !scanners::html_block_end_1(last_line),
+        2 => !scanners::html_block_end_2(last_line),
+        3 => !scanners::html_block_end_3(last_line),
+        4 => !scanners::html_block_end_4(last_line),
+        5 => !scanners::html_block_end_5(last_line),
+        _ => false,
+    }
 }
 
 fn is_word_char(c: char) -> bool {
