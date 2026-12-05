@@ -1023,7 +1023,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             })
             .and_then(|block| self.blanks.previous_block(block))
             .is_some_and(|previous| node_matches!(previous, NodeValue::Table(..)));
-        follows_table && self.blanks.previous_content(node).is_none() && self.blanks.line_end(node)
+        follows_table
+            && self.blanks.previous_content(node).is_none()
+            && self.blanks.line_end(node)
+            && !node
+                .following_siblings()
+                .flat_map(|sibling| sibling.descendants())
+                .any(|later| node_matches!(later, NodeValue::SpoileredText))
     }
 
     fn ends_continuation_line(&self, node: Node<'a>) -> bool {
