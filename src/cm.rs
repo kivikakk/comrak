@@ -1431,7 +1431,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let delimits_table = self.options.extension.table
                 && leading.is_none()
                 && !body.is_empty()
-                && (self.ends_continuation_line(node) || self.fills_header_cell(node))
+                && (self.ends_continuation_line(node)
+                    || (self.fills_header_cell(node) && !body.starts_with('|')))
                 && scanners::table_start(&format!("{literal}\n")).is_some();
             if delimits_table {
                 let first = body.chars().next().unwrap().len_utf8();
