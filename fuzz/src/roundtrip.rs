@@ -5,6 +5,11 @@ use comrak::{format_commonmark, format_html, parse_document, Arena, Node, Option
 pub fn options() -> Options<'static> {
     let mut options = Options::default();
     options.render.r#unsafe = true;
+    options.extension.strikethrough = true;
+    options.extension.table = true;
+    options.extension.autolink = true;
+    options.extension.tasklist = true;
+    options.extension.footnotes = true;
     options
 }
 
@@ -127,7 +132,7 @@ fn detach_separators(root: Node<'_>) {
 fn is_emphasis(node: Node<'_>) -> bool {
     matches!(
         node.data().value,
-        NodeValue::Emph(..) | NodeValue::Strong(..)
+        NodeValue::Emph(..) | NodeValue::Strong(..) | NodeValue::Strikethrough(..)
     )
 }
 
@@ -146,7 +151,7 @@ fn flatten_emphasis(root: Node<'_>) {
             }
             node.detach();
         } else if let NodeValue::Text(ref mut text) = node.data_mut().value {
-            text.to_mut().retain(|c| !matches!(c, '*' | '_'));
+            text.to_mut().retain(|c| !matches!(c, '*' | '_' | '~'));
         }
     }
 }
@@ -362,6 +367,26 @@ mod tests {
             .strict_html(&options)
             .unwrap();
         assert_eq!(read, written);
+    }
+
+    #[test]
+    fn allows_strikethrough_in_emphasis_to_keep_its_delimiters_as_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "*~a~ b*", "*\\~a\\~ b*")
+            .strict_html(&options)
+            .unwrap();
+        assert_eq!(read, written);
+    }
+
+    #[test]
+    fn holds_strikethrough_that_is_not_nested_to_its_delimiters() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "~a~", "\\~a\\~")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
     }
 
     #[test]
