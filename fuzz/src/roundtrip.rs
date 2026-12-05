@@ -99,7 +99,7 @@ impl Reading<'_> {
             .find(|kind| !written_kinds.contains(kind) && !UNREMARKABLE.contains(kind))
             .map(Escalation::Kind);
         let raw = raw(self.read)
-            .find(|raw| !written_raw.contains(raw.as_str()))
+            .find(|raw| !written_raw.contains(raw.as_str()) && !written_raw.contains(unclosed(raw)))
             .map(Escalation::Raw);
         let url = urls(self.read)
             .find(|url| !written_urls.contains(url))
@@ -273,6 +273,20 @@ fn raw<'a>(root: Node<'a>) -> impl Iterator<Item = String> + 'a {
         };
         Some(literal.chars().filter(|c| !c.is_whitespace()).collect())
     })
+}
+
+fn unclosed(raw: &str) -> &str {
+    let closing_tag = raw.rfind("</").filter(|&start| {
+        raw[start + 2..]
+            .strip_suffix('>')
+            .is_some_and(|name| name.bytes().all(|b| b.is_ascii_alphabetic()))
+    });
+    ["-->", "?>", "]]>"]
+        .iter()
+        .find_map(|closer| raw.strip_suffix(closer))
+        .or(closing_tag.map(|start| &raw[..start]))
+        .or(raw.strip_suffix('>'))
+        .unwrap_or(raw)
 }
 
 fn urls<'a>(root: Node<'a>) -> impl Iterator<Item = String> + 'a {
@@ -553,6 +567,29 @@ mod tests {
     fn allows_emphasis_to_become_strong() {
         let arena = Arena::new();
         assert_eq!(reading(&arena, "*a*", "**a**").escalation(), None);
+    }
+
+    #[test]
+    fn allows_html_blocks_to_gain_their_end() {
+        let arena = Arena::new();
+        for (written, read) in [
+            ("<?\n\n[a]: b", "<?\n?>"),
+            ("<!--\n\n[a]: b", "<!--\n-->"),
+            ("<pre>\n\n[a]: b", "<pre>\n</pre>"),
+            ("<!a\n\n[a]: b", "<!a\n>"),
+            ("<![CDATA[\n\n[a]: b", "<![CDATA[\n]]>"),
+        ] {
+            assert_eq!(reading(&arena, written, read).escalation(), None);
+        }
+    }
+
+    #[test]
+    fn finds_raw_html_past_the_end_of_an_html_block() {
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "<?\n\n[a]: b", "<?\n?>c").escalation(),
+            Some(Escalation::Raw("<??>c".to_string()))
+        );
     }
 
     #[test]
