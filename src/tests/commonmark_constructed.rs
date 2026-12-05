@@ -3112,6 +3112,28 @@ fn html_inline_opening_line_in_unwritten_subscript_stays_in_paragraph() {
     assert_kinds(reparsed, &[], &["paragraph"]);
 }
 
+#[test]
+fn tag_ending_unwritten_superscript_before_link_stays_inline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.superscript = true;
+    options.extension.footnotes = true;
+    options.extension.inline_footnotes = true;
+    options.render.r#unsafe = true;
+    let markup = node(&arena, NodeValue::HtmlInline("</a >".to_string()));
+    let root = document_paragraph(
+        &arena,
+        vec![
+            tree(&arena, NodeValue::Superscript, vec![markup]),
+            link(&arena, "c", "", "b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "</a >[b](c)\n");
+
+    assert_kinds(reparsed, &[0], &["html_inline", "link"]);
+}
+
 #[cfg(feature = "phoenix_heex")]
 #[test]
 fn heex_inline_opening_line_in_unwritten_subscript_stays_in_paragraph() {

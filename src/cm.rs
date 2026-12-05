@@ -1814,6 +1814,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         })
     }
 
+    fn following_in_block(&self, inline: Node<'a>) -> Result<Node<'a>, Option<Node<'a>>> {
+        let mut inner = inline;
+        loop {
+            if let Some(next) = self.blanks.following_content(inner) {
+                return Ok(next);
+            }
+            match inner.parent() {
+                Some(parent) if !parent.data().value.block() => inner = parent,
+                block => return Err(block),
+            }
+        }
+    }
+
     fn write_inline_markup(
         &mut self,
         node: Node<'a>,
@@ -1827,11 +1840,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let interrupts = opens_block || scanners::html_block_start(&first_line_ended).is_some();
         let alone = scanners::html_block_start_7(&first_line_ended).is_some()
             && (first_line.len() < literal.len()
-                || match self.blanks.following_content(node) {
-                    Some(next) => self.blanks.is_line_break(next) && !self.writes_backslash(next),
-                    None => !node
-                        .parent()
-                        .is_some_and(|block| self.blank_line_follows(block)),
+                || match self.following_in_block(node) {
+                    Ok(next) => self.blanks.is_line_break(next) && !self.writes_backslash(next),
+                    Err(block) => !block.is_some_and(|block| self.blank_line_follows(block)),
                 });
         if matches!(line_start, Some(LineStart::Block)) && (interrupts || alone) {
             return self.output(&literal, false, Escaping::Normal);
