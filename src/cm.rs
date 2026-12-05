@@ -198,6 +198,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     line_bullets: usize,
     strikethrough_depth: usize,
     after_tildes: bool,
+    after_underscores: bool,
     prefaces_table: bool,
     tildes_written: Vec<bool>,
     ol_stack: Vec<usize>,
@@ -278,6 +279,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             line_bullets: 0,
             strikethrough_depth: 0,
             after_tildes: false,
+            after_underscores: false,
             prefaces_table: false,
             tildes_written: vec![],
             ol_stack: vec![],
@@ -349,6 +351,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn output(&mut self, s: &str, wrap: bool, escaping: Escaping) -> fmt::Result {
         let bytes = s.as_bytes();
         self.after_tildes &= s.is_empty();
+        self.after_underscores &= s.is_empty();
         let wrap = self.allow_wrap && wrap && !self.no_linebreaks;
 
         if self.in_tight_list_item && self.need_cr > 1 {
@@ -1714,7 +1717,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let written = !quirk && !self.blanks.writes_nothing(node);
         let delim = if entering {
             let delim = if written {
-                self.emphasis_delimiter(node)
+                let adjoins = self.after_underscores && self.need_cr == 0;
+                self.emphasis_delimiter(node, adjoins)
             } else {
                 self.emphasis_delims.last().copied().unwrap_or('*')
             };
@@ -1732,12 +1736,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if strong {
                 self.write_char(delim)?;
             }
+            self.after_underscores = delim == '_';
         }
         Ok(())
     }
 
-    fn emphasis_delimiter(&self, node: Node<'a>) -> char {
-        if self.options.extension.underline {
+    fn emphasis_delimiter(&self, node: Node<'a>, after_underscores: bool) -> char {
+        if self.options.extension.underline
+            && (node_matches!(node, NodeValue::Strong(..))
+                || after_underscores
+                || self.underscore_joins(node))
+        {
             return '*';
         }
 
@@ -1764,6 +1773,25 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             '*'
         }
+    }
+
+    fn underscore_joins(&self, node: Node<'a>) -> bool {
+        let underlined = |node: Node<'a>| node_matches!(node, NodeValue::Underline);
+        let written = |child: &Node<'a>| !self.blanks.is_empty(child);
+        let first = node
+            .first_child()
+            .and_then(|first| first.following_siblings().find(written));
+        let last = node
+            .last_child()
+            .and_then(|last| last.preceding_siblings().find(written));
+        let closes_into = match self.blanks.following_content(node) {
+            Some(next) => underlined(next),
+            None => node.parent().is_some_and(|parent| {
+                underlined(parent)
+                    || (is_starred(parent) && self.emphasis_delims.last() == Some(&'_'))
+            }),
+        };
+        first.is_some_and(underlined) || last.is_some_and(underlined) || closes_into
     }
 
     fn edged_emphasis(&self, node: Node<'a>) -> Option<Node<'a>> {
@@ -1885,7 +1913,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn needs_punctuation_before(&self, node: Node<'a>) -> bool {
-        let underscored = self.writes_stars(node) && self.emphasis_delimiter(node) == '_';
+        let underscored = self.writes_stars(node) && self.emphasis_delimiter(node, false) == '_';
         underscored
             || ((self.writes_stars(node) || self.writes_tildes(node))
                 && !is_word_char(self.inner_char(node, End::First)))
@@ -1908,13 +1936,18 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn holds_star(&self, node: Node<'a>) -> bool {
         node.children()
             .filter(|&child| self.writes_stars(child))
-            .any(|child| self.edged_emphasis(child).is_some() && !self.takes_underscore(child))
+            .any(|child| self.edged_emphasis(child).is_some() && self.takes_star(child))
     }
 
     fn precedes_star(&self, node: Node<'a>) -> bool {
         self.blanks
             .following_content(node)
-            .is_some_and(|next| self.writes_stars(next) && !self.takes_underscore(next))
+            .is_some_and(|next| self.writes_stars(next) && self.takes_star(next))
+    }
+
+    fn takes_star(&self, node: Node<'a>) -> bool {
+        !self.takes_underscore(node)
+            || (self.options.extension.underline && node_matches!(node, NodeValue::Strong(..)))
     }
 
     fn format_task_item(
@@ -1987,6 +2020,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_underline(&mut self) -> fmt::Result {
         write!(self, "__")?;
+        self.after_underscores = true;
         Ok(())
     }
 
