@@ -978,7 +978,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn bare_bullets(&self, item: Node<'a>) -> usize {
-        if self.blanks.writes_nothing(item) {
+        let opens_empty = item
+            .first_child()
+            .is_none_or(|first| self.blanks.is_empty_paragraph(first));
+        if opens_empty {
             return 1;
         }
         let first = item

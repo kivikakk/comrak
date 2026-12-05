@@ -3233,6 +3233,26 @@ fn nested_items_of_empty_text_stay_lists() {
 }
 
 #[test]
+fn nested_items_opening_with_empty_paragraph_stay_lists() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let empty = tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]);
+    let html = node(&arena, NodeValue::HtmlBlock(NodeHtmlBlock::new("<?\n")));
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(&arena, 3, vec![empty, html])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- - \n    - \n      <?\n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["list"]);
+    assert_kinds(reparsed, &[0, 0, 0, 0], &["list"]);
+}
+
+#[test]
 fn nested_empty_items_after_paragraph_stay_lists() {
     let arena = Arena::new();
     let options = Options::default();
