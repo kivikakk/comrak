@@ -2780,7 +2780,10 @@ fn is_autolink(node: Node<'_>, nl: &NodeLink) -> bool {
         return false;
     }
 
-    let link_text = match node.first_child() {
+    let link_text = match node
+        .first_child()
+        .filter(|child| child.next_sibling().is_none())
+    {
         None => return false,
         Some(child) => match child.data().value {
             NodeValue::Text(ref t) => t.clone(),

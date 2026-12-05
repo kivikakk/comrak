@@ -742,6 +742,8 @@ fn commonmark_line_breaks_edging_spoilers_read_back_alike(input: &str, cm: &str)
 }
 
 #[test_case("_\\\na_\n", "*\\\na*\n")]
+#[test_case("[a:b\n](a:b)\n", "[a:b\n](a:b)\n")]
+#[test_case("[a:b*c*](a:b)\n", "[a:b*c*](a:b)\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]
 #[test_case("*\0*\n", "*\u{fffd}*\n")]
