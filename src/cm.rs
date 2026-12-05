@@ -1870,8 +1870,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
         let first_line = literal.split(['\r', '\n']).next().unwrap();
-        let in_paragraph = matches!(self.markup_line_start(node), Some(LineStart::Continuation));
-        let opens_block = if first_line.starts_with('{') {
+        let line_start = self.markup_line_start(node);
+        let in_paragraph = matches!(line_start, Some(LineStart::Continuation));
+        let opens_block = if line_start.is_none() {
+            false
+        } else if first_line.starts_with('{') {
             !(in_paragraph && scanners::phoenix_block_expression_end(first_line))
         } else if first_line.starts_with("<%") {
             !(in_paragraph && scanners::phoenix_block_directive_end(first_line))
