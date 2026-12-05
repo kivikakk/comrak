@@ -2262,7 +2262,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                 if (x as usize) < 256 && self.tables.skip[x as usize] {
                     ('\n', None)
                 } else {
-                    (x, Some(before_char_pos))
+                    (read_char(x), Some(before_char_pos))
                 }
             }
             None => ('\n', None),
@@ -2287,7 +2287,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         }
         match self.input[after_char_pos..].chars().next() {
             Some(x) if (x as usize) < 256 && self.tables.skip[x as usize] => '\n',
-            Some(x) => x,
+            Some(x) => read_char(x),
             None => '\n',
         }
     }
@@ -2522,6 +2522,10 @@ impl RefMap {
             Some(&entry.reference)
         }
     }
+}
+
+fn read_char(c: char) -> char {
+    if c == '\0' { '\u{fffd}' } else { c }
 }
 
 fn size_with_nul_replaced(s: &str) -> usize {
