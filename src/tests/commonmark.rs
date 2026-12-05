@@ -654,6 +654,21 @@ fn commonmark_strikethrough_edged_by_autolink_reads_back_alike(input: &str, cm: 
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case(
+    "[^a]:\n    <pre>\n\n[^b]: x\n\na[^a][^b]\n",
+    "a[^a][^b]\n\n[^a]:\n    <pre>\n    \n[^b]:\n    x\n"
+)]
+#[test_case(
+    "[^a]:\n    - <?\n\n[^b]: x\n\na[^a][^b]\n",
+    "a[^a][^b]\n\n[^a]:\n    - <?\n      \n[^b]:\n    x\n"
+)]
+fn commonmark_html_block_ending_footnote_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]
