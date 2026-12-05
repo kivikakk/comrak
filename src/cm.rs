@@ -1353,7 +1353,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             self.escape_braces = false;
             #[cfg(feature = "attributes")]
-            self.format_attributes(node, self.header_attributes(), true)?;
+            if self.header_attributes()
+                && attribute_parts(node).is_empty()
+                && self.ends_in_brace(node)
+            {
+                self.write_str(" {}")?;
+            } else {
+                self.format_attributes(node, self.header_attributes(), true)?;
+            }
             self.continue_lazily(false);
             if setext {
                 self.cr();
@@ -2662,6 +2669,26 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.write_str(" ")?;
         }
         write!(self, "{{{}}}", parts.join(" "))
+    }
+
+    #[cfg(feature = "attributes")]
+    fn ends_in_brace(&self, block: Node<'a>) -> bool {
+        let mut last = block;
+        while let Some(child) = last.last_child().and_then(|child| {
+            child
+                .preceding_siblings()
+                .find(|&c| !self.blanks.is_empty(c))
+        }) {
+            last = child;
+        }
+        match last.data().value {
+            NodeValue::Raw(ref literal) | NodeValue::HtmlInline(ref literal) => {
+                literal.ends_with('}')
+            }
+            #[cfg(feature = "phoenix_heex")]
+            NodeValue::HeexInline(ref literal) => literal.ends_with('}'),
+            _ => false,
+        }
     }
 
     #[cfg(feature = "shortcodes")]

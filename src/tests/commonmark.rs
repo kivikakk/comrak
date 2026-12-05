@@ -1239,3 +1239,26 @@ fn commonmark_link_holding_only_footnote_reference_stays_a_link(
                 .is_some_and(|child| node_matches!(child, NodeValue::FootnoteReference(..)))
     }));
 }
+
+#[cfg(all(feature = "attributes", feature = "phoenix_heex"))]
+#[test_case("a\n{}\n{}\n===\n")]
+#[test_case("# a {} {}\n")]
+#[test_case("# {} {}\n")]
+#[test_case("# a{}\n")]
+#[test_case("# a {b=c} {}\n")]
+#[test_case("# a {b=c} {.d}\n")]
+fn commonmark_heading_ending_in_heex_expression_keeps_it_from_header_attributes(input: &str) {
+    let mut options = Options::default();
+    options.extension.header_attributes = true;
+    options.extension.phoenix_heex = true;
+    options.render.attributes = true;
+    options.render.r#unsafe = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
