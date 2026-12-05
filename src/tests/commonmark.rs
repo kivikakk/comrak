@@ -764,6 +764,20 @@ fn commonmark_open_html_block_ending_description_details_reads_back_alike(input:
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("a\n:\n[^?]:\n:\n:\n", "a\n: \n<!-- end list -->\n\n\\:\n: \n")]
+#[test_case(
+    "a\n: b\n\n<!-- end list -->\n\nc\n: d\n",
+    "a\n: b\n\n<!-- end list -->\n\nc\n: d\n"
+)]
+fn commonmark_adjoining_description_lists_read_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    options.extension.footnotes = true;
+    options.render.r#unsafe = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("- [ ]\n  - a\n", "- [ ]\n  - a\n")]
 #[test_case("- [x]\n  - [ ]\n    > a\n", "- [x]\n  - [ ]\n    > a\n")]
 #[test_case("- [ ]\n  ```\n  a\n  ```\n", "- [ ]\n  ```\n  a\n  ```\n")]

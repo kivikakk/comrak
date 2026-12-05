@@ -766,7 +766,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::BlockQuote => self.format_block_quote(entering)?,
             NodeValue::List(..) => self.format_list(node, entering)?,
             NodeValue::Item(..) => self.format_item(node, entering)?,
-            NodeValue::DescriptionList => self.format_description_list(entering),
+            NodeValue::DescriptionList => self.format_description_list(node, entering)?,
             NodeValue::DescriptionItem(..) => self.format_description_item(node, entering),
             NodeValue::DescriptionTerm => (),
             NodeValue::DescriptionDetails => self.format_description_details(node, entering)?,
@@ -1224,12 +1224,27 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn format_description_list(&mut self, entering: bool) {
+    fn format_description_list(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
             self.lacks_term.push(true);
         } else {
             self.lacks_term.pop();
+            let joins = self
+                .blanks
+                .next_block(node)
+                .is_some_and(|next| node_matches!(next, NodeValue::DescriptionList));
+            if joins {
+                if self.begin_content {
+                    self.cr();
+                } else {
+                    self.in_tight_list_item = false;
+                    self.blankline();
+                }
+                write!(self, "<!-- end list -->")?;
+                self.blankline();
+            }
         }
+        Ok(())
     }
 
     fn format_description_item(&mut self, node: Node<'a>, entering: bool) {
