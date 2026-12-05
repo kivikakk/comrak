@@ -1511,14 +1511,28 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             (None, None) => !strong,
             _ if !like => false,
             (None, Some(after)) => {
-                let next = self.facing_char(after, End::First);
-                !next.is_whitespace()
-                    && (is_word_char(next) || !is_word_char(self.inner_char(node, End::Last)))
+                let outside = match self.blanks.following_content(parent) {
+                    Some(next) => self.facing_char(next, End::First),
+                    None if parent
+                        .parent()
+                        .is_some_and(|outer| outer.data().value.block()) =>
+                    {
+                        '\n'
+                    }
+                    None => '*',
+                };
+                self.closer_opens(node, self.facing_char(after, End::First))
+                    || self.closer_opens(parent, outside)
             }
             (Some(_), None) => true,
             (Some(before), Some(_)) => !self.facing_char(before, End::Last).is_whitespace(),
         };
         collides.then_some(parent)
+    }
+
+    fn closer_opens(&self, node: Node<'a>, next: char) -> bool {
+        !next.is_whitespace()
+            && (is_word_char(next) || !is_word_char(self.inner_char(node, End::Last)))
     }
 
     fn facing_char(&self, node: Node<'a>, end: End) -> char {
