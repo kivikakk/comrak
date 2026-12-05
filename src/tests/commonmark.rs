@@ -808,6 +808,7 @@ fn commonmark_block_id_after_form_feed_reads_back_alike(input: &str, cm: &str) {
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("[^a]\n\n[^a]:\n%%\n", "[^a]\n\n%%\n%%\n\n[^a]:\n")]
 #[test_case("%%\na\n%%\n# b\n", "%%\na\n%%\n\n# b\n")]
 #[test_case("%%\na\n%%\n- b\n", "%%\na\n%%\n\n- b\n")]
 #[test_case("%%\na\n%%\nb\n", "%%\na\n%%b\n")]

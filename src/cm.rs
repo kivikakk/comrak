@@ -886,6 +886,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     }
                     write!(self, "%%{}", comment.literal)?;
                     if comment.closed || node.next_sibling().is_some() {
+                        if !comment.literal.contains(['\n', '\r']) {
+                            self.cr();
+                        }
                         write!(self, "%%")?;
                     }
                     let glued = self
