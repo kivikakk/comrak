@@ -578,7 +578,7 @@ fn commonmark_nested_empty_items_stay_lists(input: &str, cm: &str) {
 }
 
 #[test_case("-  <?\n  <?\n", "-  <?\n  <?\n")]
-#[test_case("-\n\n  <?\n", "-  \n<!-- end list -->\n\n  <?\n")]
+#[test_case("-\n\n  <?\n", "- \n<!-- end list -->\n\n  <?\n")]
 #[test_case("-   a\n\n  <?\n", "-  a\n\n  <?\n")]
 fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
     let mut options = Options::default();
@@ -596,12 +596,19 @@ fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
     assert!(last_block(cm) == last_block(input));
 }
 
-#[test]
-fn commonmark_indented_html_block_stays_out_of_bare_bullets() {
+#[test_case(
+    "-\n    - -\n    <?\n",
+    "- -  \n     - \n  <!-- end list -->\n    <?\n",
+    "  <?\n"
+)]
+#[test_case(
+    "-\n    -\n        <?a\n    <?b\n",
+    "- - \n    \n      <?a\n  <!-- end list -->\n    <?b\n",
+    "  <?a\n"
+)]
+fn commonmark_indented_html_block_stays_put_by_bare_bullets(input: &str, cm: &str, literal: &str) {
     let mut options = Options::default();
     options.render.r#unsafe = true;
-    let input = "-\n    - -\n    <?\n";
-    let cm = "- -  \n     - \n  <!-- end list -->\n    <?\n";
     commonmark(input, cm, Some(&options));
 
     let arena = Arena::new();
@@ -610,7 +617,7 @@ fn commonmark_indented_html_block_stays_out_of_bare_bullets() {
         let block = root
             .descendants()
             .find(|node| match node.data().value {
-                NodeValue::HtmlBlock(ref block) => block.literal == "  <?\n",
+                NodeValue::HtmlBlock(ref block) => block.literal == literal,
                 _ => false,
             })
             .unwrap();
