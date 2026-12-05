@@ -753,6 +753,17 @@ fn commonmark_lone_pipe_ending_table_reads_back_alike(input: &str, cm: &str) {
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("a\n: <?\nb\n", "a\n: <?\nb\n")]
+#[test_case("a\n: <?\n\nb\n", "a\n: <?\n  \nb\n")]
+#[test_case("a\n: b\n\n  <?\n: c\n\nd\n", "a\n\n: b\n  \n  <?\n: c\n\nd\n")]
+fn commonmark_open_html_block_ending_description_details_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    options.render.r#unsafe = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("- [ ]\n  - a\n", "- [ ]\n  - a\n")]
 #[test_case("- [x]\n  - [ ]\n    > a\n", "- [x]\n  - [ ]\n    > a\n")]
 #[test_case("- [ ]\n  ```\n  a\n  ```\n", "- [ ]\n  ```\n  a\n  ```\n")]

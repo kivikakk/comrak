@@ -1063,7 +1063,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 Some(parent)
                     if node_matches!(
                         parent,
-                        NodeValue::Item(..) | NodeValue::TaskItem(..) | NodeValue::List(..)
+                        NodeValue::Item(..)
+                            | NodeValue::TaskItem(..)
+                            | NodeValue::List(..)
+                            | NodeValue::DescriptionDetails
+                            | NodeValue::DescriptionItem(..)
+                            | NodeValue::DescriptionList
                     ) =>
                 {
                     ended = parent;

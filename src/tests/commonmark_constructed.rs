@@ -639,7 +639,7 @@ fn inline_html_after_line_break_in_nested_emphasis_stays_inline() {
 #[test_case("t\n:\n\n- \n", "&#32;\n: \n- \n", "description_list,list")]
 #[test_case(
     "t\n\n: <?\n\na\n",
-    "&#32;\n\n: <?\n  \n\na\n",
+    "&#32;\n\n: <?\n  \na\n",
     "description_list,paragraph"
 )]
 #[test_case(
