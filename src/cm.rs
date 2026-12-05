@@ -1,9 +1,9 @@
+#[cfg(feature = "grid_table")]
 use std::cell::Cell;
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
 use std::mem;
-#[cfg(feature = "grid_table")]
 use std::ptr;
 #[cfg(feature = "grid_table")]
 use std::rc::Rc;
