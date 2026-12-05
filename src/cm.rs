@@ -39,6 +39,7 @@ const LAZY_PREFIX_THRESHOLD: usize = 64;
 const THEMATIC_BREAK_LENGTH: usize = 3;
 
 const MERGED_RUN_DEPTH: usize = 3;
+const SUPERSCRIPT_DEPTH: usize = 8;
 
 /// Formats an AST as CommonMark, modified by the given options.
 pub fn format_document(root: Node<'_>, options: &Options, output: &mut dyn Write) -> fmt::Result {
@@ -768,7 +769,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let delimits_nothing = is_emphasis_delimiter_node(&node.data().value)
             && !is_starred(node)
             && (self.blanks.writes_nothing(node) || self.edges_strikethrough(node));
-        if delimits_nothing {
+        if delimits_nothing || self.notes_inline(node) {
             return Ok(true);
         }
 
@@ -2188,6 +2189,42 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.write_str(delimiters)
     }
 
+    fn notes_inline(&self, node: Node<'a>) -> bool {
+        self.options.extension.inline_footnotes
+            && node_matches!(node, NodeValue::Superscript)
+            && (self.opens_bracket(node) || self.precedes_bracket(node))
+    }
+
+    fn opens_bracket(&self, node: Node<'a>) -> bool {
+        let mut inner = node;
+        for _ in 0..SUPERSCRIPT_DEPTH {
+            let lead = inner.children().find(|&child| !self.blanks.is_empty(child));
+            match lead {
+                Some(lead) if node_matches!(lead, NodeValue::Superscript) => inner = lead,
+                Some(lead) => return writes_bracket(lead),
+                None => return false,
+            }
+        }
+        true
+    }
+
+    fn precedes_bracket(&self, node: Node<'a>) -> bool {
+        let mut outer = node;
+        for _ in 0..SUPERSCRIPT_DEPTH {
+            match (self.blanks.following_content(outer), outer.parent()) {
+                (Some(next), _) if node_matches!(next, NodeValue::Superscript) => {
+                    return self.opens_bracket(next);
+                }
+                (Some(next), _) => return writes_bracket(next),
+                (None, Some(parent)) if node_matches!(parent, NodeValue::Superscript) => {
+                    outer = parent;
+                }
+                (None, _) => return false,
+            }
+        }
+        true
+    }
+
     fn format_superscript(&mut self) -> fmt::Result {
         write!(self, "^")?;
         Ok(())
@@ -3517,6 +3554,13 @@ fn ends_in_paragraph(block: Node<'_>) -> bool {
 fn opens_item(node: Node<'_>) -> bool {
     node.parent()
         .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)))
+}
+
+fn writes_bracket(node: Node<'_>) -> bool {
+    node_matches!(
+        node,
+        NodeValue::Link(..) | NodeValue::WikiLink(..) | NodeValue::FootnoteReference(..)
+    )
 }
 
 fn follows_marker(node: Node<'_>) -> bool {

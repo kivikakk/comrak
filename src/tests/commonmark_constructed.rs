@@ -698,6 +698,29 @@ fn description_term_of_lone_tag_stays_term() {
     assert_kinds(reparsed, &[], &["description_list"]);
 }
 
+#[test_case("g^g^g@.A", "gg[g\\@.A](mailto:g@.A)\n")]
+#[test_case("^a^[b](c)", "a[b](c)\n")]
+#[test_case("^a^ [b](c)", "^a^ [b](c)\n")]
+#[test_case("^^a^^[b](c)", "a[b](c)\n")]
+#[test_case("^^a^ d^[b](c)", "\\^^a^ d\\^[b](c)\n")]
+fn superscript_beside_link_never_notes_inline(source: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.superscript = true;
+    options.extension.autolink = true;
+    let root = parse_document(&arena, source, &options);
+    options.extension.inline_footnotes = true;
+    options.extension.footnotes = true;
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert!(
+        reparsed
+            .descendants()
+            .all(|node| !matches!(node.data().value, NodeValue::FootnoteReference(..)))
+    );
+}
+
 #[test]
 fn emphasis_never_reads_back_as_underline() {
     let arena = Arena::new();
