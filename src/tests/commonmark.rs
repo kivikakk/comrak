@@ -594,3 +594,14 @@ fn commonmark_indented_html_block_stays_after_list(input: &str, cm: &str) {
     };
     assert!(last_block(cm) == last_block(input));
 }
+
+#[test_case("_\\\na_\n", "*\\\na*\n")]
+#[test_case("# <a>\n", "# <a>\n")]
+#[test_case("<a>\\\nb\n", "<a>\\\nb\n")]
+#[test_case("a\n<a>\\\nb\n", "a\n<a>\\\nb\n")]
+fn commonmark_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
