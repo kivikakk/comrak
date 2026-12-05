@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::cmp::max;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
+use std::mem;
 #[cfg(feature = "grid_table")]
 use std::ptr;
 #[cfg(feature = "grid_table")]
@@ -202,6 +203,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     prefaces_table: bool,
     tildes_written: Vec<bool>,
     ol_stack: Vec<usize>,
+    lacks_term: Vec<bool>,
     allow_wrap: bool,
     callout_title_depth: usize,
     callout_title_state_stack: Vec<(bool, bool, usize, bool, u8)>,
@@ -283,6 +285,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             prefaces_table: false,
             tildes_written: vec![],
             ol_stack: vec![],
+            lacks_term: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
             callout_title_depth: 0,
@@ -763,8 +766,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::BlockQuote => self.format_block_quote(entering)?,
             NodeValue::List(..) => self.format_list(node, entering)?,
             NodeValue::Item(..) => self.format_item(node, entering)?,
-            NodeValue::DescriptionList => (),
-            NodeValue::DescriptionItem(..) => (),
+            NodeValue::DescriptionList => self.format_description_list(entering),
+            NodeValue::DescriptionItem(..) => self.format_description_item(node, entering),
             NodeValue::DescriptionTerm => (),
             NodeValue::DescriptionDetails => self.format_description_details(node, entering)?,
             NodeValue::Heading(ref nh) => self.format_heading(nh, node, entering)?,
@@ -1213,10 +1216,35 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
+    fn format_description_list(&mut self, entering: bool) {
+        if entering {
+            self.lacks_term.push(true);
+        } else {
+            self.lacks_term.pop();
+        }
+    }
+
+    fn format_description_item(&mut self, node: Node<'a>, entering: bool) {
+        let term = node
+            .children()
+            .find(|child| node_matches!(child, NodeValue::DescriptionTerm));
+        if let Some(term) = term
+            && entering
+        {
+            *self.lacks_term.last_mut().unwrap() = term
+                .children()
+                .all(|block| self.blanks.is_empty_paragraph(block));
+        }
+    }
+
     fn format_description_details(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         let item = node.parent().unwrap();
         let width = (self.following_html_block_indent(item) + 1).max(2);
         if entering {
+            if mem::replace(self.lacks_term.last_mut().unwrap(), false) {
+                write!(self, "&#32;")?;
+                self.blankline();
+            }
             if let NodeValue::DescriptionItem(ref ndi) = item.data().value
                 && ndi.tight
             {

@@ -635,6 +635,34 @@ fn inline_html_after_line_break_in_nested_emphasis_stays_inline() {
     assert_kinds(reparsed, &[], &["paragraph"]);
 }
 
+#[test_case("t\n: a\n\n- \n", "&#32;\n: a\n\n- \n", "description_list,list")]
+#[test_case("t\n:\n\n- \n", "&#32;\n: \n- \n", "description_list,list")]
+#[test_case(
+    "t\n\n: <?\n\na\n",
+    "&#32;\n\n: <?\n  \n\na\n",
+    "description_list,paragraph"
+)]
+#[test_case(
+    "u\n: b\n\nt\n: a\n: c\n",
+    "u\n: b\n\n&#32;\n: a\n: c\n",
+    "description_list"
+)]
+fn description_details_without_term_keep_their_item(source: &str, cm: &str, kinds: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    let root = parse_document(&arena, source, &options);
+    let term = root
+        .descendants()
+        .find(|node| matches!(node.data().value, NodeValue::Text(ref text) if text == "t"))
+        .unwrap();
+    term.data_mut().value = NodeValue::Text("".into());
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &kinds.split(',').collect::<Vec<_>>());
+}
+
 #[test]
 fn emphasis_never_reads_back_as_underline() {
     let arena = Arena::new();
