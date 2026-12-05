@@ -869,7 +869,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                             nhb.literal.starts_with(' ')
                                 && node
                                     .last_child()
-                                    .is_some_and(|item| self.marker_alone(item))
+                                    .is_some_and(|item| self.bare_bullets(item) > 0)
                         }
                         _ => false,
                     });
@@ -980,11 +980,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             Some(bullets) if bullets > 0 => bullets + 1,
             _ => 0,
         }
-    }
-
-    fn marker_alone(&self, item: Node<'a>) -> bool {
-        let bullets = self.bare_bullets(item);
-        bullets == 1 || bullets >= THEMATIC_BREAK_LENGTH
     }
 
     fn format_item(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
