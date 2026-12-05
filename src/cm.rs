@@ -1233,8 +1233,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_heading(&mut self, nh: &NodeHeading, node: Node<'a>, entering: bool) -> fmt::Result {
-        let setext =
-            nh.level <= 2 && node.descendants().any(ends_line) && !self.blanks.writes_nothing(node);
+        let setext = self.writes_setext(nh, node);
         if entering {
             if !setext {
                 for _ in 0..nh.level {
@@ -1995,9 +1994,40 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.format_item(node, entering)?;
         }
         if entering {
-            write!(self, "[{}] ", nti.symbol.unwrap_or(' '))?;
+            write!(self, "[{}]", nti.symbol.unwrap_or(' '))?;
+            let lead = node
+                .children()
+                .find(|&child| !self.blanks.is_empty_paragraph(child))
+                .filter(|lead| !node_matches!(lead, NodeValue::Paragraph));
+            match lead {
+                Some(lead) if tight_container(node) && self.interrupts_paragraph(lead) => self.cr(),
+                Some(_) => {
+                    self.in_tight_list_item = false;
+                    self.blankline();
+                }
+                None => write!(self, " ")?,
+            }
         }
         Ok(())
+    }
+
+    fn interrupts_paragraph(&self, block: Node<'a>) -> bool {
+        match block.data().value {
+            NodeValue::List(ref nl) => {
+                (nl.list_type == ListType::Bullet || nl.start == 1)
+                    && block
+                        .first_child()
+                        .is_some_and(|item| self.bare_bullets(item) != 1)
+            }
+            NodeValue::CodeBlock(ref ncb) => ncb.fenced,
+            NodeValue::BlockQuote | NodeValue::MultilineBlockQuote(..) => true,
+            NodeValue::Heading(ref nh) => !self.writes_setext(nh, block),
+            _ => false,
+        }
+    }
+
+    fn writes_setext(&self, nh: &NodeHeading, node: Node<'a>) -> bool {
+        nh.level <= 2 && node.descendants().any(ends_line) && !self.blanks.writes_nothing(node)
     }
 
     fn format_strikethrough(&mut self, entering: bool) -> fmt::Result {

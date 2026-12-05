@@ -753,6 +753,22 @@ fn commonmark_lone_pipe_ending_table_reads_back_alike(input: &str, cm: &str) {
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("- [ ]\n  - a\n", "- [ ]\n  - a\n")]
+#[test_case("- [x]\n  - [ ]\n    > a\n", "- [x]\n  - [ ]\n    > a\n")]
+#[test_case("- [ ]\n  ```\n  a\n  ```\n", "- [ ]\n  ```\n  a\n  ```\n")]
+#[test_case("- [ ]\n  # a\n", "- [ ]\n  # a\n")]
+#[test_case("- [ ]\n\n      a\n", "- [ ]\n  \n  ```\n  a\n  ```\n")]
+#[test_case("- [ ]\n  - -\n", "- [ ]\n  - - \n")]
+#[test_case("- [ ]\n\n  2. a\n- b\n", "- [ ]\n  \n  2. a\n\n- b\n")]
+#[test_case("- [ ] a\n  - b\n", "- [ ] a\n  - b\n")]
+#[test_case("- [ ]\n", "- [ ] \n")]
+fn commonmark_task_item_opening_without_paragraph_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("_\\\na_\n", "*\\\na*\n")]
 #[test_case("[a:b\n](a:b)\n", "[a:b\n](a:b)\n")]
 #[test_case("[a:b*c*](a:b)\n", "[a:b*c*](a:b)\n")]
