@@ -3024,6 +3024,14 @@ where
             stack.extend(node.reverse_children());
         }
 
+        let titles: Vec<_> = defs
+            .values()
+            .map(|fd| fd.node)
+            .chain(duplicates.iter().copied())
+            .filter_map(|node| node.parent())
+            .filter(|parent| node_matches!(parent, NodeValue::CalloutTitle))
+            .collect();
+
         let mut order = vec![];
         self.number_footnote_references(self.root, &mut defs, &mut order);
         let mut next = 0;
@@ -3075,6 +3083,11 @@ where
             }
             for node in duplicates {
                 node.detach();
+            }
+            for title in titles {
+                if title.first_child().is_none() {
+                    title.detach();
+                }
             }
         }
     }

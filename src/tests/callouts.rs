@@ -1,5 +1,6 @@
 use super::*;
 use crate::nodes::{CalloutFold, NodeCallout};
+use ntest::test_case;
 
 fn callout_assert(
     md: &str,
@@ -461,5 +462,21 @@ fn sourcepos_utf8_crlf() {
                 ])
             ])
         ])
+    );
+}
+
+#[test_case("> [!note] [^a]: b\n")]
+#[test_case("> [!note] [^a]: b\n\nc[^a]\n")]
+#[test_case("> [!note] [^a]: b\n\n[^a]: c\n\nd[^a]\n")]
+fn footnote_definition_on_title_line_leaves_no_title(md: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.ofm_callouts = true;
+    options.extension.footnotes = true;
+    let root = parse_document(&arena, md, &options);
+    assert!(
+        !root
+            .descendants()
+            .any(|node| node_matches!(node, NodeValue::CalloutTitle))
     );
 }
