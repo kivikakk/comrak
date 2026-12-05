@@ -198,6 +198,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     line_bullets: usize,
     strikethrough_depth: usize,
     after_tildes: bool,
+    prefaces_table: bool,
     tildes_written: Vec<bool>,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
@@ -277,6 +278,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             line_bullets: 0,
             strikethrough_depth: 0,
             after_tildes: false,
+            prefaces_table: false,
             tildes_written: vec![],
             ol_stack: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
@@ -566,7 +568,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let out = if begins_entity && escaping != Escaping::Normal {
                 "&amp;".to_string()
             } else if c == '|'
-                && self.in_table
+                && (self.in_table || self.prefaces_table)
                 && matches!(escaping, Escaping::WikilinkUrl | Escaping::Normal)
             {
                 "&#124;".to_string()
@@ -1416,6 +1418,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_paragraph(&mut self, entering: bool) {
         self.continue_lazily(entering);
+        self.prefaces_table = entering
+            && self
+                .blanks
+                .next_block(self.node)
+                .is_some_and(|next| node_matches!(next, NodeValue::Table(..)));
         if !entering {
             self.blankline();
         }

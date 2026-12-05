@@ -2819,6 +2819,48 @@ fn table_cell_text_reading_as_spoiler_stays_text() {
 }
 
 #[test]
+fn paragraph_text_above_table_reading_as_spoiler_stays_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.spoiler = true;
+    let table = one_cell_table(&arena, vec![text(&arena, "b")])
+        .first_child()
+        .unwrap();
+    table.detach();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::List(NodeList {
+                tight: true,
+                bullet_char: b'-',
+                ..Default::default()
+            }),
+            vec![tree(
+                &arena,
+                NodeValue::Item(NodeList::default()),
+                vec![
+                    tree(&arena, NodeValue::Paragraph, vec![text(&arena, "||a||")]),
+                    table,
+                ],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "- &#124;&#124;a&#124;&#124;\n  | b |\n  | --- |\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "table"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
+}
+
+#[test]
 fn table_cell_inlines_do_not_wrap() {
     let arena = Arena::new();
     let mut options = Options::default();
