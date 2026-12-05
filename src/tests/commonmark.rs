@@ -803,6 +803,20 @@ fn commonmark_text_reading_as_shortcode_reads_back_alike(input: &str, cm: &str) 
 }
 
 #[cfg(feature = "phoenix_heex")]
+#[test_case("[^a]\n[^a]:\n<S\n", "[^a]\n\n[^a]:\n\n<S\n")]
+#[test_case("[^a]\n[^a]:\n{\n", "[^a]\n\n[^a]:\n\n{\n")]
+#[test_case("[^a]\n[^a]:\n<%\n", "[^a]\n\n[^a]:\n\n<%\n")]
+#[test_case("[^a]\n[^a]:\n<S>\n<S>\n</S>\n", "[^a]\n\n[^a]:\n\n<S>\n<S>\n</S>\n")]
+#[test_case("[^a]\n[^a]:\n<S>\n</S>\n", "[^a]\n\n<S>\n</S>\n\n[^a]:\n")]
+fn commonmark_footnote_after_open_heex_block_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.phoenix_heex = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
+#[cfg(feature = "phoenix_heex")]
 #[test_case("K\n\t<K>:\n", "K\n    <K>:\n")]
 #[test_case("*<L\n\t> x\n", "\\*<L\n    > x\n")]
 #[test_case("a\n<K>b</K> c\n", "a\n<K>b</K> c\n")]

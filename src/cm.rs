@@ -727,15 +727,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                                 continue;
                             }
                             let swallows = match ch.data().value {
-                                NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
                                 NodeValue::FootnoteDefinition(..) => ch
                                     .reverse_children()
                                     .find(|&block| !self.blanks.is_empty_paragraph(block))
-                                    .is_some_and(|block| match block.data().value {
-                                        NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
-                                        _ => false,
-                                    }),
-                                _ => false,
+                                    .is_some_and(stays_open),
+                                _ => stays_open(ch),
                             };
                             if swallows {
                                 stack.push((ch, Phase::Pre));
@@ -3590,6 +3586,24 @@ fn html_block_closer(nhb: &NodeHtmlBlock) -> String {
         4 => ">".to_string(),
         _ => "]]>".to_string(),
     }
+}
+
+fn stays_open(block: Node<'_>) -> bool {
+    match block.data().value {
+        NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexBlock(ref nhb) => heex_block_open(nhb),
+        _ => false,
+    }
+}
+
+#[cfg(feature = "phoenix_heex")]
+fn heex_block_open(nhb: &NodeHeexBlock) -> bool {
+    let mut depth = 0;
+    !nhb.literal.split(['\r', '\n']).any(|line| {
+        nhb.node
+            .ends_block(line.trim_start_matches([' ', '\t']), &mut depth)
+    })
 }
 
 fn html_block_open(nhb: &NodeHtmlBlock) -> bool {

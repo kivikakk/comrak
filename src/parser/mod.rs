@@ -1605,82 +1605,6 @@ where
     }
 
     #[cfg(feature = "phoenix_heex")]
-    fn is_heex_opening_self_closing_tag(&self, line: &str, expected_tag_name: &str) -> bool {
-        let Some(tag_name_len) = scanners::phoenix_opening_tag(&line[self.first_nonspace..]) else {
-            return false;
-        };
-
-        let line_tag_name = &line[self.first_nonspace + 1..=self.first_nonspace + tag_name_len];
-
-        if line_tag_name != expected_tag_name {
-            return false;
-        }
-
-        let bytes = &line.as_bytes()[self.first_nonspace..];
-        let mut end = bytes.len();
-        while end > 0 && strings::is_line_end_byte(bytes[end - 1]) {
-            end -= 1;
-        }
-
-        end >= 2 && bytes[end - 2] == b'/' && bytes[end - 1] == b'>'
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn is_heex_opening_same_name_tag(&self, line: &str, tag_name: &str) -> bool {
-        if let Some(opening_len) = scanners::phoenix_opening_tag(&line[self.first_nonspace..]) {
-            let opening_name = &line[self.first_nonspace + 1..=self.first_nonspace + opening_len];
-            opening_name == tag_name && !self.is_heex_opening_self_closing_tag(line, tag_name)
-        } else {
-            false
-        }
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn heex_block_matches_end(&mut self, line: &str, node: &phoenix_heex::HeexNode) -> bool {
-        let rest = &line[self.first_nonspace..];
-        match node {
-            phoenix_heex::HeexNode::Tag(tag_name) => self.heex_tag_matches_end(line, tag_name),
-            phoenix_heex::HeexNode::Directive => scanners::phoenix_block_directive_end(rest),
-            phoenix_heex::HeexNode::Comment => scanners::phoenix_block_comment_end(rest),
-            phoenix_heex::HeexNode::MultilineComment => {
-                scanners::phoenix_block_multiline_comment_end(rest)
-            }
-            phoenix_heex::HeexNode::Expression => scanners::phoenix_block_expression_end(rest),
-        }
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn heex_tag_matches_end(&mut self, line: &str, tag_name: &str) -> bool {
-        if self.is_heex_opening_same_name_tag(line, tag_name) {
-            self.heex_block_depth += 1;
-        }
-
-        let matched = if let Some(closing_tag_name_len) =
-            scanners::phoenix_block_closing_tag(&line[self.first_nonspace..])
-        {
-            let closing_tag_name =
-                &line[self.first_nonspace + 2..self.first_nonspace + 2 + closing_tag_name_len];
-            if closing_tag_name == tag_name {
-                self.heex_block_depth = self.heex_block_depth.saturating_sub(1);
-                true
-            } else {
-                false
-            }
-        } else if self.is_heex_opening_self_closing_tag(line, tag_name) {
-            true
-        } else if scanners::phoenix_closing_tag_end(&line[self.first_nonspace..], tag_name)
-            .is_some()
-        {
-            self.heex_block_depth = self.heex_block_depth.saturating_sub(1);
-            true
-        } else {
-            false
-        };
-
-        matched && self.heex_block_depth == 0
-    }
-
-    #[cfg(feature = "phoenix_heex")]
     fn handle_heex_directive_block(&mut self, container: &mut Node<'a>, line: &str) -> bool {
         if !self.detect_heex_directive_block(container, line) {
             return false;
@@ -2409,9 +2333,10 @@ where
                 NodeValue::CodeBlock(..) | NodeValue::MathBlock(..) => AddTextResult::LiteralText,
                 NodeValue::HtmlBlock(ref nhb) => AddTextResult::HtmlBlock(nhb.block_type),
                 #[cfg(feature = "phoenix_heex")]
-                NodeValue::HeexBlock(ref nhb) => {
-                    AddTextResult::HeexBlock(self.heex_block_matches_end(line, &nhb.node))
-                }
+                NodeValue::HeexBlock(ref nhb) => AddTextResult::HeexBlock(
+                    nhb.node
+                        .ends_block(&line[self.first_nonspace..], &mut self.heex_block_depth),
+                ),
                 NodeValue::MultilineComment(..) => AddTextResult::CommentBlock,
                 #[cfg(feature = "grid_table")]
                 NodeValue::GridTable(..) => AddTextResult::GridTable,

@@ -42,6 +42,51 @@ impl NodeHeexBlock {
     }
 }
 
+impl HeexNode {
+    pub(crate) fn ends_block(&self, line: &str, depth: &mut usize) -> bool {
+        match self {
+            HeexNode::Tag(name) => tag_ends_block(line, name, depth),
+            HeexNode::Directive => scanners::phoenix_block_directive_end(line),
+            HeexNode::Comment => scanners::phoenix_block_comment_end(line),
+            HeexNode::MultilineComment => scanners::phoenix_block_multiline_comment_end(line),
+            HeexNode::Expression => scanners::phoenix_block_expression_end(line),
+        }
+    }
+}
+
+fn opens_self_closing_tag(line: &str, name: &str) -> bool {
+    scanners::phoenix_opening_tag(line).is_some_and(|name_len| &line[1..=name_len] == name)
+        && line.trim_end_matches(['\r', '\n']).ends_with("/>")
+}
+
+fn opens_same_name_tag(line: &str, name: &str) -> bool {
+    scanners::phoenix_opening_tag(line).is_some_and(|name_len| &line[1..=name_len] == name)
+        && !opens_self_closing_tag(line, name)
+}
+
+fn tag_ends_block(line: &str, name: &str, depth: &mut usize) -> bool {
+    if opens_same_name_tag(line, name) {
+        *depth += 1;
+    }
+
+    let matched = if let Some(closing_name_len) = scanners::phoenix_block_closing_tag(line) {
+        let closes = &line[2..2 + closing_name_len] == name;
+        if closes {
+            *depth = depth.saturating_sub(1);
+        }
+        closes
+    } else if opens_self_closing_tag(line, name) {
+        true
+    } else if scanners::phoenix_closing_tag_end(line, name).is_some() {
+        *depth = depth.saturating_sub(1);
+        true
+    } else {
+        false
+    };
+
+    matched && *depth == 0
+}
+
 type End = Option<NonZeroUsize>;
 
 #[derive(Clone, Copy, Default)]
