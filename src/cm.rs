@@ -273,7 +273,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             } else {
                 HashMap::new()
             },
-            blanks: Blanks::new(node),
+            blanks: Blanks::new(node, options.extension.ofm_comments),
             links_holding_links,
             encoded_autolinks,
             escape_after_footnote_reference: false,
@@ -868,10 +868,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 }
             }
             NodeValue::CommentInline(ref comment) => {
-                if entering
-                    && self.options.extension.ofm_comments
-                    && inline_comment_holds(&comment.literal)
-                {
+                if entering && !self.blanks.is_empty(node) {
                     write!(self, "%%{}%%", comment.literal)?;
                 }
             }
@@ -3587,14 +3584,16 @@ fn is_line_break(node: Node<'_>) -> bool {
 }
 
 struct Blanks<'a> {
+    comments: bool,
     containers: HashMap<*const AstNode<'a>, bool>,
     leading: HashSet<*const AstNode<'a>>,
     trailing: HashSet<*const AstNode<'a>>,
 }
 
 impl<'a> Blanks<'a> {
-    fn new(root: Node<'a>) -> Self {
+    fn new(root: Node<'a>, comments: bool) -> Self {
         let mut blanks = Blanks {
+            comments,
             containers: HashMap::new(),
             leading: HashSet::new(),
             trailing: HashSet::new(),
@@ -3643,6 +3642,11 @@ impl<'a> Blanks<'a> {
     fn breaks(&self, node: Node<'a>) -> Option<bool> {
         match node.data().value {
             NodeValue::Text(ref text) if text.is_empty() => Some(false),
+            NodeValue::CommentInline(ref comment)
+                if !(self.comments && inline_comment_holds(&comment.literal)) =>
+            {
+                Some(false)
+            }
             NodeValue::SoftBreak | NodeValue::LineBreak => Some(true),
             _ => self.containers.get(&ptr::from_ref(node)).copied(),
         }

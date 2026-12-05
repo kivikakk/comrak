@@ -2130,6 +2130,31 @@ fn paragraph_glued_to_multiline_comment_stays_paragraph(literal: &str, cm: &str)
 }
 
 #[test]
+fn spaces_before_omitted_inline_comment_never_break_the_line() {
+    let arena = Arena::new();
+    let options = comments_options();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "b  "),
+            node(&arena, NodeValue::CommentInline(NodeComment::new("\n"))),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\nb &#32;\nc\n");
+
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["text", "softbreak", "text", "softbreak", "text"],
+    );
+}
+
+#[test]
 fn multiline_comment_omitted_when_it_cannot_read_back() {
     let options = comments_options();
     for literal in [
