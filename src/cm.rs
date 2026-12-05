@@ -880,7 +880,22 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.no_linebreaks {
             return None;
         }
-        self.blanks.line_start(node)
+        self.text_line_start(node)
+    }
+
+    fn text_line_start(&self, node: Node<'a>) -> Option<LineStart> {
+        self.blanks
+            .line_start(node, |line_break| self.writes_entity(line_break))
+    }
+
+    fn writes_entity(&self, line_break: Node<'a>) -> bool {
+        let hard =
+            self.options.render.hardbreaks || node_matches!(line_break, NodeValue::LineBreak);
+        if hard {
+            self.blanks.ends_emphasis(line_break)
+        } else {
+            self.blanks.edges_emphasis(line_break)
+        }
     }
 
     fn writes_backslash(&self, node: Node<'a>) -> bool {
@@ -1242,7 +1257,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let next = self.blanks.following_content(node);
             let leading = literal.chars().next().filter(|&c| {
                 (in_emphasis && previous.is_none() && c.is_whitespace())
-                    || (self.blanks.line_start(node).is_some()
+                    || (self.text_line_start(node).is_some()
                         && matches!(c, ' ' | '\t' | '\x0b' | '\x0c'))
                     || (is_word_char(written_char(c))
                         && previous.is_some_and(|previous| self.needs_punctuation_after(previous)))
@@ -1298,7 +1313,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_line_break(&mut self, entering: bool) -> fmt::Result {
-        if entering && self.blanks.ends_emphasis(self.node) {
+        if entering && self.writes_entity(self.node) {
             write!(self, "&#10;")?;
         } else if entering {
             let before_block = self
@@ -1330,7 +1345,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
         if entering {
-            if self.blanks.edges_emphasis(self.node) {
+            if self.writes_entity(self.node) {
                 write!(self, "&#10;")?;
             } else if !self.no_linebreaks && self.width == 0 {
                 self.cr();
@@ -2996,20 +3011,26 @@ impl<'a> Blanks<'a> {
         }
     }
 
-    fn line_start(&self, node: Node<'a>) -> Option<LineStart> {
+    fn line_start(
+        &self,
+        node: Node<'a>,
+        writes_entity: impl Fn(Node<'a>) -> bool,
+    ) -> Option<LineStart> {
         let mut preceding = node
             .preceding_siblings()
             .skip(1)
             .filter(|&previous| !self.is_empty(previous));
+        let in_block = node
+            .parent()
+            .is_some_and(|parent| parent.data().value.block());
         match preceding.next() {
             Some(previous) if !self.is_line_break(previous) => None,
             Some(_) if preceding.any(|previous| !self.is_line_break(previous)) => {
                 Some(LineStart::Continuation)
             }
-            _ => node
-                .parent()
-                .is_some_and(|parent| parent.data().value.block())
-                .then_some(LineStart::Block),
+            Some(previous) if !in_block => (!(is_line_break(previous) && writes_entity(previous)))
+                .then_some(LineStart::Continuation),
+            _ => in_block.then_some(LineStart::Block),
         }
     }
 
