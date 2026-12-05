@@ -8,54 +8,54 @@
         "rust-analyzer-src": "rust-analyzer-src"
       },
       "locked": {
-        "type": "github",
-        "lastModified": 1768546293,
-        "narHash": "sha256-o15jS3eJe9Ek5KXWXSETjtFHUo6VHkWKT+JDBEz6xew=",
+        "lastModified": 1788193191,
+        "narHash": "sha256-ml05aPtgKYo2+XvL66tRmym5I2YK4UVjBpTGhkvOYew=",
         "owner": "nix-community",
         "repo": "fenix",
-        "rev": "0a6822c636473a16ba89e7d99c5d6bde163d49d0"
+        "rev": "c9d23506b787a5f5bad51b50231738127761f4c5",
+        "type": "github"
       },
       "original": {
-        "type": "github",
         "owner": "nix-community",
-        "repo": "fenix"
+        "repo": "fenix",
+        "type": "github"
       }
     },
     "nixpkgs": {
       "locked": {
+        "lastModified": 1796208495,
+        "narHash": "sha256-KeofS8xUvYMTxGo4ueBKQJrxXKbece2h7bXmiAOL+Dw=",
+        "rev": "ddb397fda8b255035d717e1d2b9170f57a8edfc7",
         "type": "tarball",
-        "lastModified": 1780902259,
-        "narHash": "sha256-YMnBf9lk/LYgvqfmSSJuOGigtRs5Lsy26pJHVlR9yMY=",
-        "rev": "bd0ff2d3eac24699c3664d5966b9ef36f388e2ca",
-        "url": "https://releases.nixos.org/nixos/26.05/nixos-26.05.1550.bd0ff2d3eac2/nixexprs.tar.xz"
+        "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.838.ddb397fda8b2/nixexprs.tar.zst"
       },
       "original": {
         "type": "tarball",
-        "url": "https://channels.nixos.org/nixos-26.05/nixexprs.tar.zst"
+        "url": "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst"
       }
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs",
-        "fenix": "fenix"
+        "fenix": "fenix",
+        "nixpkgs": "nixpkgs"
       }
     },
     "rust-analyzer-src": {
+      "flake": false,
       "locked": {
-        "type": "github",
-        "lastModified": 1768468158,
-        "narHash": "sha256-DfifO/Se9ogmp5rxe/OwmRIz20/w6BsbWC1s4kL1Bzc=",
+        "lastModified": 1796297203,
+        "narHash": "sha256-Ey/L3zgovrxMa62LMsJReikBRVKFs/ZNGDaZBaceQsM=",
         "owner": "rust-lang",
         "repo": "rust-analyzer",
-        "rev": "adbff8baedae53f9955fe60c0d470ecd77b4f548"
+        "rev": "8331f2ce9a3b914946c6ae16befe4d13b4c2cfc4",
+        "type": "github"
       },
       "original": {
-        "type": "github",
         "owner": "rust-lang",
+        "ref": "nightly",
         "repo": "rust-analyzer",
-        "ref": "nightly"
-      },
-      "flake": false
+        "type": "github"
+      }
     }
   },
   "root": "root",
