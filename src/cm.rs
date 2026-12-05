@@ -2454,14 +2454,36 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             write!(self, "[")?;
         } else {
-            write!(self, "](")?;
-            self.write_destination(nl)?;
-            write!(self, ")")?;
-            #[cfg(feature = "attributes")]
-            self.format_attributes(node, self.link_attributes(), false)?;
+            self.write_link_end(node, nl)?;
         }
 
         Ok(true)
+    }
+
+    fn write_link_end(&mut self, node: Node<'a>, nl: &NodeLink) -> fmt::Result {
+        if self.text_reads_as_wikilink(node) {
+            write!(self, " ")?;
+        }
+        write!(self, "](")?;
+        self.write_destination(nl)?;
+        write!(self, ")")?;
+        #[cfg(feature = "attributes")]
+        self.format_attributes(node, self.link_attributes(), false)?;
+        Ok(())
+    }
+
+    fn text_reads_as_wikilink(&self, node: Node<'a>) -> bool {
+        let mut written = node
+            .children()
+            .filter(|&child| !self.blanks.is_empty(child));
+        let sole = written.next().filter(|_| written.next().is_none());
+        self.options.extension.wikilinks().is_some()
+            && sole.is_some_and(|sole| match sole.data().value {
+                NodeValue::FootnoteReference(ref nfr) => {
+                    self.footnote_reference_label(&nfr.name).is_some()
+                }
+                _ => false,
+            })
     }
 
     fn write_destination(&mut self, nl: &NodeLink) -> fmt::Result {
@@ -2577,17 +2599,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_image(&mut self, node: Node<'a>, nl: &NodeLink, entering: bool) -> fmt::Result {
         if entering {
-            write!(self, "![")?;
+            write!(self, "![")
         } else {
-            write!(self, "](")?;
-            self.write_destination(nl)?;
-            write!(self, ")")?;
-            #[cfg(feature = "attributes")]
-            self.format_attributes(node, self.link_attributes(), false)?;
+            self.write_link_end(node, nl)
         }
-        #[cfg(not(feature = "attributes"))]
-        let _ = node;
-        Ok(())
     }
 
     fn header_attributes(&self) -> bool {

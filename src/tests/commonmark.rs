@@ -1186,3 +1186,32 @@ fn commonmark_emphasis_closing_after_variation_selector_reads_back_alike(input: 
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case(true, "[^[b]](c)\n", "[[^__inline_1] ](c)\n\n[^__inline_1]:\n    b\n")]
+#[test_case(
+    true,
+    "![^[b]](c)\n",
+    "\\![[^__inline_1] ](c)\n\n[^__inline_1]:\n    b\n"
+)]
+#[test_case(true, "[^[b]d](c)\n", "[[^__inline_1]d](c)\n\n[^__inline_1]:\n    b\n")]
+#[test_case(false, "[^[b]](c)\n", "[[^__inline_1]](c)\n\n[^__inline_1]:\n    b\n")]
+fn commonmark_link_holding_only_footnote_reference_stays_a_link(
+    wikilinks: bool,
+    input: &str,
+    cm: &str,
+) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.inline_footnotes = true;
+    options.extension.wikilinks_title_after_pipe = wikilinks;
+    commonmark(input, cm, Some(&options));
+
+    let arena = Arena::new();
+    let root = parse_document(&arena, cm, &options);
+    assert!(root.descendants().any(|node| {
+        node_matches!(node, NodeValue::Link(..) | NodeValue::Image(..))
+            && node
+                .first_child()
+                .is_some_and(|child| node_matches!(child, NodeValue::FootnoteReference(..)))
+    }));
+}
