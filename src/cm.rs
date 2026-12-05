@@ -895,7 +895,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         .blanks
                         .next_block(node)
                         .is_none_or(|next| node_matches!(next, NodeValue::Paragraph));
-                    if !glued {
+                    if glued {
+                        self.begin_content = true;
+                    } else {
                         self.blankline();
                     }
                 }

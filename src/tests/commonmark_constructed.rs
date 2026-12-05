@@ -2106,6 +2106,29 @@ fn multiline_comment_kept_when_it_reads_back() {
     );
 }
 
+#[test_case("-", "%%\na\n%%\\-\n")]
+#[test_case("1. b", "%%\na\n%%1\\. b\n")]
+#[test_case("=", "%%\na\n%%\\=\n")]
+fn paragraph_glued_to_multiline_comment_stays_paragraph(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let options = comments_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(
+                &arena,
+                NodeValue::MultilineComment(NodeCommentBlock::new("\na\n")),
+            ),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, literal)]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["comment", "paragraph"]);
+}
+
 #[test]
 fn multiline_comment_omitted_when_it_cannot_read_back() {
     let options = comments_options();
