@@ -803,10 +803,10 @@ fn commonmark_text_reading_as_shortcode_reads_back_alike(input: &str, cm: &str) 
 }
 
 #[cfg(feature = "phoenix_heex")]
-#[test_case("[^a]\n[^a]:\n<S\n", "[^a]\n\n[^a]:\n\n<S\n")]
-#[test_case("[^a]\n[^a]:\n{\n", "[^a]\n\n[^a]:\n\n{\n")]
-#[test_case("[^a]\n[^a]:\n<%\n", "[^a]\n\n[^a]:\n\n<%\n")]
-#[test_case("[^a]\n[^a]:\n<S>\n<S>\n</S>\n", "[^a]\n\n[^a]:\n\n<S>\n<S>\n</S>\n")]
+#[test_case("[^a]\n[^a]:\n<S\n", "[^a]\n\n[^a]:\n<S\n")]
+#[test_case("[^a]\n[^a]:\n{\n", "[^a]\n\n[^a]:\n{\n")]
+#[test_case("[^a]\n[^a]:\n<%\n", "[^a]\n\n[^a]:\n<%\n")]
+#[test_case("[^a]\n[^a]:\n<S>\n<S>\n</S>\n", "[^a]\n\n[^a]:\n<S>\n<S>\n</S>\n")]
 #[test_case("[^a]\n[^a]:\n<S>\n</S>\n", "[^a]\n\n<S>\n</S>\n\n[^a]:\n")]
 fn commonmark_footnote_after_open_heex_block_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
@@ -827,6 +827,23 @@ fn commonmark_footnote_after_open_heex_block_reads_back_alike(input: &str, cm: &
 fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.phoenix_heex = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test_case("-  <X\n  <X\n!\n", "- <X\n<X\n!\n")]
+#[test_case("> <K>\n> a\n> </K>\n", "> <K>\n> a\n> </K>\n")]
+#[test_case("- <K>\n  a\n  </K>\n- b\n", "- <K>\n  a\n  </K>\n- b\n")]
+#[test_case("- a\n\n  {y\n", "- a\n  \n  {y\n")]
+#[test_case("-\n   <A\n   *\n- b\n", "- \n   <A\n   *\n- b\n")]
+#[test_case("- 6\n  - <C\n", "- 6\n  - <C\n")]
+#[test_case("- 6\n\n  -\n    {x}\n", "- 6\n  \n  - \n    {x}\n")]
+#[test_case(">>>\n{x\ny\n>>>\n", "> \\{x&#10;y\n")]
+fn commonmark_heex_block_in_container_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.extension.multiline_block_quotes = true;
     commonmark(input, cm, Some(&options));
     commonmark(cm, cm, Some(&options));
 }

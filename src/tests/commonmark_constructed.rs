@@ -15,6 +15,8 @@ use crate::nodes::Attributes;
 use crate::nodes::NodeShortCode;
 #[cfg(feature = "grid_table")]
 use crate::nodes::{GridTableColumn, GridTableSection, NodeGridTable, NodeGridTableCell};
+#[cfg(feature = "phoenix_heex")]
+use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock};
 
 use super::*;
 
@@ -3024,6 +3026,42 @@ fn text_brace_escaped_with_heex() {
     );
 
     assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test_case("<K\n", "<K\n</K>\n\nb\n")]
+#[test_case("<K>\n<K>\n", "<K>\n<K>\n</K>\n</K>\n\nb\n")]
+#[test_case("<K>\n</K>\n", "<K>\n</K>\n\nb\n")]
+#[test_case("{x\n", "{x\n}\n\nb\n")]
+#[test_case("<%= x\n", "<%= x\n%>\n\nb\n")]
+#[test_case("<%# x\n", "<%# x\n%>\n\nb\n")]
+#[test_case("<%!-- x\n", "<%!-- x\n--%>\n\nb\n")]
+fn open_heex_block_closes_before_following_block(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let kind = match literal {
+        _ if literal.starts_with('{') => HeexNode::Expression,
+        _ if literal.starts_with("<%!--") => HeexNode::MultilineComment,
+        _ if literal.starts_with("<%#") => HeexNode::Comment,
+        _ if literal.starts_with("<%") => HeexNode::Directive,
+        _ => HeexNode::Tag("K".to_string()),
+    };
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(
+                &arena,
+                NodeValue::HeexBlock(Box::new(NodeHeexBlock::new(literal, kind))),
+            ),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "b")]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["heex_block", "paragraph"]);
 }
 
 #[cfg(feature = "phoenix_heex")]

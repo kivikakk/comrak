@@ -23,7 +23,7 @@ use crate::nodes::{
 use crate::parser::AutolinkType;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
-use crate::parser::phoenix_heex::NodeHeexBlock;
+use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock};
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{CODE_INDENT, TAB_STOP, block_ids, is_math_block_fence};
@@ -196,7 +196,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     links_holding_links: HashSet<*const AstNode<'a>>,
     encoded_autolinks: HashMap<*const AstNode<'a>, String>,
     escape_after_footnote_reference: bool,
-    html_block_open: bool,
+    raw_block_open: bool,
     line_bullets: usize,
     strikethrough_depth: usize,
     after_tildes: bool,
@@ -278,7 +278,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             links_holding_links,
             encoded_autolinks,
             escape_after_footnote_reference: false,
-            html_block_open: false,
+            raw_block_open: false,
             line_bullets: 0,
             strikethrough_depth: 0,
             after_tildes: false,
@@ -387,7 +387,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.need_cr -= 1;
             self.line_bullets = 0;
         }
-        self.html_block_open &= s.is_empty();
+        self.raw_block_open &= s.is_empty();
 
         let mut it = s.char_indices();
 
@@ -663,7 +663,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.callout_title_depth > 0 {
             return;
         }
-        self.need_cr = max(self.need_cr, if self.html_block_open { 1 } else { 2 });
+        self.need_cr = max(self.need_cr, if self.raw_block_open { 1 } else { 2 });
     }
 
     /// Encode an info string for single-line title output in code fences,
@@ -790,7 +790,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::CodeBlock(ref ncb) => self.format_code_block(node, ncb, entering)?,
             NodeValue::HtmlBlock(ref nhb) => self.format_html_block(nhb, entering)?,
             #[cfg(feature = "phoenix_heex")]
-            NodeValue::HeexBlock(ref nhb) => self.format_heex_block(nhb, entering)?,
+            NodeValue::HeexBlock(ref nhb) => self.format_heex_block(node, nhb, entering)?,
             NodeValue::ThematicBreak(..) => self.format_thematic_break(node, entering)?,
             NodeValue::LinkReferenceDefinition(ref nlrd) => {
                 self.format_link_reference_definition(node, nlrd, entering)?
@@ -1444,38 +1444,63 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_html_block(&mut self, nhb: &NodeHtmlBlock, entering: bool) -> fmt::Result {
-        if entering {
-            if !(self.begin_content && nhb.literal.starts_with('<')) {
-                self.blankline();
-            }
-            if self.callout_title_depth > 0 {
-                let mut content = nhb.literal.clone();
-                if content.ends_with('\n') {
-                    content.pop();
-                }
-                self.write_str(&content)?;
-            } else {
-                self.write_str(&nhb.literal)?;
-            }
-            let open = html_block_open(nhb);
-            if open && self.precedes_swallowed_block(self.node) {
-                self.cr();
-                self.write_str(&html_block_closer(nhb))?;
-            }
-            self.html_block_open = open && self.ends_list_items(self.node);
+        if !entering {
+            return Ok(());
+        }
+        if !(self.begin_content && nhb.literal.starts_with('<')) {
             self.blankline();
         }
+        let closer = html_block_open(nhb).then(|| html_block_closer(nhb));
+        self.write_raw_block(&nhb.literal, closer)
+    }
+
+    fn write_raw_block(&mut self, literal: &str, closer: Option<String>) -> fmt::Result {
+        if self.callout_title_depth > 0 {
+            self.write_str(literal.strip_suffix('\n').unwrap_or(literal))?;
+        } else {
+            self.write_str(literal)?;
+        }
+        if let Some(ref closer) = closer
+            && self.precedes_swallowed_block(self.node)
+        {
+            self.cr();
+            self.write_str(closer)?;
+        }
+        self.raw_block_open = closer.is_some() && self.ends_list_items(self.node);
+        self.blankline();
         Ok(())
     }
 
     #[cfg(feature = "phoenix_heex")]
-    fn format_heex_block(&mut self, nhb: &NodeHeexBlock, entering: bool) -> fmt::Result {
-        if entering {
-            self.blankline();
-            self.write_str(&nhb.literal)?;
-            self.blankline();
+    fn format_heex_block(
+        &mut self,
+        node: Node<'a>,
+        nhb: &NodeHeexBlock,
+        entering: bool,
+    ) -> fmt::Result {
+        if !entering {
+            return Ok(());
         }
-        Ok(())
+        let tag = matches!(nhb.node, HeexNode::Tag(..));
+        if !tag && self.prefix.bytes().any(|b| !strings::is_space_or_tab(b)) {
+            self.output(nhb.literal.trim_end(), false, Escaping::Normal)?;
+            self.blankline();
+            return Ok(());
+        }
+        if !self.begin_content {
+            self.blankline();
+        } else if follows_marker(node) && heex_block_leaves_marker(nhb) {
+            self.cr();
+        }
+        let absorbed = self.blanks.previous_block(node).is_some_and(|previous| {
+            node_matches!(previous, NodeValue::List(..) | NodeValue::DescriptionList)
+        });
+        let literal = if absorbed {
+            nhb.literal.trim_start_matches([' ', '\t'])
+        } else {
+            &nhb.literal
+        };
+        self.write_raw_block(literal, heex_block_closer(nhb))
     }
 
     fn format_thematic_break(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
@@ -3592,17 +3617,26 @@ fn stays_open(block: Node<'_>) -> bool {
     match block.data().value {
         NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
         #[cfg(feature = "phoenix_heex")]
-        NodeValue::HeexBlock(ref nhb) => heex_block_open(nhb),
+        NodeValue::HeexBlock(ref nhb) => heex_block_closer(nhb).is_some(),
         _ => false,
     }
 }
 
 #[cfg(feature = "phoenix_heex")]
-fn heex_block_open(nhb: &NodeHeexBlock) -> bool {
+fn heex_block_closer(nhb: &NodeHeexBlock) -> Option<String> {
     let mut depth = 0;
-    !nhb.literal.split(['\r', '\n']).any(|line| {
+    let closed = nhb.literal.split(['\r', '\n']).any(|line| {
         nhb.node
             .ends_block(line.trim_start_matches([' ', '\t']), &mut depth)
+    });
+    if closed {
+        return None;
+    }
+    Some(match nhb.node {
+        HeexNode::Tag(ref name) => vec![format!("</{name}>"); depth].join("\n"),
+        HeexNode::Directive | HeexNode::Comment => "%>".to_string(),
+        HeexNode::MultilineComment => "--%>".to_string(),
+        HeexNode::Expression => "}".to_string(),
     })
 }
 
@@ -3661,9 +3695,14 @@ fn starts_after_blank_line(node: Node<'_>) -> bool {
         NodeValue::Table(..) => true,
         NodeValue::HtmlBlock(ref nhb) => !nhb.literal.starts_with('<'),
         #[cfg(feature = "phoenix_heex")]
-        NodeValue::HeexBlock(..) => true,
+        NodeValue::HeexBlock(ref nhb) => heex_block_leaves_marker(nhb),
         _ => false,
     }
+}
+
+#[cfg(feature = "phoenix_heex")]
+fn heex_block_leaves_marker(nhb: &NodeHeexBlock) -> bool {
+    !matches!(nhb.node, HeexNode::Tag(..)) || nhb.literal.starts_with([' ', '\t'])
 }
 
 fn encoded_autolink(node: Node<'_>, nl: &NodeLink) -> Option<String> {
