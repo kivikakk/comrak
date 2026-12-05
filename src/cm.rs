@@ -822,10 +822,26 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.begin_content = true;
             write!(self.prefix, "> ")?;
         } else {
-            let new_len = self.prefix.len() - 2;
-            self.prefix.truncate(new_len);
-            self.blankline();
+            self.leave_quote()?;
         }
+        Ok(())
+    }
+
+    fn leave_quote(&mut self) -> fmt::Result {
+        let continues_lazily = self.node.parent().is_some_and(tight_container)
+            && ends_in_paragraph(self.node)
+            && self
+                .blanks
+                .next_block(self.node)
+                .is_some_and(|next| node_matches!(next, NodeValue::Paragraph));
+        if continues_lazily {
+            self.in_tight_list_item = false;
+            self.blankline();
+            self.output("", false, Escaping::Literal)?;
+        }
+        let new_len = self.prefix.len() - 2;
+        self.prefix.truncate(new_len);
+        self.blankline();
         Ok(())
     }
 
@@ -2207,9 +2223,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.begin_content = true;
             write!(self.prefix, "> ")?;
         } else {
-            let new_len = self.prefix.len() - 2;
-            self.prefix.truncate(new_len);
-            self.blankline();
+            self.leave_quote()?;
         }
         Ok(())
     }
@@ -2252,9 +2266,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.cr();
             }
         } else {
-            let new_len = self.prefix.len() - 2;
-            self.prefix.truncate(new_len);
-            self.blankline();
+            self.leave_quote()?;
         }
         Ok(())
     }
@@ -2886,6 +2898,17 @@ fn html_block_open(nhb: &NodeHtmlBlock) -> bool {
 
 fn is_word_char(c: char) -> bool {
     !c.is_whitespace() && !c.is_punctuation() && !c.is_symbol()
+}
+
+fn ends_in_paragraph(block: Node<'_>) -> bool {
+    let mut last = block;
+    loop {
+        match last.last_child() {
+            Some(child) if node_matches!(child, NodeValue::Paragraph) => return true,
+            Some(child) if child.data().value.block() => last = child,
+            _ => return false,
+        }
+    }
 }
 
 fn opens_item(node: Node<'_>) -> bool {
