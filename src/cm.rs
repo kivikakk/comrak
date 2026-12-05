@@ -631,11 +631,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return false;
         }
         let len = shortcodes::name_len(rest);
-        let closed = match rest.as_bytes().get(len) {
-            Some(&b) => b == b':',
-            None => self.next_inline_first_byte() == b':',
-        };
-        closed && NodeShortCode::resolve(&rest[..len]).is_some()
+        let named = || NodeShortCode::resolve(&rest[..len]).is_some();
+        match rest.as_bytes().get(len) {
+            Some(&b) => b == b':' && named(),
+            None => match self.next_inline_first_byte() {
+                b':' => named(),
+                b => shortcodes::names(b),
+            },
+        }
     }
 
     #[cfg(not(feature = "shortcodes"))]

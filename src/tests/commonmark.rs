@@ -778,6 +778,20 @@ fn commonmark_adjoining_description_lists_read_back_alike(input: &str, cm: &str)
     commonmark(cm, cm, Some(&options));
 }
 
+#[cfg(feature = "shortcodes")]
+#[test_case("a\\:smile:b\n", "a\\:smile:b\n")]
+#[test_case("\\:\\:smile:\n", ":\\:smile:\n")]
+#[test_case(":smile\\:\n", "\\:smile:\n")]
+#[test_case("a:smile:b\n", "a:smile:b\n")]
+#[test_case("12:30:45\n", "12:30:45\n")]
+#[test_case("a: b\n", "a: b\n")]
+fn commonmark_text_reading_as_shortcode_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("- [ ]\n  - a\n", "- [ ]\n  - a\n")]
 #[test_case("- [x]\n  - [ ]\n    > a\n", "- [x]\n  - [ ]\n    > a\n")]
 #[test_case("- [ ]\n  ```\n  a\n  ```\n", "- [ ]\n  ```\n  a\n  ```\n")]

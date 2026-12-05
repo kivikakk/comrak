@@ -32,7 +32,9 @@ impl NodeShortCode {
 }
 
 pub(crate) fn name_len(s: &str) -> usize {
-    s.bytes()
-        .take_while(|&b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'_' | b'-'))
-        .count()
+    s.bytes().take_while(|&b| names(b)).count()
+}
+
+pub(crate) fn names(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'_' | b'-')
 }
