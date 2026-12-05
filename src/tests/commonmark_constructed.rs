@@ -3711,6 +3711,24 @@ fn link_holding_link_becomes_text() {
 }
 
 #[test]
+fn link_holding_link_never_opens_latex_math() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    let inner = link(&arena, "g", "", "a");
+    let outer = tree(
+        &arena,
+        NodeValue::Link(Box::new(NodeLink::new("", ""))),
+        vec![inner],
+    );
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "&#91;[a](g)\\]()\n");
+
+    assert_kinds(reparsed, &[0], &["text", "link", "text"]);
+}
+
+#[test]
 fn link_holding_link_in_image_becomes_text() {
     let arena = Arena::new();
     let options = Options::default();

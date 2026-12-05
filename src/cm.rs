@@ -2176,7 +2176,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     ) -> Result<bool, fmt::Error> {
         if self.links_holding_links.contains(&ptr::from_ref(node)) {
             if entering {
-                write!(self, "\\[")?;
+                self.output("[", false, Escaping::Normal)?;
             } else {
                 write!(self, "\\](")?;
                 self.output(&nl.url, false, Escaping::Normal)?;
