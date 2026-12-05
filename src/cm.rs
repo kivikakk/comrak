@@ -192,6 +192,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     links_holding_links: HashSet<*const AstNode<'a>>,
     escape_after_footnote_reference: bool,
     html_block_open: bool,
+    line_bullets: usize,
     ol_stack: Vec<usize>,
     allow_wrap: bool,
     callout_title_depth: usize,
@@ -258,6 +259,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             links_holding_links: links_holding_links(node),
             escape_after_footnote_reference: false,
             html_block_open: false,
+            line_bullets: 0,
             ol_stack: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
@@ -355,6 +357,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 }
             }
             self.need_cr -= 1;
+            self.line_bullets = 0;
         }
         self.html_block_open &= s.is_empty();
 
@@ -847,7 +850,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if interrupts
                 && node
                     .first_child()
-                    .is_some_and(|item| self.marker_alone(item))
+                    .is_some_and(|item| self.bare_bullets(item) == 1)
             {
                 self.in_tight_list_item = false;
                 self.blankline();
@@ -1036,8 +1039,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if parent.list_type == ListType::Bullet {
                 let bullet = char::from(self.options.render.list_style as u8);
                 write!(self, "{}{}", bullet, " ".repeat(marker_width - 1)).unwrap();
-                if self.bare_bullets(node) >= THEMATIC_BREAK_LENGTH {
+                self.line_bullets = if self.bare_bullets(node) > 1 {
+                    self.line_bullets + 1
+                } else {
+                    0
+                };
+                if self.line_bullets == THEMATIC_BREAK_LENGTH - 1 {
                     self.cr();
+                    self.line_bullets = 0;
                 }
             } else {
                 self.write_str(&listmarker)?;

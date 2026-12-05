@@ -3195,7 +3195,7 @@ fn nested_items_of_empty_text_stay_lists() {
         vec![bullets(&arena, 3, vec![empty])],
     );
 
-    let reparsed = reparse(&arena, root, &options, "- \n  - - \n");
+    let reparsed = reparse(&arena, root, &options, "- - \n    - \n");
 
     assert_kinds(reparsed, &[], &["list"]);
     assert_kinds(reparsed, &[0, 0], &["list"]);
@@ -3219,7 +3219,7 @@ fn nested_empty_items_after_paragraph_stay_lists() {
         )],
     );
 
-    let reparsed = reparse(&arena, root, &options, "- a\n  \n  - \n    - - \n");
+    let reparsed = reparse(&arena, root, &options, "- a\n  - - \n      - \n");
 
     assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
     assert_kinds(reparsed, &[0, 0, 1, 0], &["list"]);
