@@ -1413,6 +1413,18 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
             let mut body = &literal[leading.map_or(0, char::len_utf8)
                 ..literal.len() - trailing.map_or(0, char::len_utf8)];
+            let delimits_table = self.options.extension.table
+                && leading.is_none()
+                && !body.is_empty()
+                && matches!(self.text_line_start(node), Some(LineStart::Continuation))
+                && self.blanks.line_end(node)
+                && scanners::table_start(&format!("{literal}\n")).is_some();
+            if delimits_table {
+                let first = body.chars().next().unwrap().len_utf8();
+                self.output("\\", true, Escaping::Literal)?;
+                self.output(&body[..first], true, Escaping::Literal)?;
+                body = &body[first..];
+            }
             if body.starts_with('{')
                 && self
                     .blanks
