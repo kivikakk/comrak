@@ -1,5 +1,5 @@
 use comrak::html::escape_href;
-use comrak::nodes::NodeValue;
+use comrak::nodes::{Ast, NodeValue};
 use comrak::{format_commonmark, format_html, parse_document, Arena, Node, Options};
 
 pub fn options() -> Options<'static> {
@@ -35,6 +35,11 @@ pub fn options() -> Options<'static> {
     options.extension.phoenix_heex = true;
     options.extension.block_directive = true;
     options.extension.wikilinks_ignore_embeds = true;
+    options.extension.header_attributes = true;
+    options.extension.fenced_code_attributes = true;
+    options.extension.inline_code_attributes = true;
+    options.extension.link_attributes = true;
+    options.render.attributes = true;
     options
 }
 
@@ -49,6 +54,7 @@ pub enum Escalation {
     Kind(&'static str),
     Raw(String),
     Url(String),
+    Attribute(String),
 }
 
 pub fn read_back<'a>(arena: &'a Arena<'a>, written: Node<'a>, options: &Options) -> Reading<'a> {
@@ -69,7 +75,7 @@ pub fn read_back<'a>(arena: &'a Arena<'a>, written: Node<'a>, options: &Options)
 pub fn poison(root: Node<'_>, poisons: &[(u8, &str)]) {
     let count: usize = root
         .descendants()
-        .map(|node| strings(&mut node.data_mut().value).len())
+        .map(|node| strings(&mut node.data_mut()).len())
         .sum();
     if count == 0 {
         return;
@@ -79,7 +85,7 @@ pub fn poison(root: Node<'_>, poisons: &[(u8, &str)]) {
         let mut index = index as usize % count;
         for node in root.descendants() {
             let mut ast = node.data_mut();
-            let mut strings = strings(&mut ast.value);
+            let mut strings = strings(&mut ast);
             if index < strings.len() {
                 *strings[index] = poison.to_string();
                 break;
@@ -119,6 +125,8 @@ impl Reading<'_> {
                     || quotes_heex_expression(node)
                     || holds_autolink_opening_heex(node)
                     || ends_directive_with_raw_block(node)
+                    || holds_only_footnote_reference(node)
+                    || follows_span_as_attributes(node)
             });
         if unwritable {
             return None;
@@ -150,8 +158,12 @@ impl Reading<'_> {
         let url = urls(self.read)
             .find(|url| !written_urls.contains(url))
             .map(Escalation::Url);
+        let written_attributes: Vec<String> = attributes(self.written).collect();
+        let attribute = attributes(self.read)
+            .find(|attribute| !written_attributes.contains(attribute))
+            .map(Escalation::Attribute);
 
-        kind.or(raw).or(url)
+        kind.or(raw).or(url).or(attribute)
     }
 }
 
@@ -270,6 +282,28 @@ fn trim_raw_indents(root: Node<'_>) {
             _ => {}
         }
     }
+}
+
+fn follows_span_as_attributes(node: Node<'_>) -> bool {
+    let expression = match node.data().value {
+        NodeValue::HeexInline(ref literal) => literal.starts_with('{'),
+        _ => false,
+    };
+    expression
+        && node.previous_sibling().is_some_and(|previous| {
+            matches!(
+                previous.data().value,
+                NodeValue::Link(..) | NodeValue::Image(..) | NodeValue::Code(..)
+            )
+        })
+}
+
+fn holds_only_footnote_reference(node: Node<'_>) -> bool {
+    let sole = node
+        .first_child()
+        .filter(|child| child.next_sibling().is_none());
+    matches!(node.data().value, NodeValue::Link(..))
+        && sole.is_some_and(|sole| matches!(sole.data().value, NodeValue::FootnoteReference(..)))
 }
 
 fn holds_autolink_opening_heex(node: Node<'_>) -> bool {
@@ -500,21 +534,29 @@ fn adjoins_literal_caret(node: Node<'_>) -> bool {
 }
 
 fn precedes_empty_item_tightly(node: Node<'_>) -> bool {
-    let tight = node
-        .parent()
-        .and_then(|item| item.parent())
-        .is_some_and(|list| match list.data().value {
-            NodeValue::List(ref list) => list.tight,
-            _ => false,
-        });
-    tight
-        && matches!(node.data().value, NodeValue::Paragraph)
-        && node.next_sibling().is_some_and(|next| {
-            matches!(next.data().value, NodeValue::List(..))
-                && next
-                    .first_child()
-                    .is_some_and(|item| item.first_child().is_none())
-        })
+    let tight = |container: Node<'_>| match container.data().value {
+        NodeValue::List(ref list) => list.tight,
+        NodeValue::DescriptionItem(ref item) => item.tight,
+        _ => false,
+    };
+    let opens_empty = |list: Node<'_>| {
+        matches!(list.data().value, NodeValue::List(..))
+            && list
+                .first_child()
+                .is_some_and(|item| item.first_child().is_none())
+    };
+    match node.data().value {
+        NodeValue::Paragraph => {
+            node.parent()
+                .and_then(|item| item.parent())
+                .is_some_and(tight)
+                && node.next_sibling().is_some_and(opens_empty)
+        }
+        NodeValue::TaskItem(..) => {
+            node.parent().is_some_and(tight) && node.first_child().is_some_and(opens_empty)
+        }
+        _ => false,
+    }
 }
 
 fn opens_raw_block(inline: Node<'_>, options: &Options) -> bool {
@@ -545,7 +587,20 @@ fn opens_raw_block(inline: Node<'_>, options: &Options) -> bool {
         })
 }
 
-fn strings(value: &mut NodeValue) -> Vec<&mut String> {
+fn strings(ast: &mut Ast) -> Vec<&mut String> {
+    let mut strings = value_strings(&mut ast.value);
+    if let Some(attrs) = ast.attrs.as_deref_mut() {
+        strings.extend(attrs.id.iter_mut());
+        strings.extend(attrs.classes.iter_mut());
+        for (key, value) in attrs.pairs.iter_mut() {
+            strings.push(key);
+            strings.push(value);
+        }
+    }
+    strings
+}
+
+fn value_strings(value: &mut NodeValue) -> Vec<&mut String> {
     match value {
         NodeValue::Text(text) => vec![text.to_mut()],
         NodeValue::Code(code) => vec![&mut code.literal],
@@ -628,6 +683,22 @@ fn urls<'a>(root: Node<'a>) -> impl Iterator<Item = String> + 'a {
     })
 }
 
+fn attributes<'a>(root: Node<'a>) -> impl Iterator<Item = String> + 'a {
+    root.descendants().flat_map(|node| {
+        let ast = node.data();
+        let Some(attrs) = ast.attrs.as_deref() else {
+            return vec![];
+        };
+        let id = attrs.id.iter().map(|id| format!("#{id}"));
+        let classes = attrs.classes.iter().map(|class| format!(".{class}"));
+        let pairs = attrs
+            .pairs
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"));
+        id.chain(classes).chain(pairs).collect()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -647,7 +718,7 @@ mod tests {
             .find(|node| node.data().value.xml_node_name() == kind)
             .unwrap();
         let mut ast = node.data_mut();
-        strings(&mut ast.value)[0].clone()
+        strings(&mut ast)[0].clone()
     }
 
     #[test]
@@ -959,6 +1030,26 @@ mod tests {
     }
 
     #[test]
+    fn leaves_out_links_holding_only_a_footnote_reference() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[^[a]](b)", "[^[a] ](b)").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_links_holding_a_footnote_reference_beside_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "[^[a]c](b)", "[^[a]c ](b)")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
     fn leaves_out_heex_blocks_opening_with_a_tab() {
         let options = options();
         let arena = Arena::new();
@@ -1191,6 +1282,46 @@ mod tests {
     }
 
     #[test]
+    fn leaves_out_empty_items_after_paragraphs_in_tight_description_details() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "a\n: b\n  - [c]: d", "a\n: b\n\n  -").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_empty_items_opening_task_items_in_tight_lists() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "- [ ]\n  - [b]: c", "- [ ]\n\n  -").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_heex_expressions_that_follow_a_link() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "a@b.c{}", "[a@b.c](mailto:a@b.c)\\{}").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn holds_heex_expressions_that_follow_text() {
+        let options = options();
+        let arena = Arena::new();
+        let [written, read] = reading(&arena, "a{<}", "a\\{<}")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
     fn holds_items_after_paragraphs_in_tight_lists() {
         let options = options();
         let arena = Arena::new();
@@ -1335,6 +1466,35 @@ mod tests {
             reading(&arena, "[a](<b c>)", "[a](b%20c)").escalation(),
             None
         );
+    }
+
+    #[test]
+    fn finds_an_attribute_that_was_not_written() {
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "`a`\\{b=c}", "`a`{b=c}").escalation(),
+            Some(Escalation::Attribute("b=c".to_string()))
+        );
+    }
+
+    #[test]
+    fn allows_attributes_that_were_written() {
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "`a`{#b .c d=e}", "`a`{d=\"e\" .c #b}").escalation(),
+            None
+        );
+    }
+
+    #[test]
+    fn poisons_attributes_after_the_strings_of_their_node() {
+        let options = options();
+        let arena = Arena::new();
+        let root = parse_document(&arena, "`a`{#b .c d=e}", &options);
+
+        poison(root, &[(1, "x"), (2, "y"), (3, "k"), (4, "z")]);
+
+        assert_eq!(attributes(root).collect::<Vec<_>>(), ["#x", ".y", "k=z"]);
     }
 
     #[test]
