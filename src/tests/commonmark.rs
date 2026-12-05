@@ -940,6 +940,8 @@ fn commonmark_indented_heex_block_in_callout_title_reads_back_alike(input: &str,
 
 #[test_case(">>>[!tip]\na\n>>>\n", "> [!TIP]Tip\n> a\n")]
 #[test_case(">>>>[!warning]", "> [!WARNING]Warning\n> \n")]
+#[test_case(">>>[!tip]\u{b}a\nb\n>>>\n", "> [!TIP]&#11;a\n> b\n")]
+#[test_case(">[!tip]&nbsp;a\n", "> [!TIP]&#160;a\n> \n")]
 fn commonmark_untitled_alert_beside_callouts_stays_an_alert(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.alerts = true;

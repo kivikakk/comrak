@@ -3003,11 +3003,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 .title
                 .as_deref()
                 .or_else(|| callouts.then(|| alert.alert_type.default_title()));
-            if let Some(title) = title {
+            if let Some(mut title) = title {
+                let space = title.chars().next().filter(|c| c.is_whitespace());
                 if !callouts {
                     write!(self, " ")?;
                 } else if title.starts_with(['+', '-']) {
                     write!(self, "\\")?;
+                } else if let Some(space) = space {
+                    write!(self, "&#{};", space as u32)?;
+                    title = &title[space.len_utf8()..];
                 }
                 self.write_title_info(title, false, false)?;
             }
