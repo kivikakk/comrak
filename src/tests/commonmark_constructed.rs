@@ -590,6 +590,25 @@ fn empty_emphasis_is_left_out() {
 }
 
 #[test]
+fn emphasis_never_reads_back_as_underline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.underline = true;
+    let source = "*********\u{6}*\u{2}* \u{2}*\n\u{6}*N* \u{2}*\n\u{6}*N*\u{6}*N";
+    let root = parse_document(&arena, source, &options);
+    let mut output = String::new();
+    cm::format_document(root, &options, &mut output).unwrap();
+
+    let reparsed = parse_document(&arena, &output, &options);
+
+    assert!(
+        reparsed
+            .descendants()
+            .all(|node| !matches!(node.data().value, NodeValue::Underline))
+    );
+}
+
+#[test]
 fn emphasis_around_empty_text_keeps_nesting() {
     let arena = Arena::new();
     let options = Options::default();

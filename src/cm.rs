@@ -1699,7 +1699,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let written = !quirk && !self.blanks.writes_nothing(node);
         let delim = if entering {
             let delim = if written {
-                self.emphasis_delimiter(node, strong)
+                self.emphasis_delimiter(node)
             } else {
                 self.emphasis_delims.last().copied().unwrap_or('*')
             };
@@ -1721,8 +1721,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn emphasis_delimiter(&self, node: Node<'a>, strong: bool) -> char {
-        if strong && self.options.extension.underline {
+    fn emphasis_delimiter(&self, node: Node<'a>) -> char {
+        if self.options.extension.underline {
             return '*';
         }
 
@@ -1870,8 +1870,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn needs_punctuation_before(&self, node: Node<'a>) -> bool {
-        let underscored = self.writes_stars(node)
-            && self.emphasis_delimiter(node, node_matches!(node, NodeValue::Strong(..))) == '_';
+        let underscored = self.writes_stars(node) && self.emphasis_delimiter(node) == '_';
         underscored
             || ((self.writes_stars(node) || self.writes_tildes(node))
                 && !is_word_char(self.inner_char(node, End::First)))
