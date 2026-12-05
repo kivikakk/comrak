@@ -1581,27 +1581,7 @@ where
             return None;
         }
 
-        let tag_name_len = scanners::phoenix_opening_tag(&line[self.first_nonspace..])?;
-        let tag_name = &line[self.first_nonspace + 1..=self.first_nonspace + tag_name_len];
-
-        if let Some(end_pos) =
-            scanners::phoenix_closing_tag_end(&line[self.first_nonspace..], tag_name)
-        {
-            let after_closing = &line[self.first_nonspace + end_pos..];
-            if !after_closing.trim().is_empty() {
-                return None;
-            }
-        }
-
-        if let Some(end_pos) = scanners::phoenix_self_closing_tag_end(&line[self.first_nonspace..])
-        {
-            let after_closing = &line[self.first_nonspace + end_pos..];
-            if !after_closing.trim().is_empty() {
-                return None;
-            }
-        }
-
-        Some(tag_name_len)
+        phoenix_heex::opens_tag_block(&line[self.first_nonspace..])
     }
 
     #[cfg(feature = "phoenix_heex")]

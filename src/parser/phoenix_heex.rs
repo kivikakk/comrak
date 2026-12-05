@@ -54,6 +54,17 @@ impl HeexNode {
     }
 }
 
+pub(crate) fn opens_tag_block(line: &str) -> Option<usize> {
+    let name_len = scanners::phoenix_opening_tag(line)?;
+    let closed = scanners::phoenix_closing_tag_end(line, &line[1..=name_len])
+        .into_iter()
+        .chain(scanners::phoenix_self_closing_tag_end(line));
+    closed
+        .into_iter()
+        .all(|end| line[end..].trim().is_empty())
+        .then_some(name_len)
+}
+
 fn opens_self_closing_tag(line: &str, name: &str) -> bool {
     scanners::phoenix_opening_tag(line).is_some_and(|name_len| &line[1..=name_len] == name)
         && line.trim_end_matches(['\r', '\n']).ends_with("/>")

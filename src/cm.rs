@@ -23,7 +23,7 @@ use crate::nodes::{
 use crate::parser::AutolinkType;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
-use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock};
+use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock, opens_tag_block};
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{CODE_INDENT, TAB_STOP, block_ids, is_math_block_fence};
@@ -1879,7 +1879,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else if first_line.starts_with("<%") {
             !(in_paragraph && scanners::phoenix_block_directive_end(first_line))
         } else {
-            scanners::phoenix_opening_tag(first_line).is_some_and(|name_len| {
+            opens_tag_block(first_line).is_some_and(|name_len| {
                 first_line.len() < literal.len()
                     || !self.heex_tag_stays_inline(node, first_line, &first_line[1..=name_len])
             })
