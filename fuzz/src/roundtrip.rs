@@ -75,12 +75,14 @@ impl Reading<'_> {
 
     pub fn strict_html(&self, options: &Options) -> Option<[String; 2]> {
         let unwritable = opens_with_block_tag(self.written, options)
+            || (options.extension.underline && adjoins_emphasis(self.written))
             || self.written.descendants().any(|node| {
                 opens_with_tab(node)
                     || precedes_empty_item_tightly(node)
                     || names_footnote_with_span_opener(node)
                     || adjoins_literal_caret(node)
                     || delimits_only_breaks(node)
+                    || describes_image_with_escaped_tag(node)
             });
         if unwritable {
             return None;
@@ -211,6 +213,24 @@ fn delimits_only_breaks(node: Node<'_>) -> bool {
                     NodeValue::SoftBreak | NodeValue::LineBreak
                 )
         })
+}
+
+fn describes_image_with_escaped_tag(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::EscapedTag(..))
+        && node
+            .ancestors()
+            .any(|ancestor| matches!(ancestor.data().value, NodeValue::Image(..)))
+}
+
+fn adjoins_emphasis(root: Node<'_>) -> bool {
+    let starred = |node: Node<'_>| {
+        matches!(
+            node.data().value,
+            NodeValue::Emph(..) | NodeValue::Strong(..)
+        )
+    };
+    root.descendants()
+        .any(|node| starred(node) && node.next_sibling().is_some_and(starred))
 }
 
 fn adjoins_literal_caret(node: Node<'_>) -> bool {
