@@ -1498,6 +1498,34 @@ fn footnote_name_with_whitespace_stays_footnote() {
 }
 
 #[test]
+fn unnamed_footnote_definition_stays_after_open_html_block() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(
+                &arena,
+                NodeValue::HtmlBlock(NodeHtmlBlock {
+                    block_type: 3,
+                    literal: "  <?\n>".to_string(),
+                }),
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new("")),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "  <?\n>\n\nd\n");
+
+    assert_kinds(reparsed, &[], &["html_block"]);
+}
+
+#[test]
 fn footnote_name_with_paired_backticks_is_kept() {
     let arena = Arena::new();
     let options = footnotes_options();

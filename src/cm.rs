@@ -679,9 +679,25 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 Phase::Pre => {
                     if self.format_node(node, true)? {
                         stack.push((node, Phase::Post));
+                        let mut definitions = vec![];
                         for ch in node.reverse_children() {
-                            stack.push((ch, Phase::Pre));
+                            if self.writes_footnote_definition(ch) {
+                                definitions.push(ch);
+                                continue;
+                            }
+                            let swallows = match ch.data().value {
+                                NodeValue::HtmlBlock(ref nhb) => html_block_open(nhb),
+                                _ => false,
+                            };
+                            if swallows {
+                                stack.push((ch, Phase::Pre));
+                            }
+                            stack.extend(definitions.drain(..).map(|d| (d, Phase::Pre)));
+                            if !swallows {
+                                stack.push((ch, Phase::Pre));
+                            }
                         }
+                        stack.extend(definitions.into_iter().map(|d| (d, Phase::Pre)));
                     }
                 }
                 Phase::Post => {
@@ -2192,6 +2208,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         Ok(())
+    }
+
+    fn writes_footnote_definition(&self, node: Node<'a>) -> bool {
+        match node.data().value {
+            NodeValue::FootnoteDefinition(ref nfd) => {
+                written_footnote_definition_label(node, &nfd.name, &self.options.extension)
+                    .is_some()
+            }
+            _ => false,
+        }
     }
 
     fn format_footnote_definition(
