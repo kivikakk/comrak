@@ -1143,3 +1143,22 @@ fn commonmark_reads_back_alike(input: &str, cm: &str) {
     commonmark(input, cm, Some(&options));
     commonmark(cm, cm, Some(&options));
 }
+
+#[test_case("6*1+\u{fe00}*6\n")]
+#[test_case("6*1a\u{fe00}*6\n")]
+#[test_case("6**1+\u{fe00}**6\n")]
+#[test_case("6*1=\u{fe0e}*6\n")]
+fn commonmark_emphasis_closing_after_variation_selector_reads_back_alike(input: &str) {
+    let mut options = Options::default();
+    options.extension.cjk_friendly_emphasis = true;
+    options.extension.insert = true;
+    options.extension.highlight = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

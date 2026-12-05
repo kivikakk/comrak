@@ -1,4 +1,4 @@
-mod cjk;
+pub(crate) mod cjk;
 
 use std::borrow::Cow;
 use std::cell::Cell;

@@ -21,6 +21,7 @@ use crate::nodes::{
     NodeList, NodeMath, NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
+use crate::parser::inlines::cjk::FlankingCheckHelper;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock, opens_tag_block};
@@ -2058,12 +2059,24 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             matches!(end, End::Last) && self.encoded_end.is_some_and(|text| text.same_node(node));
         let c = match node.data().value {
             NodeValue::Text(..) if encoded => Some(';'),
-            NodeValue::Text(ref literal) => end.of(literal),
+            NodeValue::Text(ref literal) => self.flanking_char(literal, end),
             NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => end.of(literal),
             _ if self.seen_through(node) => return self.inner_char(node, end),
             _ => None,
         };
         c.map_or('*', written_char)
+    }
+
+    fn flanking_char(&self, literal: &str, end: End) -> Option<char> {
+        let c = end.of(literal)?;
+        let seen_past = matches!(end, End::Last)
+            && self.options.extension.cjk_friendly_emphasis
+            && c.is_non_emoji_general_purpose_vs();
+        if seen_past {
+            Some(literal.chars().rev().nth(1).unwrap_or('*'))
+        } else {
+            Some(c)
+        }
     }
 
     fn seen_through(&self, node: Node<'a>) -> bool {
