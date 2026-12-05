@@ -8,6 +8,8 @@ use std::ptr;
 use std::rc::Rc;
 use std::str;
 
+use finl_unicode::categories::CharacterCategories;
+
 use crate::Arena;
 use crate::arena_tree::NodeEdge;
 use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace};
@@ -34,6 +36,8 @@ mod grid_table;
 const LAZY_PREFIX_THRESHOLD: usize = 64;
 
 const THEMATIC_BREAK_LENGTH: usize = 3;
+
+const MERGED_RUN_DEPTH: usize = 3;
 
 /// Formats an AST as CommonMark, modified by the given options.
 pub fn format_document(root: Node<'_>, options: &Options, output: &mut dyn Write) -> fmt::Result {
@@ -1230,13 +1234,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let in_emphasis = node
                 .parent()
                 .is_some_and(|n| is_emphasis_delimiter_node(&n.data().value));
+            let previous = self.blanks.previous_content(node);
+            let next = self.blanks.following_content(node);
             let leading = literal.chars().next().filter(|&c| {
-                (in_emphasis && self.blanks.previous_content(node).is_none() && c.is_whitespace())
+                (in_emphasis && previous.is_none() && c.is_whitespace())
                     || (self.blanks.line_start(node).is_some() && matches!(c, ' ' | '\t'))
+                    || (is_word_char(written_char(c))
+                        && previous.is_some_and(|previous| self.needs_punctuation_after(previous)))
             });
             let trailing = literal.chars().next_back().filter(|&c| {
-                (in_emphasis && self.blanks.following_content(node).is_none() && c.is_whitespace())
+                (in_emphasis && next.is_none() && c.is_whitespace())
                     || (self.blanks.line_end(node) && matches!(c, ' ' | '\t'))
+                    || (is_word_char(written_char(c))
+                        && next.is_some_and(|next| self.needs_punctuation_before(next)))
             });
 
             if let Some(leading) = leading {
@@ -1461,25 +1471,133 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn emphasis_delimiter(&self, node: Node<'a>, strong: bool) -> char {
-        let adjacent = match self.blanks.previous_content(node) {
-            Some(prev) => self
-                .last_emphasis
-                .filter(|&(last, _)| last.same_node(prev))
-                .map(|(_, delim)| delim),
-            None if !strong
-                && self.blanks.following_content(node).is_none()
-                && node.parent().is_some_and(|p| {
-                    node_matches!(p, NodeValue::Emph(..) | NodeValue::Strong(..))
-                }) =>
-            {
-                self.emphasis_delims.last().copied()
-            }
-            None => None,
-        };
-        match adjacent {
-            Some('*') if !(strong && self.options.extension.underline) => '_',
-            _ => '*',
+        if strong && self.options.extension.underline {
+            return '*';
         }
+
+        let adjoining = self.blanks.previous_content(node).and_then(|previous| {
+            self.last_emphasis
+                .filter(|&(last, _)| last.same_node(previous))
+                .map(|(_, delim)| delim)
+        });
+        let enclosing = self
+            .edged_emphasis(node)
+            .and_then(|_| self.emphasis_delims.last().copied());
+        let taken = |delim: char| adjoining == Some(delim) || enclosing == Some(delim);
+        let star_costs = self.holds_star(node) || self.precedes_star(node);
+        let underscore_costs = !self.takes_underscore(node);
+
+        if !taken('*') && !star_costs {
+            '*'
+        } else if !taken('_') && !underscore_costs {
+            '_'
+        } else if !taken('*') {
+            '*'
+        } else if !taken('_') {
+            '_'
+        } else {
+            '*'
+        }
+    }
+
+    fn edged_emphasis(&self, node: Node<'a>) -> Option<Node<'a>> {
+        let parent = node.parent().filter(|&parent| is_starred(parent))?;
+        let strong = node_matches!(node, NodeValue::Strong(..));
+        let like = strong == node_matches!(parent, NodeValue::Strong(..));
+        let before = self.blanks.previous_content(node);
+        let after = self.blanks.following_content(node);
+        let collides = match (before, after) {
+            (None, None) => !strong,
+            _ if !like => false,
+            (None, Some(after)) => {
+                let next = self.facing_char(after, End::First);
+                !next.is_whitespace()
+                    && (is_word_char(next) || !is_word_char(self.inner_char(node, End::Last)))
+            }
+            (Some(_), None) => true,
+            (Some(before), Some(_)) => !self.facing_char(before, End::Last).is_whitespace(),
+        };
+        collides.then_some(parent)
+    }
+
+    fn facing_char(&self, node: Node<'a>, end: End) -> char {
+        if self.blanks.is_line_break(node) {
+            return '\n';
+        }
+        let c = match node.data().value {
+            NodeValue::Text(ref literal) => end.of(literal),
+            NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => end.of(literal),
+            _ => None,
+        };
+        c.map_or('*', written_char)
+    }
+
+    fn inner_char(&self, node: Node<'a>, end: End) -> char {
+        let written = |child: &Node<'a>| !self.blanks.is_empty(child);
+        let mut holder = node;
+        for _ in 0..MERGED_RUN_DEPTH {
+            let child = match end {
+                End::First => holder
+                    .first_child()
+                    .and_then(|first| first.following_siblings().find(written)),
+                End::Last => holder
+                    .last_child()
+                    .and_then(|last| last.preceding_siblings().find(written)),
+            };
+            match child {
+                Some(child) if self.writes_stars(child) && self.edged_emphasis(child).is_none() => {
+                    holder = child;
+                }
+                Some(child) => {
+                    let c = self.facing_char(child, end);
+                    return if c.is_whitespace() { '*' } else { c };
+                }
+                None => return '*',
+            }
+        }
+        'a'
+    }
+
+    fn writes_stars(&self, node: Node<'a>) -> bool {
+        is_starred(node) && !self.blanks.writes_nothing(node)
+    }
+
+    fn takes_underscore(&self, node: Node<'a>) -> bool {
+        let before = self
+            .blanks
+            .previous_content(node)
+            .map(|previous| self.facing_char(previous, End::Last));
+        let after = self
+            .blanks
+            .following_content(node)
+            .map(|next| self.facing_char(next, End::First));
+        !before.is_some_and(is_word_char) && !after.is_some_and(is_word_char)
+    }
+
+    fn needs_punctuation_before(&self, node: Node<'a>) -> bool {
+        self.writes_stars(node)
+            && (self.emphasis_delimiter(node, node_matches!(node, NodeValue::Strong(..))) == '_'
+                || !is_word_char(self.inner_char(node, End::First)))
+    }
+
+    fn needs_punctuation_after(&self, node: Node<'a>) -> bool {
+        self.last_emphasis
+            .filter(|&(last, _)| last.same_node(node))
+            .is_some_and(|(_, delim)| {
+                delim == '_' || !is_word_char(self.inner_char(node, End::Last))
+            })
+    }
+
+    fn holds_star(&self, node: Node<'a>) -> bool {
+        node.children()
+            .filter(|&child| self.writes_stars(child))
+            .any(|child| self.edged_emphasis(child).is_some() && !self.takes_underscore(child))
+    }
+
+    fn precedes_star(&self, node: Node<'a>) -> bool {
+        self.blanks
+            .following_content(node)
+            .is_some_and(|next| self.writes_stars(next) && !self.takes_underscore(next))
     }
 
     fn format_task_item(
@@ -2641,6 +2759,33 @@ fn follows_task_marker(block: Node<'_>) -> bool {
         && block
             .parent()
             .is_some_and(|parent| node_matches!(parent, NodeValue::TaskItem(..)))
+}
+
+fn is_starred(node: Node<'_>) -> bool {
+    node_matches!(node, NodeValue::Emph(..) | NodeValue::Strong(..))
+}
+
+#[derive(Clone, Copy)]
+enum End {
+    First,
+    Last,
+}
+
+impl End {
+    fn of(self, literal: &str) -> Option<char> {
+        match self {
+            End::First => literal.chars().next(),
+            End::Last => literal.chars().next_back(),
+        }
+    }
+}
+
+fn written_char(c: char) -> char {
+    if c == '\0' { '\u{fffd}' } else { c }
+}
+
+fn is_word_char(c: char) -> bool {
+    !c.is_whitespace() && !c.is_punctuation() && !c.is_symbol()
 }
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
