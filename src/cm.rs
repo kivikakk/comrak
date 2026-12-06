@@ -1055,7 +1055,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn line_start(&self, node: Node<'a>) -> Option<LineStart> {
         if self.no_linebreaks {
-            return None;
+            let opens_title_paragraph = self.callout_title_depth > 0
+                && node
+                    .parent()
+                    .is_some_and(|parent| node_matches!(parent, NodeValue::Paragraph));
+            return self
+                .text_line_start(node)
+                .filter(|start| opens_title_paragraph && matches!(start, LineStart::Block));
         }
         self.text_line_start(node)
     }

@@ -2374,6 +2374,38 @@ fn callout_header_kept_when_it_reads_back() {
 }
 
 #[test]
+fn callout_title_opening_with_inline_html_stays_a_paragraph() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Callout(Box::new(NodeCallout::new("note", None, CalloutFold::None))),
+            vec![tree(
+                &arena,
+                NodeValue::CalloutTitle,
+                vec![tree(
+                    &arena,
+                    NodeValue::Paragraph,
+                    vec![
+                        node(&arena, NodeValue::HtmlInline("<div>".into())),
+                        text(&arena, "b"),
+                    ],
+                )],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> [!note] \\<div\\>b\n");
+
+    assert_kinds(reparsed, &[0], &["callout_title"]);
+    assert_kinds(reparsed, &[0, 0], &["paragraph"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
+}
+
+#[test]
 fn callout_type_closing_bracket_falls_back() {
     assert_callout_falls_back(
         &callouts_options(),
