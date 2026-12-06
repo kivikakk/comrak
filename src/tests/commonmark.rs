@@ -1317,3 +1317,19 @@ fn commonmark_dollar_math_before_merged_strong_opening_with_a_digit_stays_math(i
         markdown_to_html(input, &options)
     );
 }
+
+#[cfg(feature = "grid_table")]
+#[test_case("+--------+\n| ```    |\n| a  \u{b} |\n+--------+\n")]
+#[test_case("+--------+\n| ```    |\n| b  \u{c} |\n+--------+\n")]
+fn commonmark_grid_table_code_line_keeps_its_trailing_control_character(input: &str) {
+    let mut options = Options::default();
+    options.extension.grid_table = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

@@ -7,6 +7,7 @@ use crate::cm::{CommonMarkFormatter, Escaping, tight_container};
 use crate::node_matches;
 use crate::nodes::{GridTableSection, Node, NodeValue, TableAlignment};
 use crate::parser::TAB_STOP;
+use crate::parser::grid_table::layout::trim_end;
 
 const AREA_FACTOR: usize = 16;
 const AREA_SLACK: usize = 1 << 16;
@@ -149,7 +150,7 @@ impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
                 formatter.grid_area = Rc::clone(&self.grid_area);
                 formatter.format(cell)?;
                 let mut lines: Vec<String> =
-                    content.lines().map(|l| l.trim_end().to_string()).collect();
+                    content.lines().map(|l| trim_end(l).to_string()).collect();
                 while lines.last().is_some_and(|l| l.is_empty()) {
                     lines.pop();
                 }

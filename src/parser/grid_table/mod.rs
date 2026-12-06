@@ -1,4 +1,4 @@
-mod layout;
+pub(crate) mod layout;
 
 use std::collections::HashMap;
 use std::ops::Range;

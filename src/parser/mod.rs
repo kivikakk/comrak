@@ -6,7 +6,7 @@ mod callouts;
 #[cfg(feature = "grid_table")]
 mod fragments;
 #[cfg(feature = "grid_table")]
-mod grid_table;
+pub(crate) mod grid_table;
 pub(crate) mod inlines;
 pub mod options;
 #[cfg(feature = "phoenix_heex")]
