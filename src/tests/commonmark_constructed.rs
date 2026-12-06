@@ -380,7 +380,7 @@ fn wikilink_url_matching_title_line_endings_stay_in_url() {
 
 #[test_case("\t", "t", "[[&#9;|t]]\n")]
 #[test_case(" a\t", "t", "[[&#32;a&#9;|t]]\n")]
-#[test_case(" a", " a", "[[&#32;a| a]]\n")]
+#[test_case(" a", " a", "[[&#32;a|&#32;a]]\n")]
 fn wikilink_url_edge_whitespace_stays_in_url(url: &str, label: &str, cm: &str) {
     let arena = Arena::new();
     let mut options = Options::default();

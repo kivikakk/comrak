@@ -1468,3 +1468,19 @@ fn commonmark_indented_code_after_a_left_footnote_definition_stays_out_of_it(inf
         NodeValue::CodeBlock(..)
     ));
 }
+
+#[test_case("[[&#9;]]\n")]
+#[test_case("[[a|&#32;b&#32;]]\n")]
+#[test_case("[[&#32;a]]\n")]
+fn commonmark_wikilink_label_keeps_its_edge_whitespace(input: &str) {
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

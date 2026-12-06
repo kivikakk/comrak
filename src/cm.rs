@@ -1721,7 +1721,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             // parsed! Likewise a space or tab at the start or end of a line,
             // which would otherwise be stripped. (Note that both is possible.)
             let in_emphasis = node.parent().is_some_and(|n| {
-                is_emphasis_delimiter_node(&n.data().value) || self.ignored_as_empty(n)
+                is_emphasis_delimiter_node(&n.data().value)
+                    || node_matches!(n, NodeValue::WikiLink(..))
+                    || self.ignored_as_empty(n)
             });
             let previous = self.blanks.previous_content(node);
             let next = self.blanks.following_content(node);
