@@ -48,6 +48,11 @@ pub fn options() -> Options<'static> {
     options.render.tasklist_classes = true;
     options.render.figure_with_caption = true;
     options.render.full_info_string = true;
+    options.parse.relaxed_autolinks = true;
+    options.render.gfm_quirks = true;
+    options.render.github_pre_lang = true;
+    options.render.ignore_empty_links = true;
+    options.parse.escaped_char_spans = true;
     options
 }
 
@@ -131,6 +136,8 @@ impl Reading<'_> {
                     || (options.extension.inline_footnotes && adjoins_bracket(node))
                     || quotes_heex_expression(node)
                     || holds_autolink_opening_heex(node)
+                    || nests_link_unlike_its_address(node)
+                    || nests_link_in_escaped_tag(node)
                     || ends_directive_with_raw_block(node)
                     || holds_only_footnote_reference(node)
                     || follows_span_as_attributes(node)
@@ -180,7 +187,7 @@ const LIST_SEPARATOR: &str = "<!-- end list -->";
 
 const CODE_SEPARATOR: &str = "<!-- end code -->";
 
-const UNREMARKABLE: [&str; 3] = ["paragraph", "text", "softbreak"];
+const UNREMARKABLE: [&str; 4] = ["paragraph", "text", "softbreak", "escaped"];
 
 fn detach_separators(root: Node<'_>) {
     let separators: Vec<_> = root
@@ -313,6 +320,44 @@ fn holds_only_footnote_reference(node: Node<'_>) -> bool {
         .filter(|child| child.next_sibling().is_none());
     matches!(node.data().value, NodeValue::Link(..))
         && sole.is_some_and(|sole| matches!(sole.data().value, NodeValue::FootnoteReference(..)))
+}
+
+fn nests_link_unlike_its_address(node: Node<'_>) -> bool {
+    let unlike = match node.data().value {
+        NodeValue::Link(ref link) => {
+            let text = node.collect_text();
+            (link.url != text && link.url.strip_prefix("mailto:") != Some(text.as_str()))
+                || !opens_with_scheme(&link.url)
+        }
+        _ => false,
+    };
+    unlike
+        && node
+            .ancestors()
+            .skip(1)
+            .any(|ancestor| matches!(ancestor.data().value, NodeValue::Link(..)))
+}
+
+fn opens_with_scheme(url: &str) -> bool {
+    let scheme = url
+        .bytes()
+        .take_while(|&b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'))
+        .count();
+    (2..=32).contains(&scheme)
+        && url.as_bytes()[0].is_ascii_alphabetic()
+        && url.as_bytes().get(scheme) == Some(&b':')
+}
+
+fn nests_link_in_escaped_tag(node: Node<'_>) -> bool {
+    let tagged = matches!(node.data().value, NodeValue::Link(..))
+        && node
+            .parent()
+            .is_some_and(|parent| matches!(parent.data().value, NodeValue::EscapedTag(..)));
+    tagged
+        && node
+            .ancestors()
+            .skip(1)
+            .any(|ancestor| matches!(ancestor.data().value, NodeValue::Link(..)))
 }
 
 fn holds_autolink_opening_heex(node: Node<'_>) -> bool {
@@ -1037,6 +1082,36 @@ mod tests {
             .strict_html(&options)
             .unwrap();
         assert_ne!(read, written);
+    }
+
+    #[test]
+    fn leaves_out_links_holding_relaxed_autolinks() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[www.a.b c]()", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_links_holding_relaxed_autolinks_without_a_scheme() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[://\n]()", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_links_holding_autolinks_in_escaped_tags() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[|<d@d>|]()", "c").strict_html(&options),
+            None
+        );
     }
 
     #[test]
