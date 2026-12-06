@@ -62,7 +62,7 @@ pub fn options() -> Options<'static> {
 
 type Variant = fn(&mut Options<'static>);
 
-const VARIANTS: [Variant; 9] = [
+const VARIANTS: [Variant; 12] = [
     |options| options.render.hardbreaks = true,
     |options| options.render.escape = true,
     |options| options.parse.ignore_setext = true,
@@ -75,6 +75,12 @@ const VARIANTS: [Variant; 9] = [
         options.parse.default_info_string = None;
     },
     |options| options.render.alert_style = AlertStyleType::Semantic,
+    |options| {
+        options.extension.wikilinks_title_after_pipe = false;
+        options.extension.wikilinks_title_before_pipe = true;
+    },
+    |options| options.render.experimental_minimize_commonmark = true,
+    |options| options.render.width = 20,
 ];
 
 pub fn variant(selector: u16) -> Options<'static> {
@@ -92,6 +98,7 @@ pub struct Reading<'a> {
     pub written: Node<'a>,
     pub read: Node<'a>,
     hardbreaks: bool,
+    minimized: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -115,6 +122,7 @@ pub fn read_back<'a>(arena: &'a Arena<'a>, written: Node<'a>, options: &Options)
         written,
         read,
         hardbreaks: options.render.hardbreaks,
+        minimized: options.render.experimental_minimize_commonmark,
     }
 }
 
@@ -151,7 +159,8 @@ impl Reading<'_> {
     }
 
     pub fn strict_html(&self, options: &Options) -> Option<[String; 2]> {
-        let unwritable = opens_with_block_tag(self.written, options)
+        let unwritable = options.render.width > 0
+            || opens_with_block_tag(self.written, options)
             || (options.extension.underline && adjoins_emphasis(self.written))
             || self.written.descendants().any(|node| {
                 opens_with_tab(node)
@@ -182,6 +191,9 @@ impl Reading<'_> {
         if unwritable {
             return None;
         }
+        if self.minimized && self.read.descendants().any(nests_link_in_escaped_tag) {
+            return None;
+        }
         if nests_emphasis(self.written) {
             flatten_emphasis(self.written);
             flatten_emphasis(self.read);
@@ -203,6 +215,7 @@ impl Reading<'_> {
         let kind = kinds(self.read)
             .find(|kind| !written_kinds.contains(kind) && !UNREMARKABLE.contains(kind))
             .filter(|&kind| !(self.hardbreaks && kind == "linebreak"))
+            .filter(|&kind| !(self.minimized && kind == "escaped_tag"))
             .map(Escalation::Kind);
         let raw = raw(self.read)
             .find(|raw| !written_raw.contains(raw.as_str()) && !written_raw.contains(unclosed(raw)))
@@ -835,6 +848,7 @@ mod tests {
             written: parse_document(arena, written, &options),
             read: parse_document(arena, read, &options),
             hardbreaks: options.render.hardbreaks,
+            minimized: options.render.experimental_minimize_commonmark,
         }
     }
 
@@ -845,6 +859,16 @@ mod tests {
         let reading = read_back(&arena, parse_document(&arena, "a\nb", &options), &options);
 
         assert!(reading.commonmark.contains('\\'));
+        assert_eq!(reading.escalation(), None);
+    }
+
+    #[test]
+    fn passes_text_read_back_as_an_escaped_tag_when_minimized() {
+        let options = variant(1 << 10);
+        let arena = Arena::new();
+        let reading = read_back(&arena, parse_document(&arena, "|L\\|", &options), &options);
+
+        assert_eq!(reading.commonmark, "|L|\n");
         assert_eq!(reading.escalation(), None);
     }
 
@@ -1247,6 +1271,20 @@ mod tests {
             reading(&arena, "[|<d@d>|]()", "c").strict_html(&options),
             None
         );
+    }
+
+    #[test]
+    fn leaves_out_links_read_back_holding_autolinks_in_escaped_tags_when_minimized() {
+        let options = variant(1 << 10);
+        let arena = Arena::new();
+        let reading = read_back(
+            &arena,
+            parse_document(&arena, "[\\|<tK:>|]()", &options),
+            &options,
+        );
+
+        assert_eq!(reading.commonmark, "[|<tK:>|]()\n");
+        assert_eq!(reading.strict_html(&options), None);
     }
 
     #[test]
