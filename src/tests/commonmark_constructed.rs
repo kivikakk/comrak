@@ -4479,15 +4479,18 @@ fn ignored_empty_link_after_spaces_keeps_soft_break() {
     assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
 }
 
-#[test_case(true, "a\n")]
-#[test_case(false, "a\n")]
-fn ignored_link_of_an_unwritten_line_break_writes_no_markup(leads: bool, commonmark: &str) {
+#[test_case(true, "[\n](b)a\n")]
+#[test_case(false, "a[\n](b)\n")]
+fn link_of_a_line_break_at_a_paragraph_edge_stays_link_when_empty_links_are_ignored(
+    leads: bool,
+    commonmark: &str,
+) {
     let arena = Arena::new();
     let mut options = Options::default();
     options.render.ignore_empty_links = true;
     let held = tree(
         &arena,
-        NodeValue::Link(Box::new(NodeLink::new("*b*", ""))),
+        NodeValue::Link(Box::new(NodeLink::new("b", ""))),
         vec![node(&arena, NodeValue::SoftBreak)],
     );
     let inlines = if leads {
@@ -4499,7 +4502,21 @@ fn ignored_link_of_an_unwritten_line_break_writes_no_markup(leads: bool, commonm
 
     let reparsed = reparse(&arena, root, &options, commonmark);
 
-    assert_kinds(reparsed, &[0], &["text"]);
+    let link = at(reparsed, &[0, if leads { 0 } else { 1 }]);
+    assert!(node_matches!(link, NodeValue::Link(..)));
+    assert_kinds(link, &[], &["softbreak"]);
+}
+
+#[test]
+fn link_of_text_past_a_line_ending_stays_link_when_empty_links_are_ignored() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(&arena, vec![link(&arena, "b", "", "\na")]);
+
+    let reparsed = reparse(&arena, root, &options, "[&#10;a](b)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
 }
 
 #[test]

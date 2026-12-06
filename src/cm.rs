@@ -2514,8 +2514,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn ignored_as_empty(&self, link: Node<'a>) -> bool {
         self.options.render.ignore_empty_links
             && link.children().all(|child| match child.data().value {
-                NodeValue::Text(ref text) => strings::is_blank_to_line_end(text),
-                _ => self.blanks.is_empty(child) || self.blanks.edges_block(child),
+                NodeValue::Text(ref text) => text
+                    .bytes()
+                    .all(|b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b)),
+                _ => self.blanks.is_empty(child),
             })
     }
 
@@ -4011,8 +4013,13 @@ impl<'a> Blanks<'a> {
             };
             let container = node_matches!(node, NodeValue::Paragraph)
                 || is_emphasis_delimiter_node(&node.data().value)
-                || node_matches!(node, NodeValue::Escaped)
-                || (blanks.empty_links && node_matches!(node, NodeValue::Link(..)));
+                || node_matches!(node, NodeValue::Escaped);
+            let empty_link = blanks.empty_links
+                && node_matches!(node, NodeValue::Link(..))
+                && node.children().all(|child| blanks.is_empty(child));
+            if empty_link {
+                blanks.containers.insert(ptr::from_ref(node), false);
+            }
             if !container {
                 continue;
             }
@@ -4113,10 +4120,6 @@ impl<'a> Blanks<'a> {
 
     fn trails_block(&self, node: Node<'a>) -> bool {
         self.trailing.contains(&ptr::from_ref(node))
-    }
-
-    fn edges_block(&self, node: Node<'a>) -> bool {
-        self.leading.contains(&ptr::from_ref(node)) || self.trails_block(node)
     }
 
     fn edges_emphasis(&self, node: Node<'a>) -> bool {
