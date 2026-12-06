@@ -59,10 +59,30 @@ pub fn options() -> Options<'static> {
     options
 }
 
+type Variant = fn(&mut Options<'static>);
+
+const VARIANTS: [Variant; 4] = [
+    |options| options.render.hardbreaks = true,
+    |options| options.render.escape = true,
+    |options| options.parse.ignore_setext = true,
+    |options| options.parse.leave_footnote_definitions = true,
+];
+
+pub fn variant(selector: u16) -> Options<'static> {
+    let mut options = options();
+    for (bit, apply) in VARIANTS.iter().enumerate() {
+        if selector & (1 << bit) != 0 {
+            apply(&mut options);
+        }
+    }
+    options
+}
+
 pub struct Reading<'a> {
     pub commonmark: String,
     pub written: Node<'a>,
     pub read: Node<'a>,
+    hardbreaks: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -85,6 +105,7 @@ pub fn read_back<'a>(arena: &'a Arena<'a>, written: Node<'a>, options: &Options)
         commonmark,
         written,
         read,
+        hardbreaks: options.render.hardbreaks,
     }
 }
 
@@ -146,6 +167,8 @@ impl Reading<'_> {
                     || follows_span_as_attributes(node)
                     || (options.extension.header_id_prefix.is_some()
                         && heads_with_emoji_after_reference(node))
+                    || (options.parse.leave_footnote_definitions
+                        && defines_footnote_out_of_place(node))
             });
         if unwritable {
             return None;
@@ -170,6 +193,7 @@ impl Reading<'_> {
 
         let kind = kinds(self.read)
             .find(|kind| !written_kinds.contains(kind) && !UNREMARKABLE.contains(kind))
+            .filter(|&kind| !(self.hardbreaks && kind == "linebreak"))
             .map(Escalation::Kind);
         let raw = raw(self.read)
             .find(|raw| !written_raw.contains(raw.as_str()) && !written_raw.contains(unclosed(raw)))
@@ -351,6 +375,25 @@ fn opens_with_scheme(url: &str) -> bool {
     (2..=32).contains(&scheme)
         && url.as_bytes()[0].is_ascii_alphabetic()
         && url.as_bytes().get(scheme) == Some(&b':')
+}
+
+fn defines_footnote_out_of_place(node: Node<'_>) -> bool {
+    let raw = |block: Node<'_>| {
+        matches!(
+            block.data().value,
+            NodeValue::HtmlBlock(..) | NodeValue::HeexBlock(..)
+        )
+    };
+    let titles = node
+        .parent()
+        .is_some_and(|parent| matches!(parent.data().value, NodeValue::CalloutTitle));
+    matches!(node.data().value, NodeValue::FootnoteDefinition(..))
+        && (titles
+            || node.preceding_siblings().skip(1).any(|previous| {
+                raw(previous)
+                    || (matches!(previous.data().value, NodeValue::FootnoteDefinition(..))
+                        && previous.last_child().is_some_and(raw))
+            }))
 }
 
 fn nests_link_in_escaped_tag(node: Node<'_>) -> bool {
@@ -566,6 +609,7 @@ fn opens_with_link_holding_label_end(node: Node<'_>) -> bool {
             NodeValue::Code(ref code) => code.literal.contains("]:"),
             NodeValue::Math(ref math) => math.literal.contains("]:"),
             NodeValue::HtmlInline(ref literal) => literal.contains("]:"),
+            NodeValue::HeexInline(ref literal) => literal.contains("]:"),
             _ => false,
         })
 }
@@ -781,7 +825,69 @@ mod tests {
             commonmark: read.to_string(),
             written: parse_document(arena, written, &options),
             read: parse_document(arena, read, &options),
+            hardbreaks: options.render.hardbreaks,
         }
+    }
+
+    #[test]
+    fn passes_soft_breaks_read_back_hard_under_hardbreaks() {
+        let options = variant(1);
+        let arena = Arena::new();
+        let reading = read_back(&arena, parse_document(&arena, "a\nb", &options), &options);
+
+        assert!(reading.commonmark.contains('\\'));
+        assert_eq!(reading.escalation(), None);
+    }
+
+    #[test]
+    fn leaves_out_left_definitions_after_raw_blocks() {
+        let options = variant(0b1000);
+        let arena = Arena::new();
+        let reading = read_back(
+            &arena,
+            parse_document(&arena, "a^[b]\n\n<O", &options),
+            &options,
+        );
+
+        assert_eq!(reading.strict_html(&options), None);
+    }
+
+    #[test]
+    fn leaves_out_left_definitions_in_callout_titles() {
+        let options = variant(0b1000);
+        let arena = Arena::new();
+        let reading = read_back(
+            &arena,
+            parse_document(&arena, "> [!note] [^a]:", &options),
+            &options,
+        );
+
+        assert_eq!(reading.strict_html(&options), None);
+    }
+
+    #[test]
+    fn leaves_out_opening_links_holding_a_label_end_in_a_heex_tag() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "[[]<X]:.\n>]()", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn variant_applies_only_the_selected_bits() {
+        let base = variant(0);
+        assert!(!base.render.hardbreaks);
+        assert!(!base.parse.ignore_setext);
+
+        let selected = variant(0b101);
+        assert!(selected.render.hardbreaks);
+        assert!(!selected.render.escape);
+        assert!(selected.parse.ignore_setext);
+
+        let past = variant(1 << 15);
+        assert!(!past.render.hardbreaks);
     }
 
     fn first_string(root: Node<'_>, kind: &str) -> String {
