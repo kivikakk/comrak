@@ -2338,7 +2338,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.blankline();
                 }
                 None if self.hangs_loosely(node)
-                    || (nti.symbol == Some('`') && !tight_container(node)) =>
+                    || (nti.symbol == Some('`') && in_loose_list(node)) =>
                 {
                     self.in_tight_list_item = false;
                     self.blankline();
@@ -4334,6 +4334,14 @@ fn absorbs_following_line(node: Node<'_>) -> bool {
         NodeValue::HtmlBlock(ref nhb) => nhb.block_type >= 6,
         _ => node.last_child().is_some_and(absorbs_following_line),
     }
+}
+
+fn in_loose_list(item: Node<'_>) -> bool {
+    item.parent()
+        .is_some_and(|parent| match parent.data().value {
+            NodeValue::List(ref nl) => !nl.tight,
+            _ => false,
+        })
 }
 
 fn tight_container(node: Node<'_>) -> bool {

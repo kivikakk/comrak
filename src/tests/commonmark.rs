@@ -1400,3 +1400,25 @@ fn commonmark_left_footnote_definition_without_references_keeps_its_name(input: 
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("| a |\n| --- |\n| [`] |\n")]
+#[test_case("| a |\n| --- |\n| [`] | b |\n")]
+fn commonmark_task_item_marked_with_a_backtick_stays_in_its_table_cell(input: &str) {
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.tasklist = true;
+    options.parse.relaxed_tasklist_matching = true;
+    options.parse.tasklist_in_table = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::TaskItem(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
