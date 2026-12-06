@@ -1282,3 +1282,22 @@ fn commonmark_escaped_bracket_under_latex_math_opens_no_math(input: &str) {
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("[[u|a\\|b]]\n")]
+#[test_case("[[a\\|b]]\n")]
+#[test_case("| a \\| b |\n| --- |\n| c \\| d |\n")]
+#[test_case("| a \\\\| b |\n| --- | --- |\n")]
+fn commonmark_escaped_pipe_span_keeps_one_backslash(input: &str) {
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    options.extension.table = true;
+    options.parse.escaped_char_spans = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

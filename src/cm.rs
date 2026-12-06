@@ -2428,6 +2428,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_escaped(&mut self, node: Node<'a>, escaping: Escaping) -> fmt::Result {
         match self.backslashed_char(node) {
+            Some(c) if self.custom_escape.is_some_and(|escapes| escapes(node, c)) => {
+                write!(self, "{c}")
+            }
             Some(c) => write!(self, "\\{c}"),
             None => self.output(&node.collect_text(), false, escaping),
         }
