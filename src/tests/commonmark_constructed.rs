@@ -4434,7 +4434,8 @@ fn heex_expression_after_link_does_not_read_as_its_attributes(
 }
 
 #[test_case("", "*b*", "", "a\n")]
-#[test_case(" ", "b", "*c*", "a \n")]
+#[test_case(" ", "b", "*c*", "a&#32;\n")]
+#[test_case("    ", "b", "", "a&#32;  &#32;\n")]
 #[test_case("d", "*b*", "", "a[d](*b*)\n")]
 fn empty_link_writes_no_markup_from_its_address_when_ignored(
     label: &str,
@@ -4628,4 +4629,19 @@ fn heading_ending_in_heex_expression_before_line_break_takes_no_attributes() {
     let reparsed = reparse(&arena, root, &options, "a\n{.i}\n {}\n===\n");
 
     assert_kinds(reparsed, &[0], &["text", "softbreak", "heex_inline"]);
+}
+
+#[test]
+fn ignored_empty_link_of_indentation_stays_in_paragraph() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "b", "", "    "), text(&arena, "a")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#32;  &#32;a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
 }

@@ -1628,9 +1628,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             // otherwise flankingness rules will cause the emph to not be
             // parsed! Likewise a space or tab at the start or end of a line,
             // which would otherwise be stripped. (Note that both is possible.)
-            let in_emphasis = node
-                .parent()
-                .is_some_and(|n| is_emphasis_delimiter_node(&n.data().value));
+            let in_emphasis = node.parent().is_some_and(|n| {
+                is_emphasis_delimiter_node(&n.data().value) || self.ignored_as_empty(n)
+            });
             let previous = self.blanks.previous_content(node);
             let next = self.blanks.following_content(node);
             if matches!(literal, "\x0b" | "\x0c") && self.marks_block(next) {
@@ -2511,9 +2511,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(true)
     }
 
-    fn ignored_as_empty(&self, link: Node<'a>) -> bool {
+    fn ignored_as_empty(&self, node: Node<'a>) -> bool {
         self.options.render.ignore_empty_links
-            && link.children().all(|child| match child.data().value {
+            && node_matches!(node, NodeValue::Link(..))
+            && node.children().all(|child| match child.data().value {
                 NodeValue::Text(ref text) => text
                     .bytes()
                     .all(|b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b)),
