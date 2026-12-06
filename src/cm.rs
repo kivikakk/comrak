@@ -1450,6 +1450,18 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 write!(self, "<!-- end code -->")?;
                 self.blankline();
             }
+            let continues_quote = self.in_tight_list_item
+                && node
+                    .previous_sibling()
+                    .is_some_and(|previous| match previous.data().value {
+                        NodeValue::BlockQuote | NodeValue::Callout(..) => true,
+                        NodeValue::Alert(ref alert) => !alert.multiline,
+                        _ => false,
+                    });
+            if continues_quote {
+                write!(self, ">")?;
+                self.cr();
+            }
             write!(self, "    ")?;
             write!(self.prefix, "    ")?;
             self.write_str(&ncb.literal)?;
