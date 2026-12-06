@@ -1354,3 +1354,24 @@ fn commonmark_literal_punctuation_stays_literal_under_smart(input: &str) {
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("- a\n- [`]\n\n  `\n")]
+#[test_case("- a\n- [`]\n\n  `b` c\n")]
+#[test_case("- a\n\n- [`] b\n")]
+fn commonmark_task_item_marked_with_a_backtick_opens_no_code_span(input: &str) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.parse.relaxed_tasklist_matching = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::TaskItem(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

@@ -2329,7 +2329,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.in_tight_list_item = false;
                     self.blankline();
                 }
-                None if self.hangs_loosely(node) => {
+                None if self.hangs_loosely(node)
+                    || (nti.symbol == Some('`') && !tight_container(node)) =>
+                {
                     self.in_tight_list_item = false;
                     self.blankline();
                 }
