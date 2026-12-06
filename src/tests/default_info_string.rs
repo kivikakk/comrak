@@ -71,3 +71,22 @@ fn default_info_string_keeps_adjacent_indented_code_blocks_apart() {
         .collect();
     assert_eq!(literals, ["a\n", "b\n"]);
 }
+
+#[test_case("*     --\n")]
+#[test_case("-     * *\n      a\n")]
+#[test_case("- -     -\n")]
+#[test_case("1.     --\n")]
+#[test_case("- a\n  -     --\n")]
+#[test_case("-     --\n- b\n")]
+fn default_info_string_keeps_indented_code_of_dashes_from_a_thematic_break(input: &str) {
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    crate::cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

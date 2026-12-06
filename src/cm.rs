@@ -197,6 +197,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     directive_fences: HashMap<*const AstNode<'a>, usize>,
     blanks: Blanks<'a>,
     links_holding_links: HashSet<*const AstNode<'a>>,
+    rebulleted_lists: HashSet<*const AstNode<'a>>,
     encoded_autolinks: HashMap<*const AstNode<'a>, String>,
     escape_after_footnote_reference: bool,
     after_dollar_math: bool,
@@ -285,6 +286,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 options.render.ignore_empty_links,
             ),
             links_holding_links,
+            rebulleted_lists: rebulleted_lists(node, options.render.list_style as u8),
             encoded_autolinks,
             escape_after_footnote_reference: false,
             after_dollar_math: false,
@@ -1254,6 +1256,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             if parent.list_type == ListType::Bullet {
                 let style = char::from(self.options.render.list_style as u8);
+                let rebulleted = node
+                    .parent()
+                    .is_some_and(|list| self.rebulleted_lists.contains(&ptr::from_ref(list)));
+                let style = match style {
+                    '-' if rebulleted => '*',
+                    _ if rebulleted => '-',
+                    _ => style,
+                };
                 let bullet = match style {
                     _ if self.callout_title_depth == 0 || self.line_bullets % 2 == 0 => style,
                     '-' => '*',
@@ -3912,6 +3922,28 @@ fn writes_bracket(node: Node<'_>) -> bool {
         node,
         NodeValue::Link(..) | NodeValue::WikiLink(..) | NodeValue::FootnoteReference(..)
     )
+}
+
+fn rebulleted_lists<'a>(root: Node<'a>, bullet: u8) -> HashSet<*const AstNode<'a>> {
+    root.descendants()
+        .filter(|&node| match node.data().value {
+            NodeValue::CodeBlock(ref ncb) => {
+                !ncb.fenced && follows_marker(node) && continues_bullets(&ncb.literal, bullet)
+            }
+            _ => false,
+        })
+        .filter_map(|code| code.parent()?.parent())
+        .filter(|list| node_matches!(list, NodeValue::List(..)))
+        .map(ptr::from_ref)
+        .collect()
+}
+
+fn continues_bullets(literal: &str, bullet: u8) -> bool {
+    let line = literal.lines().next().unwrap_or_default().as_bytes();
+    line.contains(&bullet)
+        && line
+            .iter()
+            .all(|&b| b == bullet || matches!(b, b' ' | b'\t'))
 }
 
 fn follows_marker(node: Node<'_>) -> bool {
