@@ -1359,6 +1359,8 @@ fn commonmark_literal_punctuation_stays_literal_under_smart(input: &str) {
 #[test_case("- a\n- [`]\n\n  `b` c\n")]
 #[test_case("- a\n\n- [`] b\n")]
 #[test_case("- [`] a&#96;b&#96;c\n")]
+#[test_case("- a\n\n- [`]\n  b\n")]
+#[test_case("- [`]\n  b ``c``\n")]
 #[test_case("- [`] a ``b`` c\n")]
 fn commonmark_task_item_marked_with_a_backtick_opens_no_code_span(input: &str) {
     let mut options = Options::default();

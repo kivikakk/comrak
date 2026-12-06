@@ -2368,8 +2368,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.blankline();
                 }
                 None if self.hangs_loosely(node)
-                    || (nti.symbol == Some('`')
-                        && (in_loose_list(node) || holds_backtick_span(node))) =>
+                    || (nti.symbol == Some('`') && holds_backtick_span(node)) =>
                 {
                     self.in_tight_list_item = false;
                     self.blankline();
@@ -4461,14 +4460,6 @@ fn holds_backtick_span(item: Node<'_>) -> bool {
         NodeValue::FootnoteReference(ref nfr) => nfr.name.contains('`'),
         _ => false,
     })
-}
-
-fn in_loose_list(item: Node<'_>) -> bool {
-    item.parent()
-        .is_some_and(|parent| match parent.data().value {
-            NodeValue::List(ref nl) => !nl.tight,
-            _ => false,
-        })
 }
 
 fn tight_container(node: Node<'_>) -> bool {
