@@ -202,6 +202,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     encoded_autolinks: HashMap<*const AstNode<'a>, String>,
     escape_after_footnote_reference: bool,
     after_dollar_math: bool,
+    after_backtick_task_marker: bool,
     raw_block_open: bool,
     line_bullets: usize,
     strikethrough_depth: usize,
@@ -299,6 +300,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             encoded_autolinks,
             escape_after_footnote_reference: false,
             after_dollar_math: false,
+            after_backtick_task_marker: false,
             raw_block_open: false,
             line_bullets: 0,
             strikethrough_depth: 0,
@@ -620,6 +622,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 "\u{fffd}".to_string()
             } else if escaping == Escaping::Url && (c == ' ' || c.is_ascii_control()) {
                 format!("%{:02X}", c as u8)
+            } else if c == '`' && self.after_backtick_task_marker {
+                "&#96;".to_string()
             } else if c == '[' && self.options.extension.math_latex {
                 "&#91;".to_string()
             } else if c == '(' && self.options.extension.math_latex {
@@ -1673,6 +1677,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 .next_block(self.node)
                 .is_some_and(|next| node_matches!(next, NodeValue::Table(..)));
         if !entering {
+            self.after_backtick_task_marker = false;
             self.blankline();
         }
     }
@@ -1850,7 +1855,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn write_code_span(&mut self, literal: &str) -> fmt::Result {
         let literal = &*strings::line_endings_to_spaces(literal);
         let literal_bytes = literal.as_bytes();
-        let numticks = shortest_unused_sequence(literal_bytes, b'`');
+        let least = if self.after_backtick_task_marker {
+            2
+        } else {
+            1
+        };
+        let numticks = shortest_unused_sequence(literal_bytes, b'`', least);
         for _ in 0..numticks {
             write!(self, "`")?;
         }
@@ -2353,13 +2363,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.blankline();
                 }
                 None if self.hangs_loosely(node)
-                    || (nti.symbol == Some('`') && in_loose_list(node)) =>
+                    || (nti.symbol == Some('`')
+                        && (in_loose_list(node) || holds_backtick_span(node))) =>
                 {
                     self.in_tight_list_item = false;
                     self.blankline();
                 }
-                None => write!(self, " ")?,
+                None => {
+                    self.after_backtick_task_marker = nti.symbol == Some('`');
+                    write!(self, " ")?;
+                }
             }
+        } else {
+            self.after_backtick_task_marker = false;
         }
         Ok(())
     }
@@ -3357,7 +3373,7 @@ fn longest_byte_sequence(buffer: &[u8], ch: u8) -> usize {
     longest
 }
 
-fn shortest_unused_sequence(buffer: &[u8], f: u8) -> usize {
+fn shortest_unused_sequence(buffer: &[u8], f: u8, least: usize) -> usize {
     let mut used = HashSet::<usize>::new();
     let mut current = 0;
     for c in buffer {
@@ -3375,7 +3391,7 @@ fn shortest_unused_sequence(buffer: &[u8], f: u8) -> usize {
         used.insert(current);
     }
 
-    let mut i = 1;
+    let mut i = least;
     while used.contains(&i) {
         i += 1;
     }
@@ -4420,6 +4436,26 @@ fn absorbs_following_line(node: Node<'_>) -> bool {
         NodeValue::HtmlBlock(ref nhb) => nhb.block_type >= 6,
         _ => node.last_child().is_some_and(absorbs_following_line),
     }
+}
+
+fn holds_backtick_span(item: Node<'_>) -> bool {
+    let Some(lead) = item.first_child() else {
+        return false;
+    };
+    lead.descendants().any(|node| match node.data().value {
+        NodeValue::Text(..) => false,
+        NodeValue::Code(ref code) => code.literal.split(|c| c != '`').any(|run| run.len() == 1),
+        NodeValue::Math(..) => true,
+        NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => literal.contains('`'),
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexInline(ref literal) => literal.contains('`'),
+        NodeValue::Link(ref nl) | NodeValue::Image(ref nl) => {
+            nl.url.contains('`') || nl.title.contains('`')
+        }
+        NodeValue::WikiLink(ref nl) => nl.url.contains('`'),
+        NodeValue::FootnoteReference(ref nfr) => nfr.name.contains('`'),
+        _ => false,
+    })
 }
 
 fn in_loose_list(item: Node<'_>) -> bool {

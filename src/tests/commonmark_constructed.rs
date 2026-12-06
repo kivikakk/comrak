@@ -4764,3 +4764,22 @@ fn indented_code_of_dashes_before_a_carriage_return_opens_no_thematic_break(lite
 
     assert_kinds(reparsed, &[], &["list"]);
 }
+
+#[test_case("`", "- [`] &#96;\n")]
+#[test_case("a`b`", "- [`] a&#96;b&#96;\n")]
+fn text_backtick_after_a_backtick_task_marker_closes_no_code_span(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.parse.relaxed_tasklist_matching = true;
+    let root = parse_document(&arena, "- [`] a\n", &options);
+    let content = at(root, &[0, 0, 0, 0]);
+    match content.data_mut().value {
+        NodeValue::Text(ref mut text) => *text = literal.into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0], &["taskitem"]);
+}
