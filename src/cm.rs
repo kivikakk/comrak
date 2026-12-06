@@ -246,6 +246,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             HashSet::new()
         };
+        let blanks = Blanks::new(
+            node,
+            options.extension.ofm_comments,
+            options.render.ignore_empty_links,
+            unlabelled_footnote_definitions(node, options, &footnote_spans, &footnote_references),
+        );
         CommonMarkFormatter {
             node,
             options,
@@ -287,11 +293,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             } else {
                 HashMap::new()
             },
-            blanks: Blanks::new(
-                node,
-                options.extension.ofm_comments,
-                options.render.ignore_empty_links,
-            ),
+            blanks,
             links_holding_links,
             rebulleted_lists: rebulleted_lists(node, options.render.list_style as u8),
             encoded_autolinks,
@@ -3817,6 +3819,24 @@ fn referenced_footnote_names(node: Node<'_>) -> HashSet<String> {
         .collect()
 }
 
+fn unlabelled_footnote_definitions<'a>(
+    root: Node<'a>,
+    options: &Options,
+    spanned: &[HashSet<String>; 4],
+    referenced: &HashSet<String>,
+) -> HashSet<*const AstNode<'a>> {
+    root.descendants()
+        .filter(|&node| match node.data().value {
+            NodeValue::FootnoteDefinition(ref nfd) => {
+                written_footnote_definition_label(node, &nfd.name, options, spanned, referenced)
+                    .is_none()
+            }
+            _ => false,
+        })
+        .map(ptr::from_ref)
+        .collect()
+}
+
 fn written_footnote_labels(
     node: Node<'_>,
     options: &Options,
@@ -4131,16 +4151,23 @@ fn is_line_break(node: Node<'_>) -> bool {
 struct Blanks<'a> {
     comments: bool,
     empty_links: bool,
+    unlabelled: HashSet<*const AstNode<'a>>,
     containers: HashMap<*const AstNode<'a>, bool>,
     leading: HashSet<*const AstNode<'a>>,
     trailing: HashSet<*const AstNode<'a>>,
 }
 
 impl<'a> Blanks<'a> {
-    fn new(root: Node<'a>, comments: bool, empty_links: bool) -> Self {
+    fn new(
+        root: Node<'a>,
+        comments: bool,
+        empty_links: bool,
+        unlabelled: HashSet<*const AstNode<'a>>,
+    ) -> Self {
         let mut blanks = Blanks {
             comments,
             empty_links,
+            unlabelled,
             containers: HashMap::new(),
             leading: HashSet::new(),
             trailing: HashSet::new(),
@@ -4235,15 +4262,48 @@ impl<'a> Blanks<'a> {
     }
 
     fn previous_block(&self, node: Node<'a>) -> Option<Node<'a>> {
-        node.preceding_siblings()
-            .skip(1)
-            .find(|&previous| !self.is_empty_paragraph(previous))
+        self.adjacent_block(
+            node,
+            |node| node.preceding_siblings(),
+            |node| node.reverse_children(),
+        )
     }
 
     fn next_block(&self, node: Node<'a>) -> Option<Node<'a>> {
-        node.following_siblings()
-            .skip(1)
-            .find(|&next| !self.is_empty_paragraph(next))
+        self.adjacent_block(
+            node,
+            |node| node.following_siblings(),
+            |node| node.children(),
+        )
+    }
+
+    fn adjacent_block<S, C>(
+        &self,
+        node: Node<'a>,
+        siblings: fn(Node<'a>) -> S,
+        children: fn(Node<'a>) -> C,
+    ) -> Option<Node<'a>>
+    where
+        S: Iterator<Item = Node<'a>>,
+        C: Iterator<Item = Node<'a>>,
+    {
+        let unlabelled = |node: Node<'a>| self.unlabelled.contains(&ptr::from_ref(node));
+        let written = |node: &Node<'a>| !self.is_empty_paragraph(node);
+        let mut from = node;
+        loop {
+            let adjacent = siblings(from)
+                .skip(1)
+                .flat_map(|sibling| {
+                    let held = unlabelled(sibling).then(|| children(sibling));
+                    let own = held.is_none().then_some(sibling);
+                    held.into_iter().flatten().chain(own)
+                })
+                .find(written);
+            match (adjacent, from.parent()) {
+                (None, Some(parent)) if unlabelled(parent) => from = parent,
+                (adjacent, _) => return adjacent,
+            }
+        }
     }
 
     fn led_block(&self, node: Node<'a>) -> Option<Node<'a>> {

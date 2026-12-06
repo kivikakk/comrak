@@ -4723,3 +4723,24 @@ fn footnote_definition_past_an_empty_paragraph_is_written_before_an_open_raw_blo
 
     assert_kinds(reparsed, &[], &["footnote_definition", "heex_block"]);
 }
+
+#[test]
+fn list_ending_an_unwritten_footnote_definition_leaves_the_indented_html_block_out() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.parse.leave_footnote_definitions = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, "[^x]:\n    - a\n\n  <?\n#\n", &options);
+    assert_kinds(root, &[], &["footnote_definition", "html_block"]);
+    match root.first_child().unwrap().data_mut().value {
+        NodeValue::FootnoteDefinition(ref mut nfd) => nfd.name = "]".into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["list", "html_block"]);
+}
