@@ -61,3 +61,23 @@ fn emojis_specials() {
         "<p>👍 👎 🕛🔢 🥇 📧 🚱</p>\n",
     );
 }
+
+#[test]
+fn literal_shortcodes_round_trip() {
+    html_opts!(
+        [extension.shortcodes],
+        "\\:smile: :smile\\: &#58;+1&#58; \\:smile:+1: \\:smile\\:+1\\:\n",
+        "<p>:smile: :smile: :+1: :smile👍 :smile:+1:</p>\n",
+    );
+}
+
+#[test]
+fn literal_shortcodes_escape_only_their_opening_colon() {
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    commonmark(
+        "1:2:3 10\\:100: \\:diego: \\:smile:+1: \\:smile\\:+1\\:\n",
+        "1:2:3 10\\:100: :diego: \\:smile:+1: \\:smile\\:+1:\n",
+        Some(&options),
+    );
+}
