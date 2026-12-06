@@ -4536,3 +4536,22 @@ fn empty_escaped_span_leaves_emphasis_edge_guarded() {
 
     assert_kinds(reparsed, &[], &["paragraph"]);
 }
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn text_before_escaped_span_of_a_colon_forms_no_shortcode() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, ":smile"),
+            escaped(&arena, vec![text(&arena, ":a")]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\:smile:a\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
