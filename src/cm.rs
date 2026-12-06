@@ -4044,7 +4044,11 @@ fn rebulleted_lists<'a>(root: Node<'a>, bullet: u8) -> HashSet<*const AstNode<'a
 }
 
 fn continues_bullets(literal: &str, bullet: u8) -> bool {
-    let line = literal.lines().next().unwrap_or_default().as_bytes();
+    let line = literal
+        .split(['\r', '\n'])
+        .next()
+        .unwrap_or_default()
+        .as_bytes();
     line.contains(&bullet)
         && line
             .iter()

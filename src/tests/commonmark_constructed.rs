@@ -4744,3 +4744,23 @@ fn list_ending_an_unwritten_footnote_definition_leaves_the_indented_html_block_o
 
     assert_kinds(reparsed, &[], &["list", "html_block"]);
 }
+
+#[test_case("-\r")]
+#[test_case("- -\r\na\n")]
+fn indented_code_of_dashes_before_a_carriage_return_opens_no_thematic_break(literal: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    let root = parse_document(&arena, "-     a\n", &options);
+    let code = at(root, &[0, 0, 0]);
+    match code.data_mut().value {
+        NodeValue::CodeBlock(ref mut ncb) => ncb.literal = literal.into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["list"]);
+}
