@@ -1203,24 +1203,22 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             })
     }
 
+    fn opens_below_marker(&self, item: Node<'a>) -> bool {
+        item.first_child().is_none_or(|first| {
+            self.blanks.is_empty_paragraph(first) || starts_after_blank_line(first)
+        })
+    }
+
     fn bare_bullets(&self, item: Node<'a>) -> usize {
-        let opens_empty = item
+        if self.opens_below_marker(item) {
+            return 1;
+        }
+        let nested = item
             .first_child()
-            .is_none_or(|first| self.blanks.is_empty_paragraph(first));
-        if opens_empty {
-            return 1;
-        }
-        let first = item
-            .children()
-            .find(|&child| !self.blanks.is_empty_paragraph(child))
-            .unwrap();
-        if starts_after_blank_line(first) {
-            return 1;
-        }
-        let nested = match first.data().value {
-            NodeValue::List(ref nl) if nl.list_type == ListType::Bullet => first.first_child(),
-            _ => None,
-        };
+            .and_then(|first| match first.data().value {
+                NodeValue::List(ref nl) if nl.list_type == ListType::Bullet => first.first_child(),
+                _ => None,
+            });
         match nested.map(|nested| self.bare_bullets(nested)) {
             Some(bullets) if bullets > 0 => bullets + 1,
             _ => 0,
@@ -1275,12 +1273,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             )?;
             let mut current_len = listmarker.len();
 
-            let ol_width = if self.opens_with_indented_code(node) {
+            let ol_width = if self.opens_with_indented_code(node) || self.opens_below_marker(node) {
                 0
             } else {
-                self.options.render.ol_width.min(12)
+                self.options.render.ol_width.min(12).max(min_width)
             };
-            while current_len < ol_width.max(min_width) {
+            while current_len < ol_width {
                 write!(listmarker, " ").unwrap();
                 current_len += 1;
             }

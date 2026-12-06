@@ -1425,6 +1425,26 @@ fn commonmark_task_item_after_an_open_html_block_keeps_its_list_loose(input: &st
     );
 }
 
+#[test_case("0)\n    <p\n")]
+#[test_case("1.\n    <div>\n2. b\n")]
+#[test_case("a\n\n10.\n      <div>\n")]
+fn commonmark_ordered_item_opening_below_its_marker_is_not_padded(input: &str) {
+    let mut options = Options::default();
+    options.render.ol_width = 5;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::HtmlBlock(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
 #[test_case("[^[]: a\n")]
 #[test_case("[^a[b]:\n    <pre>\n\nc\n")]
 #[test_case("a\n\n[^[]:\n")]
