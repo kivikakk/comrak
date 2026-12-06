@@ -90,3 +90,24 @@ fn default_info_string_keeps_indented_code_of_dashes_from_a_thematic_break(input
         markdown_to_html(input, &options)
     );
 }
+
+#[test]
+fn default_info_string_keeps_indented_code_out_of_the_description_list_before_it() {
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    options.extension.description_lists = true;
+    let input = "a\n: b\n\n[x]: y\n\n    c\n";
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(node_matches!(
+        root.last_child().unwrap(),
+        NodeValue::CodeBlock(..)
+    ));
+    let mut written = String::new();
+    crate::cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+    assert!(node_matches!(
+        reparsed.last_child().unwrap(),
+        NodeValue::CodeBlock(..)
+    ));
+}

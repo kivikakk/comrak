@@ -1311,7 +1311,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let joins = self
                 .blanks
                 .next_block(node)
-                .is_some_and(|next| node_matches!(next, NodeValue::DescriptionList));
+                .is_some_and(|next| match next.data().value {
+                    NodeValue::DescriptionList => true,
+                    NodeValue::CodeBlock(ref ncb) => self.writes_indented_code(next, ncb),
+                    _ => false,
+                });
             if joins {
                 if self.begin_content {
                     self.cr();
