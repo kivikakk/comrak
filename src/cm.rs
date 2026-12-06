@@ -2436,6 +2436,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 write!(self, "{c}")
             }
             Some(c) => write!(self, "\\{c}"),
+            None if escaping == Escaping::Normal => {
+                self.format_text(&node.collect_text(), node, true)
+            }
             None => self.output(&node.collect_text(), false, escaping),
         }
     }

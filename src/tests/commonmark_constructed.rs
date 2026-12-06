@@ -4555,3 +4555,32 @@ fn text_before_escaped_span_of_a_colon_forms_no_shortcode() {
 
     assert_kinds(reparsed, &[0], &["text"]);
 }
+
+#[test]
+fn escaped_span_of_indentation_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![escaped(&arena, vec![text(&arena, "    a")])]);
+
+    let reparsed = reparse(&arena, root, &options, "&#32;   a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn escaped_span_ending_in_spaces_keeps_soft_break() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            escaped(&arena, vec![text(&arena, "a  ")]),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a &#32;\nb\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
