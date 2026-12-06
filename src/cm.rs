@@ -1473,6 +1473,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let adjoins = self.blanks.previous_block(node).is_some_and(|previous| {
                 match previous.data().value {
                     NodeValue::CodeBlock(ref ncb) => self.writes_indented_code(previous, ncb),
+                    NodeValue::FootnoteDefinition(..) => true,
                     _ => false,
                 }
             });
@@ -1541,7 +1542,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             || self.blanks.previous_block(node).is_some_and(|previous| {
                 node_matches!(
                     previous,
-                    NodeValue::CodeBlock(..) | NodeValue::DescriptionList
+                    NodeValue::CodeBlock(..)
+                        | NodeValue::DescriptionList
+                        | NodeValue::FootnoteDefinition(..)
                 )
             })
             || self.options.render.prefer_fenced

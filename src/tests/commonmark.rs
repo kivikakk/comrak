@@ -1445,3 +1445,26 @@ fn commonmark_html_block_indented_past_a_comment_closer_stays_html(input: &str) 
         NodeValue::HtmlBlock(..)
     ));
 }
+
+#[test_case("")]
+#[test_case("rust")]
+fn commonmark_indented_code_after_a_left_footnote_definition_stays_out_of_it(info: &str) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.parse.leave_footnote_definitions = true;
+    options.parse.default_info_string = (!info.is_empty()).then(|| info.to_string());
+    let input = "[^a]:\n[b]: c\n\n    d\n";
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(node_matches!(
+        root.last_child().unwrap(),
+        NodeValue::CodeBlock(..)
+    ));
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+    assert!(node_matches!(
+        reparsed.last_child().unwrap(),
+        NodeValue::CodeBlock(..)
+    ));
+}
