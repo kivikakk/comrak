@@ -2908,13 +2908,22 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let fenced = node
             .parent()
             .is_some_and(|parent| node_matches!(parent, NodeValue::BlockDirective(..)));
+        let unwrapped = node.parent().filter(|&parent| {
+            node_matches!(parent, NodeValue::FootnoteDefinition(..))
+                && !self.writes_footnote_definition(parent)
+        });
         fenced
-            || node.following_siblings().skip(1).any(|next| {
-                let empty = self.blanks.is_empty_paragraph(next)
-                    || (node_matches!(next, NodeValue::FootnoteDefinition(..))
-                        && next.first_child().is_none());
-                !empty && !self.writes_footnote_definition(next)
-            })
+            || self.precedes_written_block(node)
+            || unwrapped.is_some_and(|definition| self.precedes_written_block(definition))
+    }
+
+    fn precedes_written_block(&self, node: Node<'a>) -> bool {
+        node.following_siblings().skip(1).any(|next| {
+            let empty = self.blanks.is_empty_paragraph(next)
+                || (node_matches!(next, NodeValue::FootnoteDefinition(..))
+                    && next.first_child().is_none());
+            !empty && !self.writes_footnote_definition(next)
+        })
     }
 
     fn writes_footnote_definition(&self, node: Node<'a>) -> bool {

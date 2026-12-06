@@ -4674,3 +4674,27 @@ fn indented_code_opening_blank_is_fenced_under_a_default_info_string(literal: &s
     assert_kinds(reparsed, &[], &["paragraph", "code_block"]);
     assert_block_literal(reparsed, &[1], literal);
 }
+
+#[cfg(feature = "phoenix_heex")]
+#[test_case("<X>\n")]
+#[test_case("<pre>\n")]
+fn open_raw_block_in_unwritten_footnote_definition_leaves_the_next_block_out(literal: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.phoenix_heex = true;
+    options.parse.leave_footnote_definitions = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, &format!("[^a]:\n    {literal}\nb\n"), &options);
+    let definition = root.first_child().unwrap();
+    match definition.data_mut().value {
+        NodeValue::FootnoteDefinition(ref mut nfd) => nfd.name = "]".into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed.last_child().unwrap(), &[], &["text"]);
+}
