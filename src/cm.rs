@@ -2718,7 +2718,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         while let Some(child) = last.last_child().and_then(|child| {
             child
                 .preceding_siblings()
-                .find(|&c| !self.blanks.is_empty(c))
+                .find(|&c| !self.blanks.is_empty(c) && !self.blanks.trails_block(c))
         }) {
             last = child;
         }

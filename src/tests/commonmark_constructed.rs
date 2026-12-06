@@ -4584,3 +4584,31 @@ fn escaped_span_ending_in_spaces_keeps_soft_break() {
 
     assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
 }
+
+#[cfg(all(feature = "attributes", feature = "phoenix_heex"))]
+#[test]
+fn heading_ending_in_heex_expression_before_line_break_takes_no_attributes() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.header_attributes = true;
+    options.extension.phoenix_heex = true;
+    options.render.attributes = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Heading(NodeHeading::new(1)),
+            vec![
+                text(&arena, "a"),
+                node(&arena, NodeValue::SoftBreak),
+                node(&arena, NodeValue::HeexInline("{.i}".into())),
+                node(&arena, NodeValue::SoftBreak),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n{.i}\n {}\n===\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "heex_inline"]);
+}
