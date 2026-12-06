@@ -747,6 +747,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                                 definitions.push(ch);
                                 continue;
                             }
+                            if self.blanks.is_empty_paragraph(ch) {
+                                stack.push((ch, Phase::Pre));
+                                continue;
+                            }
                             let swallows = match ch.data().value {
                                 NodeValue::FootnoteDefinition(..) => ch
                                     .reverse_children()

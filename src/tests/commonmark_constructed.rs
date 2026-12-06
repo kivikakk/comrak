@@ -4698,3 +4698,28 @@ fn open_raw_block_in_unwritten_footnote_definition_leaves_the_next_block_out(lit
 
     assert_kinds(reparsed.last_child().unwrap(), &[], &["text"]);
 }
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn footnote_definition_past_an_empty_paragraph_is_written_before_an_open_raw_block() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.phoenix_heex = true;
+    options.parse.leave_footnote_definitions = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, "[^x]:\n    <P>\n\na\n\n[^b]: c\n", &options);
+    let definition = root.first_child().unwrap();
+    match definition.data_mut().value {
+        NodeValue::FootnoteDefinition(ref mut nfd) => nfd.name = "]".into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+    let paragraph = definition.next_sibling().unwrap();
+    paragraph.first_child().unwrap().detach();
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["footnote_definition", "heex_block"]);
+}
