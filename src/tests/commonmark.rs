@@ -1402,6 +1402,29 @@ fn commonmark_task_item_marked_with_a_backtick_keeps_dollar_math_tight(input: &s
     );
 }
 
+#[test_case("- <pre>\n- [ ]\n\n  a\n")]
+#[test_case("- <pre>\n- <pre>\n- [ ]\n\n  a\n")]
+#[test_case("- - <pre>\n- [ ]\n\n  a\n")]
+#[test_case("- a\n- <pre>\n- [ ]\n\n  b\n")]
+#[test_case("- <pre>\n- [ ]\n\n  a\n- b\n")]
+#[test_case("- <pre>\n- [ ] a\n")]
+fn commonmark_task_item_after_an_open_html_block_keeps_its_list_loose(input: &str) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::TaskItem(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
 #[test_case("[^[]: a\n")]
 #[test_case("[^a[b]:\n    <pre>\n\nc\n")]
 #[test_case("a\n\n[^[]:\n")]

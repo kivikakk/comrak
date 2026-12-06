@@ -2390,12 +2390,37 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn hangs_loosely(&self, item: Node<'a>) -> bool {
-        let alone = item.previous_sibling().is_none() && item.next_sibling().is_none();
+        let unspaced = item.next_sibling().is_none()
+            && item
+                .preceding_siblings()
+                .skip(1)
+                .all(|earlier| self.ends_open(earlier));
         let blocks = item
             .children()
             .filter(|&child| !self.blanks.is_empty_paragraph(child))
             .count();
-        alone && blocks == 1 && item.parent().is_some_and(|list| !tight_container(list))
+        unspaced && blocks == 1 && item.parent().is_some_and(|list| !tight_container(list))
+    }
+
+    fn ends_open(&self, item: Node<'a>) -> bool {
+        let mut last = item;
+        loop {
+            let Some(block) = last
+                .reverse_children()
+                .find(|&child| !self.blanks.is_empty_paragraph(child))
+            else {
+                return false;
+            };
+            match block.data().value {
+                NodeValue::List(..)
+                | NodeValue::Item(..)
+                | NodeValue::TaskItem(..)
+                | NodeValue::DescriptionList
+                | NodeValue::DescriptionItem(..)
+                | NodeValue::DescriptionDetails => last = block,
+                _ => return stays_open(block),
+            }
+        }
     }
 
     fn interrupts_paragraph(&self, block: Node<'a>) -> bool {
