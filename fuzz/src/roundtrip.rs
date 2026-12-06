@@ -53,6 +53,9 @@ pub fn options() -> Options<'static> {
     options.render.github_pre_lang = true;
     options.render.ignore_empty_links = true;
     options.parse.escaped_char_spans = true;
+    options.parse.smart = true;
+    options.parse.default_info_string = Some("rust".to_string());
+    options.extension.header_id_prefix_in_href = true;
     options
 }
 
@@ -193,7 +196,9 @@ fn detach_separators(root: Node<'_>) {
     let separators: Vec<_> = root
         .descendants()
         .filter(|node| match node.data().value {
-            NodeValue::HtmlBlock(ref block) => block.literal.trim() == LIST_SEPARATOR,
+            NodeValue::HtmlBlock(ref block) => {
+                [LIST_SEPARATOR, CODE_SEPARATOR].contains(&block.literal.trim())
+            }
             NodeValue::HtmlInline(ref literal) => literal == CODE_SEPARATOR,
             _ => false,
         })
@@ -452,7 +457,12 @@ fn opens_with_block_tag(root: Node<'_>, options: &Options) -> bool {
                         NodeValue::SoftBreak | NodeValue::LineBreak
                     )
                 })
-                .is_some_and(|first| opens_raw_block(first, options))
+                .is_some_and(|first| {
+                    let bared = matches!(first.data().value, NodeValue::Superscript)
+                        && first.next_sibling().is_some_and(is_emphasis);
+                    let first = first.first_child().filter(|_| bared).unwrap_or(first);
+                    opens_raw_block(first, options)
+                })
     })
 }
 
@@ -1100,6 +1110,16 @@ mod tests {
         let arena = Arena::new();
         assert_eq!(
             reading(&arena, "[://\n]()", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_block_tags_in_superscripts_before_emphasis() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "^<A>^^^^^^^^^^|^^^^^^^^^", "c").strict_html(&options),
             None
         );
     }
