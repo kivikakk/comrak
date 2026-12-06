@@ -4458,3 +4458,23 @@ fn empty_link_writes_no_markup_from_its_address_when_ignored(
             .any(|node| node_matches!(node, NodeValue::Emph(..)))
     );
 }
+
+#[test]
+fn ignored_empty_link_after_spaces_keeps_soft_break() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a  "),
+            link(&arena, "b", "", ""),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a &#32;\nc\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}

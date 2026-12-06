@@ -278,7 +278,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             } else {
                 HashMap::new()
             },
-            blanks: Blanks::new(node, options.extension.ofm_comments),
+            blanks: Blanks::new(
+                node,
+                options.extension.ofm_comments,
+                options.render.ignore_empty_links,
+            ),
             links_holding_links,
             encoded_autolinks,
             escape_after_footnote_reference: false,
@@ -3983,15 +3987,17 @@ fn is_line_break(node: Node<'_>) -> bool {
 
 struct Blanks<'a> {
     comments: bool,
+    empty_links: bool,
     containers: HashMap<*const AstNode<'a>, bool>,
     leading: HashSet<*const AstNode<'a>>,
     trailing: HashSet<*const AstNode<'a>>,
 }
 
 impl<'a> Blanks<'a> {
-    fn new(root: Node<'a>, comments: bool) -> Self {
+    fn new(root: Node<'a>, comments: bool, empty_links: bool) -> Self {
         let mut blanks = Blanks {
             comments,
+            empty_links,
             containers: HashMap::new(),
             leading: HashSet::new(),
             trailing: HashSet::new(),
@@ -4001,7 +4007,8 @@ impl<'a> Blanks<'a> {
                 continue;
             };
             let container = node_matches!(node, NodeValue::Paragraph)
-                || is_emphasis_delimiter_node(&node.data().value);
+                || is_emphasis_delimiter_node(&node.data().value)
+                || (blanks.empty_links && node_matches!(node, NodeValue::Link(..)));
             if !container {
                 continue;
             }
