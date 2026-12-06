@@ -43,6 +43,15 @@ fn emojis_with_autolink_sourcepos() {
 }
 
 #[test]
+fn emojis_in_image_description() {
+    html_opts!(
+        [extension.shortcodes],
+        "![:smile: *a* :+1:](/u)\n",
+        "<p><img src=\"/u\" alt=\"😄 a 👍\" /></p>\n",
+    );
+}
+
+#[test]
 fn emojis_specials() {
     // Take a quick trip to https://raw.githubusercontent.com/github/gemoji/master/db/emoji.json
     // with `jq -r .[].aliases[] | sort | grep -E '[^a-z_-]'` to see what else there is to see.

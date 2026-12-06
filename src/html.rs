@@ -324,6 +324,10 @@ pub fn format_document_with_formatter<'a, 'o, 'c: 'o, T>(
                             NodeValue::Math(NodeMath { ref literal, .. }) => {
                                 context.escape(literal)?;
                             }
+                            #[cfg(feature = "shortcodes")]
+                            NodeValue::ShortCode(ref nsc) => {
+                                context.escape(&nsc.emoji)?;
+                            }
                             _ => (),
                         }
                         ChildRendering::Plain
