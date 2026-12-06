@@ -2512,7 +2512,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.options.render.ignore_empty_links
             && link.children().all(|child| match child.data().value {
                 NodeValue::Text(ref text) => strings::is_blank_to_line_end(text),
-                _ => self.blanks.is_empty(child),
+                _ => self.blanks.is_empty(child) || self.blanks.edges_block(child),
             })
     }
 
@@ -4109,6 +4109,10 @@ impl<'a> Blanks<'a> {
 
     fn trails_block(&self, node: Node<'a>) -> bool {
         self.trailing.contains(&ptr::from_ref(node))
+    }
+
+    fn edges_block(&self, node: Node<'a>) -> bool {
+        self.leading.contains(&ptr::from_ref(node)) || self.trails_block(node)
     }
 
     fn edges_emphasis(&self, node: Node<'a>) -> bool {

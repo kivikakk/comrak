@@ -4478,3 +4478,26 @@ fn ignored_empty_link_after_spaces_keeps_soft_break() {
 
     assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
 }
+
+#[test_case(true, "a\n")]
+#[test_case(false, "a\n")]
+fn ignored_link_of_an_unwritten_line_break_writes_no_markup(leads: bool, commonmark: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let held = tree(
+        &arena,
+        NodeValue::Link(Box::new(NodeLink::new("*b*", ""))),
+        vec![node(&arena, NodeValue::SoftBreak)],
+    );
+    let inlines = if leads {
+        vec![held, text(&arena, "a")]
+    } else {
+        vec![text(&arena, "a"), held]
+    };
+    let root = document_paragraph(&arena, inlines);
+
+    let reparsed = reparse(&arena, root, &options, commonmark);
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
