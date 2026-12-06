@@ -193,6 +193,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     width: usize,
     footnote_ix: u32,
     footnote_labels: HashSet<String>,
+    footnote_references: HashSet<String>,
     footnote_spans: [HashSet<String>; 4],
     directive_fences: HashMap<*const AstNode<'a>, usize>,
     blanks: Blanks<'a>,
@@ -240,6 +241,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             Default::default()
         };
+        let footnote_references = if options.parse.leave_footnote_definitions {
+            referenced_footnote_names(node)
+        } else {
+            HashSet::new()
+        };
         CommonMarkFormatter {
             node,
             options,
@@ -270,10 +276,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             width: options.render.width,
             footnote_ix: 0,
             footnote_labels: if options.extension.footnotes {
-                written_footnote_labels(node, &options.extension, &footnote_spans)
+                written_footnote_labels(node, options, &footnote_spans, &footnote_references)
             } else {
                 HashSet::new()
             },
+            footnote_references,
             footnote_spans,
             directive_fences: if options.extension.block_directive {
                 directive_fences(node)
@@ -2915,8 +2922,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::FootnoteDefinition(ref nfd) => written_footnote_definition_label(
                 node,
                 &nfd.name,
-                &self.options.extension,
+                self.options,
                 &self.footnote_spans,
+                &self.footnote_references,
             )
             .is_some(),
             _ => false,
@@ -2932,8 +2940,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let Some(label) = written_footnote_definition_label(
             node,
             name,
-            &self.options.extension,
+            self.options,
             &self.footnote_spans,
+            &self.footnote_references,
         ) else {
             return Ok(());
         };
@@ -3774,16 +3783,29 @@ fn spanned_footnote_names(node: Node<'_>) -> [HashSet<String>; 4] {
     spanned
 }
 
+fn referenced_footnote_names(node: Node<'_>) -> HashSet<String> {
+    let root = node.ancestors().last().unwrap();
+    root.descendants()
+        .filter_map(|node| match node.data().value {
+            NodeValue::FootnoteReference(ref nfr) => {
+                Some(strings::normalize_label(&nfr.name, Case::Fold))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn written_footnote_labels(
     node: Node<'_>,
-    extension: &Extension,
+    options: &Options,
     spanned: &[HashSet<String>; 4],
+    referenced: &HashSet<String>,
 ) -> HashSet<String> {
     let root = node.ancestors().last().unwrap();
     root.descendants()
         .filter_map(|node| match node.data().value {
             NodeValue::FootnoteDefinition(ref nfd) => {
-                written_footnote_definition_label(node, &nfd.name, extension, spanned)
+                written_footnote_definition_label(node, &nfd.name, options, spanned, referenced)
                     .map(|label| strings::normalize_label(&label, Case::Fold))
             }
             _ => None,
@@ -3794,11 +3816,20 @@ fn written_footnote_labels(
 fn written_footnote_definition_label(
     node: Node<'_>,
     name: &str,
-    extension: &Extension,
+    options: &Options,
     spanned: &[HashSet<String>; 4],
+    referenced: &HashSet<String>,
 ) -> Option<String> {
+    let extension = &options.extension;
     if !extension.footnotes || in_callout_title(node, extension) {
         return None;
+    }
+    let scans = !name.is_empty() && !name.contains([']', ' ', '\t', '\r', '\n']);
+    let left_unreferenced = options.parse.leave_footnote_definitions
+        && scans
+        && !referenced.contains(&strings::normalize_label(name, Case::Fold));
+    if left_unreferenced {
+        return Some(name.to_string());
     }
     spanned_footnote_label(name, extension, spanned)
 }

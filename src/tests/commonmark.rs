@@ -1375,3 +1375,28 @@ fn commonmark_task_item_marked_with_a_backtick_opens_no_code_span(input: &str) {
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("[^[]: a\n")]
+#[test_case("[^a[b]:\n    <pre>\n\nc\n")]
+#[test_case("a\n\n[^[]:\n")]
+#[test_case("[^{]: a\n")]
+#[test_case("[^a\\*`<b]: a\n")]
+fn commonmark_left_footnote_definition_without_references_keeps_its_name(input: &str) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.math_latex = true;
+    options.parse.leave_footnote_definitions = true;
+    options.render.r#unsafe = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::FootnoteDefinition(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
