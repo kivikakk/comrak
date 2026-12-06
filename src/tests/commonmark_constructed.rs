@@ -4645,3 +4645,32 @@ fn ignored_empty_link_of_indentation_stays_in_paragraph() {
 
     assert_kinds(reparsed, &[], &["paragraph"]);
 }
+
+#[test_case("")]
+#[test_case("  \na\n")]
+fn indented_code_opening_blank_is_fenced_under_a_default_info_string(literal: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+            node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                    literal: literal.into(),
+                    ..NodeCodeBlock::default()
+                })),
+            ),
+        ],
+    );
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["paragraph", "code_block"]);
+    assert_block_literal(reparsed, &[1], literal);
+}

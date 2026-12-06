@@ -1509,7 +1509,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn writes_indented_code(&self, node: Node<'a>, ncb: &NodeCodeBlock) -> bool {
         let info = ncb.info.as_bytes();
         let literal = ncb.literal.as_bytes();
-        let keeps_default_off = !ncb.fenced
+        let indentable = !(ncb.fenced || strings::is_blank_to_line_end(&ncb.literal));
+        let keeps_default_off = indentable
             && info.is_empty()
             && self.options.parse.default_info().is_some()
             && !self.options.render.prefer_fenced
