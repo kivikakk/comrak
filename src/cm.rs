@@ -376,6 +376,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
+    fn breaks_safely(&self) -> bool {
+        let (head, rest) = self.wrap_buffer.as_bytes().split_at(self.last_breakable);
+        !matches!(head.last(), Some(b'>' | b'}')) && starts_line_safely(&rest[1..])
+    }
+
     fn output(&mut self, s: &str, wrap: bool, escaping: Escaping) -> fmt::Result {
         let bytes = s.as_bytes();
         self.after_tildes &= s.is_empty();
@@ -457,7 +462,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     while bytes.get(i + 1) == Some(&(b' ')) {
                         (i, _) = it.next().unwrap();
                     }
-                    if !bytes.get(i + 1).is_some_and(|&c| isdigit(c)) {
+                    if i + 1 == bytes.len() || starts_line_safely(&bytes[i + 1..]) {
                         self.last_breakable = last_nonspace;
                     }
                 }
@@ -487,6 +492,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 && self.column > self.width
                 && !self.begin_line
                 && self.last_breakable > 0
+                && self.breaks_safely()
             {
                 self.output
                     .write_str(&self.wrap_buffer[..self.last_breakable])?;
@@ -4023,6 +4029,24 @@ fn html_block_closer(nhb: &NodeHtmlBlock) -> String {
         4 => ">".to_string(),
         _ => "]]>".to_string(),
     }
+}
+
+fn starts_line_safely(rest: &[u8]) -> bool {
+    let Some(&first) = rest.first() else {
+        return false;
+    };
+    let worded = |b: u8| b.is_ascii_alphabetic() || !b.is_ascii();
+    let longest_run = match first {
+        _ if worded(first) => return true,
+        b'\\' | b'&' | b'(' | b')' | b'"' | b'\'' | b',' | b'.' | b';' | b'?' | b'/' | b'!'
+        | b'@' | b']' | b'^' => return true,
+        b'*' | b'_' | b'-' | b'+' | b'=' | b'#' | b'|' | b'[' => usize::MAX,
+        b'`' | b'~' | b':' => 2,
+        b'$' | b'%' => 1,
+        _ => return false,
+    };
+    let run = rest.iter().take_while(|&&b| b == first).count();
+    run <= longest_run && rest.get(run).is_some_and(|&b| worded(b) || isdigit(b))
 }
 
 fn stays_open(block: Node<'_>) -> bool {

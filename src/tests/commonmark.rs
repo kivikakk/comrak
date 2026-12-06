@@ -1469,6 +1469,43 @@ fn commonmark_table_opening_a_list_item_keeps_its_lists_tight(input: &str) {
     );
 }
 
+#[test_case("aaaa bbbbb - c\n")]
+#[test_case("aaaa bbbbb + c d\n")]
+#[test_case("aaaa bbbbb ---\n")]
+#[test_case("aaaa bbbbb ===\n")]
+#[test_case("aaaa bbbbb # ccc\n")]
+#[test_case("aaaa bbbbb 1. ccc\n")]
+#[test_case("aaaa bbbbb : ccc\n")]
+#[test_case("aaaa bbbbb ::: c\n")]
+#[test_case("aaaa bbbbb <div> cccc dddd\n")]
+#[test_case("aaaa bbbbb | - |\n")]
+#[test_case("<b> aaaa bbbbb ccccc\n")]
+#[test_case("aaaa bbbbb *c* **d** `e` [f](g) ~h~ -i :j: $k$\n")]
+fn commonmark_wrapping_starts_no_block(input: &str) {
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.description_lists = true;
+    options.extension.block_directive = true;
+    options.extension.math_dollars = true;
+    options.extension.subscript = true;
+    options.render.width = 10;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let kinds = |root: Node<'_>| {
+        root.descendants()
+            .map(|node| node.data().value.xml_node_name())
+            .filter(|kind| !["text", "softbreak"].contains(kind))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kinds(parse_document(&arena, &written, &options)),
+        kinds(root)
+    );
+    assert!(written.trim_end().contains('\n'));
+}
+
 #[test_case("[^[]: a\n")]
 #[test_case("[^a[b]:\n    <pre>\n\nc\n")]
 #[test_case("a\n\n[^[]:\n")]
