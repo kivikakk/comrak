@@ -1264,3 +1264,21 @@ fn commonmark_heading_ending_in_heex_expression_keeps_it_from_header_attributes(
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("\\[a]\n")]
+#[test_case("\\(a)\n")]
+#[test_case("x \\[a] \\(b) y\n")]
+#[test_case("\\[a\\]\n")]
+fn commonmark_escaped_bracket_under_latex_math_opens_no_math(input: &str) {
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    options.parse.escaped_char_spans = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

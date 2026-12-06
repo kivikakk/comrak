@@ -621,7 +621,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             .following_content(self.node)
             .map_or(0, |next| match &next.data().value {
                 NodeValue::Text(text) => text.as_bytes().first().copied().unwrap_or(0),
-                NodeValue::Escaped if escaped_char(next).is_some() => b'\\',
+                NodeValue::Escaped if self.backslashed_char(next).is_some() => b'\\',
                 NodeValue::Escaped => next.collect_text().as_bytes().first().copied().unwrap_or(0),
                 NodeValue::CommentInline(_) => b'%',
                 #[cfg(feature = "shortcodes")]
@@ -2427,10 +2427,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn format_escaped(&mut self, node: Node<'a>, escaping: Escaping) -> fmt::Result {
-        match escaped_char(node) {
+        match self.backslashed_char(node) {
             Some(c) => write!(self, "\\{c}"),
             None => self.output(&node.collect_text(), false, escaping),
         }
+    }
+
+    fn backslashed_char(&self, node: Node<'a>) -> Option<char> {
+        escaped_char(node)
+            .filter(|c| !(self.options.extension.math_latex && matches!(c, '[' | '(')))
     }
 
     fn format_escaped_tag(&mut self, net: &str) -> fmt::Result {
