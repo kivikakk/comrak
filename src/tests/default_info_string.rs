@@ -1,4 +1,5 @@
 use ntest::test_case;
+use pretty_assertions::assert_eq;
 
 use super::*;
 
@@ -49,4 +50,24 @@ fn default_info_string_keeps_indented_code_indented(input: &str, cm: &str, expec
     options.parse.default_info_string = Some("rust".into());
     commonmark(input, cm, Some(&options));
     html_opts_w(input, expected, true, &options);
+}
+
+#[test]
+fn default_info_string_keeps_adjacent_indented_code_blocks_apart() {
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    let input = "    a\n\n[x]: y\n\n    b\n";
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    crate::cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+    let literals: Vec<String> = reparsed
+        .children()
+        .filter_map(|block| match block.data().value {
+            NodeValue::CodeBlock(ref ncb) => Some(ncb.literal.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(literals, ["a\n", "b\n"]);
 }

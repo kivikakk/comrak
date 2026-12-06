@@ -1425,59 +1425,72 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 let content = ncb.literal.strip_suffix('\n').unwrap_or(&ncb.literal);
                 self.write_str(content)?;
             }
+        } else if self.writes_indented_code(node, ncb) {
+            let adjoins = self.blanks.previous_block(node).is_some_and(|previous| {
+                match previous.data().value {
+                    NodeValue::CodeBlock(ref ncb) => self.writes_indented_code(previous, ncb),
+                    _ => false,
+                }
+            });
+            if adjoins {
+                write!(self, "<!-- end code -->")?;
+                self.blankline();
+            }
+            write!(self, "    ")?;
+            write!(self.prefix, "    ")?;
+            self.write_str(&ncb.literal)?;
+            let new_len = self.prefix.len() - 4;
+            self.prefix.truncate(new_len);
         } else {
-            let keeps_default_off = !ncb.fenced
-                && info.is_empty()
-                && self.options.parse.default_info().is_some()
-                && !self.options.render.prefer_fenced
-                && !(self.fenced_code_attributes() && has_attributes(node));
-            #[allow(clippy::len_zero)]
-            if keeps_default_off
-                || !(info.len() > 0
-                    || literal.len() <= 2
-                    || isspace(literal[0])
-                    || first_in_list_item
-                    || (node.previous_sibling().is_some() && self.in_tight_list_item)
-                    || self.blanks.previous_block(node).is_some_and(|previous| {
-                        node_matches!(
-                            previous,
-                            NodeValue::CodeBlock(..) | NodeValue::DescriptionList
-                        )
-                    })
-                    || self.options.render.prefer_fenced
-                    || self.fenced_code_attributes() && has_attributes(node)
-                    || isspace(literal[literal.len() - 1]) && isspace(literal[literal.len() - 2]))
-            {
-                write!(self, "    ")?;
-                write!(self.prefix, "    ")?;
-                self.write_str(&ncb.literal)?;
-                let new_len = self.prefix.len() - 4;
-                self.prefix.truncate(new_len);
-            } else {
-                let fence_byte = if info.contains(&b'`') { b'~' } else { b'`' };
-                let numticks = max(3, longest_byte_sequence(literal, fence_byte) + 1);
-                for _ in 0..numticks {
-                    write!(self, "{}", fence_byte as char)?;
-                }
-                if info.first() == Some(&fence_byte) {
-                    write!(self, " ")?;
-                }
-                if !info.is_empty() {
-                    self.write_title_info(&ncb.info, false, self.fenced_code_attributes())?;
-                }
-                #[cfg(feature = "attributes")]
-                self.format_attributes(node, self.fenced_code_attributes(), !info.is_empty())?;
-                self.cr();
-                self.write_str(&ncb.literal)?;
-                self.cr();
-                for _ in 0..numticks {
-                    write!(self, "{}", fence_byte as char)?;
-                }
+            let fence_byte = if info.contains(&b'`') { b'~' } else { b'`' };
+            let numticks = max(3, longest_byte_sequence(literal, fence_byte) + 1);
+            for _ in 0..numticks {
+                write!(self, "{}", fence_byte as char)?;
+            }
+            if info.first() == Some(&fence_byte) {
+                write!(self, " ")?;
+            }
+            if !info.is_empty() {
+                self.write_title_info(&ncb.info, false, self.fenced_code_attributes())?;
+            }
+            #[cfg(feature = "attributes")]
+            self.format_attributes(node, self.fenced_code_attributes(), !info.is_empty())?;
+            self.cr();
+            self.write_str(&ncb.literal)?;
+            self.cr();
+            for _ in 0..numticks {
+                write!(self, "{}", fence_byte as char)?;
             }
         }
         self.blankline();
 
         Ok(())
+    }
+
+    fn writes_indented_code(&self, node: Node<'a>, ncb: &NodeCodeBlock) -> bool {
+        let info = ncb.info.as_bytes();
+        let literal = ncb.literal.as_bytes();
+        let keeps_default_off = !ncb.fenced
+            && info.is_empty()
+            && self.options.parse.default_info().is_some()
+            && !self.options.render.prefer_fenced
+            && !(self.fenced_code_attributes() && has_attributes(node));
+        #[allow(clippy::len_zero)]
+        let fenced = info.len() > 0
+            || literal.len() <= 2
+            || isspace(literal[0])
+            || follows_marker(node)
+            || (node.previous_sibling().is_some() && self.in_tight_list_item)
+            || self.blanks.previous_block(node).is_some_and(|previous| {
+                node_matches!(
+                    previous,
+                    NodeValue::CodeBlock(..) | NodeValue::DescriptionList
+                )
+            })
+            || self.options.render.prefer_fenced
+            || self.fenced_code_attributes() && has_attributes(node)
+            || isspace(literal[literal.len() - 1]) && isspace(literal[literal.len() - 2]);
+        keeps_default_off || !fenced
     }
 
     fn format_html_block(&mut self, nhb: &NodeHtmlBlock, entering: bool) -> fmt::Result {
