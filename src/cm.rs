@@ -551,6 +551,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
                     || (c == ':' && self.colon_begins_shortcode(rest))
                     || (self.after_dollar_math && c.is_ascii_digit())
+                    || (self.options.parse.smart
+                        && (matches!(c, '\'' | '"')
+                            || (matches!(c, '-' | '.')
+                                && (nextb == c as u8
+                                    || self.window.last() == Some(&(c as u8))))))
                     || (c == '!' && nextb == 0x5b)
                     || (self.begin_content
                         && (self.options.extension.block_directive

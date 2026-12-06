@@ -1333,3 +1333,24 @@ fn commonmark_grid_table_code_line_keeps_its_trailing_control_character(input: &
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("a\\-\\-b\n")]
+#[test_case("a\\-\\-\\-b\n")]
+#[test_case("a\\.\\.\\.b\n")]
+#[test_case("\\'a\\' \\\"b\\\"\n")]
+#[test_case("a&#45;- b.&#46;.\n")]
+#[test_case("www.a.b/c--d...e'f\n")]
+#[test_case("a - b. c -- d... 'e' \"f\"\n")]
+fn commonmark_literal_punctuation_stays_literal_under_smart(input: &str) {
+    let mut options = Options::default();
+    options.parse.smart = true;
+    options.extension.autolink = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
