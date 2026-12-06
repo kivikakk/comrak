@@ -128,3 +128,22 @@ fn default_info_string_keeps_indented_code_out_of_the_quote_before_it_in_a_tight
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("-     a\n\n  <b>\n")]
+#[test_case("1.     a\n\n   <b>\n")]
+#[test_case("- c\n  -     a\n\n    <b>\n")]
+fn default_info_string_keeps_indented_html_block_out_of_an_item_opening_with_indented_code(
+    input: &str,
+) {
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    options.render.r#unsafe = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    crate::cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}

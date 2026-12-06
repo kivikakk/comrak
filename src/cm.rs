@@ -1020,9 +1020,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         NodeValue::CodeBlock(..) | NodeValue::List(..) => true,
                         NodeValue::HtmlBlock(ref nhb) => {
                             nhb.literal.starts_with(' ')
-                                && node
-                                    .last_child()
-                                    .is_some_and(|item| self.bare_bullets(item) > 0)
+                                && node.last_child().is_some_and(|item| {
+                                    self.bare_bullets(item) > 0
+                                        || self.opens_with_indented_code(item)
+                                })
                         }
                         _ => false,
                     });
@@ -1177,6 +1178,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
     }
 
+    fn opens_with_indented_code(&self, item: Node<'a>) -> bool {
+        item.first_child()
+            .is_some_and(|first| match first.data().value {
+                NodeValue::CodeBlock(ref ncb) => self.writes_indented_code(first, ncb),
+                _ => false,
+            })
+    }
+
     fn bare_bullets(&self, item: Node<'a>) -> usize {
         let opens_empty = item
             .first_child()
@@ -1208,7 +1217,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         };
 
         let mut listmarker = String::new();
-        let min_width = self.following_html_block_indent(node) + 1;
+        let min_width = if self.opens_with_indented_code(node) {
+            0
+        } else {
+            self.following_html_block_indent(node) + 1
+        };
 
         let marker_width = if parent.list_type == ListType::Bullet {
             if self.bare_bullets(node) == 1 {
