@@ -1556,6 +1556,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn write_raw_block(&mut self, literal: &str, closer: Option<String>) -> fmt::Result {
+        let indent = literal
+            .bytes()
+            .take_while(|&b| strings::is_space_or_tab(b))
+            .count();
+        let literal = if indent >= CODE_INDENT || literal[..indent].contains('\t') {
+            &literal[indent..]
+        } else {
+            literal
+        };
         if self.callout_title_depth > 0 {
             self.write_str(literal.strip_suffix('\n').unwrap_or(literal))?;
         } else {

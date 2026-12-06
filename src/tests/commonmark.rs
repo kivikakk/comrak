@@ -1422,3 +1422,24 @@ fn commonmark_task_item_marked_with_a_backtick_stays_in_its_table_cell(input: &s
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("%%\n%%\t<div>\n")]
+#[test_case("%%\n%%   <div>\n")]
+fn commonmark_html_block_indented_past_a_comment_closer_stays_html(input: &str) {
+    let mut options = Options::default();
+    options.extension.ofm_comments = true;
+    options.render.r#unsafe = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(node_matches!(
+        root.last_child().unwrap(),
+        NodeValue::HtmlBlock(..)
+    ));
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+    assert!(node_matches!(
+        reparsed.last_child().unwrap(),
+        NodeValue::HtmlBlock(..)
+    ));
+}
