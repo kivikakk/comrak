@@ -199,6 +199,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     links_holding_links: HashSet<*const AstNode<'a>>,
     encoded_autolinks: HashMap<*const AstNode<'a>, String>,
     escape_after_footnote_reference: bool,
+    after_dollar_math: bool,
     raw_block_open: bool,
     line_bullets: usize,
     strikethrough_depth: usize,
@@ -286,6 +287,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             links_holding_links,
             encoded_autolinks,
             escape_after_footnote_reference: false,
+            after_dollar_math: false,
             raw_block_open: false,
             line_bullets: 0,
             strikethrough_depth: 0,
@@ -308,6 +310,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if s.is_empty() {
             return Ok(());
         }
+        self.after_dollar_math = false;
         // We maintain a window size of 2 bytes at most.
         if s.len() > 1 {
             self.window.clear();
@@ -547,6 +550,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         && (self.escape_braces || phoenix_heex(&self.options.extension)))
                     || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
                     || (c == ':' && self.colon_begins_shortcode(rest))
+                    || (self.after_dollar_math && c.is_ascii_digit())
                     || (c == '!' && nextb == 0x5b)
                     || (self.begin_content
                         && (self.options.extension.block_directive
@@ -2912,14 +2916,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let literal = &*strings::line_endings_to_spaces(&math.literal);
         let extension = &self.options.extension;
         let dollars = extension.math_dollars
-            && dollar_math_holds(
-                literal,
-                math.display_math,
-                self.blanks.following_content(node),
-                extension.math_code,
-            );
+            && dollar_math_holds(literal, math.display_math, extension.math_code);
         let latex = extension.math_latex && latex_math_holds(literal, math.display_math);
-        let use_latex = latex && ((math.display_math && extension.math_dollars_block) || !dollars);
+        let precedes_digit = !math.display_math
+            && self
+                .blanks
+                .following_content(node)
+                .is_some_and(|next| match next.data().value {
+                    NodeValue::Text(ref text) => {
+                        text.as_bytes().first().is_some_and(|&b| isdigit(b))
+                    }
+                    _ => false,
+                });
+        let use_latex = latex
+            && ((math.display_math && extension.math_dollars_block) || !dollars || precedes_digit);
         let (start_fence, end_fence) = match (math.display_math, use_latex) {
             (true, true) => ("\\[", "\\]"),
             (false, true) => ("\\(", "\\)"),
@@ -2930,7 +2940,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if use_latex || dollars {
             self.output(start_fence, false, Escaping::Literal)?;
             self.output(literal, false, Escaping::Literal)?;
-            self.output(end_fence, false, Escaping::Literal)
+            self.output(end_fence, false, Escaping::Literal)?;
+            self.after_dollar_math = end_fence == "$";
+            Ok(())
         } else {
             self.output(
                 &format!("{start_fence}{literal}{end_fence}"),
@@ -3524,12 +3536,7 @@ pub fn escape_link_destination(url: &str) -> String {
     result
 }
 
-fn dollar_math_holds(
-    literal: &str,
-    display_math: bool,
-    next: Option<Node<'_>>,
-    math_code: bool,
-) -> bool {
+fn dollar_math_holds(literal: &str, display_math: bool, math_code: bool) -> bool {
     let literal = literal.as_bytes();
     let (Some(&first), Some(&last)) = (literal.first(), literal.last()) else {
         return false;
@@ -3551,14 +3558,9 @@ fn dollar_math_holds(
             b != b'$' || escaped(i) || literal.get(i + 1).is_some_and(|&n| n != b'$')
         });
     }
-    let next_is_digit = next.is_some_and(|next| match next.data().value {
-        NodeValue::Text(ref t) => t.as_bytes().first().is_some_and(|&b| isdigit(b)),
-        _ => false,
-    });
     !isspace(first)
         && (!math_code || first != b'`')
         && !isspace(last)
-        && !next_is_digit
         && literal
             .iter()
             .enumerate()

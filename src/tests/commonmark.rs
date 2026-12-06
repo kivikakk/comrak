@@ -1301,3 +1301,19 @@ fn commonmark_escaped_pipe_span_keeps_one_backslash(input: &str) {
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("**$*$**1****\n")]
+#[test_case("**$a$**1****\n")]
+fn commonmark_dollar_math_before_merged_strong_opening_with_a_digit_stays_math(input: &str) {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.render.gfm_quirks = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
