@@ -4432,3 +4432,29 @@ fn heex_expression_after_link_does_not_read_as_its_attributes(
             .all(|node| node.data().attrs.is_none())
     );
 }
+
+#[test_case("", "*b*", "", "a\n")]
+#[test_case(" ", "b", "*c*", "a \n")]
+#[test_case("d", "*b*", "", "a[d](*b*)\n")]
+fn empty_link_writes_no_markup_from_its_address_when_ignored(
+    label: &str,
+    url: &str,
+    title: &str,
+    commonmark: &str,
+) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(
+        &arena,
+        vec![text(&arena, "a"), link(&arena, url, title, label)],
+    );
+
+    let reparsed = reparse(&arena, root, &options, commonmark);
+
+    assert!(
+        !reparsed
+            .descendants()
+            .any(|node| node_matches!(node, NodeValue::Emph(..)))
+    );
+}

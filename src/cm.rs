@@ -2451,6 +2451,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         nl: &NodeLink,
         entering: bool,
     ) -> Result<bool, fmt::Error> {
+        if self.ignored_as_empty(node) {
+            return Ok(true);
+        }
+
         if self.links_holding_links.contains(&ptr::from_ref(node)) {
             if entering {
                 self.output("[", false, Escaping::Normal)?;
@@ -2498,6 +2502,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
 
         Ok(true)
+    }
+
+    fn ignored_as_empty(&self, link: Node<'a>) -> bool {
+        self.options.render.ignore_empty_links
+            && link.children().all(|child| match child.data().value {
+                NodeValue::Text(ref text) => strings::is_blank_to_line_end(text),
+                _ => self.blanks.is_empty(child),
+            })
     }
 
     fn write_link_end(&mut self, node: Node<'a>, nl: &NodeLink) -> fmt::Result {
