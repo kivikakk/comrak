@@ -1275,7 +1275,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             )?;
             let mut current_len = listmarker.len();
 
-            while current_len < self.options.render.ol_width.min(12).max(min_width) {
+            let ol_width = if self.opens_with_indented_code(node) {
+                0
+            } else {
+                self.options.render.ol_width.min(12)
+            };
+            while current_len < ol_width.max(min_width) {
                 write!(listmarker, " ").unwrap();
                 current_len += 1;
             }

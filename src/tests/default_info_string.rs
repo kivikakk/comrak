@@ -147,3 +147,19 @@ fn default_info_string_keeps_indented_html_block_out_of_an_item_opening_with_ind
         markdown_to_html(input, &options)
     );
 }
+
+#[test_case("1.     a\n")]
+#[test_case("b\n\n1)     a\n2) c\n")]
+fn default_info_string_keeps_indented_code_opening_a_padded_ordered_item(input: &str) {
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    options.render.ol_width = 5;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    crate::cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
