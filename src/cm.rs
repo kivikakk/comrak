@@ -4454,7 +4454,7 @@ fn holds_backtick_span(item: Node<'_>) -> bool {
     lead.descendants().any(|node| match node.data().value {
         NodeValue::Text(..) => false,
         NodeValue::Code(ref code) => code.literal.split(|c| c != '`').any(|run| run.len() == 1),
-        NodeValue::Math(..) => true,
+        NodeValue::Math(ref math) => !math.dollar_math || math.literal.contains('`'),
         NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => literal.contains('`'),
         #[cfg(feature = "phoenix_heex")]
         NodeValue::HeexInline(ref literal) => literal.contains('`'),

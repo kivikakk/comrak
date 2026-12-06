@@ -1380,6 +1380,28 @@ fn commonmark_task_item_marked_with_a_backtick_opens_no_code_span(input: &str) {
     );
 }
 
+#[test_case("- [`] $a$\n")]
+#[test_case("- [`] *$*$\n")]
+fn commonmark_task_item_marked_with_a_backtick_keeps_dollar_math_tight(input: &str) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.extension.math_dollars = true;
+    options.extension.math_code = true;
+    options.parse.relaxed_tasklist_matching = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::Math(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
 #[test_case("[^[]: a\n")]
 #[test_case("[^a[b]:\n    <pre>\n\nc\n")]
 #[test_case("a\n\n[^[]:\n")]
