@@ -41,6 +41,13 @@ pub fn options() -> Options<'static> {
     options.extension.link_attributes = true;
     options.render.attributes = true;
     options.extension.grid_table = true;
+    options.extension.front_matter_delimiter = Some("---".to_string());
+    options.extension.header_id_prefix = Some("h-".to_string());
+    options.parse.relaxed_tasklist_matching = true;
+    options.parse.tasklist_in_table = true;
+    options.render.tasklist_classes = true;
+    options.render.figure_with_caption = true;
+    options.render.full_info_string = true;
     options
 }
 
@@ -114,7 +121,6 @@ impl Reading<'_> {
                     || names_footnote_with_span_opener(node)
                     || adjoins_literal_caret(node)
                     || delimits_only_breaks(node)
-                    || describes_image_with_escaped_tag(node)
                     || breaks_escaped_tag(node)
                     || marks_block_without_space(node)
                     || adjoins_span_of_one_character(node)
@@ -128,6 +134,8 @@ impl Reading<'_> {
                     || ends_directive_with_raw_block(node)
                     || holds_only_footnote_reference(node)
                     || follows_span_as_attributes(node)
+                    || (options.extension.header_id_prefix.is_some()
+                        && heads_with_emoji_after_reference(node))
             });
         if unwritable {
             return None;
@@ -333,7 +341,21 @@ fn quotes_heex_expression(node: Node<'_>) -> bool {
     unquotable
         && node
             .ancestors()
-            .any(|ancestor| matches!(ancestor.data().value, NodeValue::MultilineBlockQuote(..)))
+            .any(|ancestor| match ancestor.data().value {
+                NodeValue::MultilineBlockQuote(..) => true,
+                NodeValue::Alert(ref alert) => alert.multiline,
+                _ => false,
+            })
+}
+
+fn heads_with_emoji_after_reference(node: Node<'_>) -> bool {
+    matches!(node.data().value, NodeValue::ShortCode(..))
+        && node.previous_sibling().is_some_and(|previous| {
+            matches!(previous.data().value, NodeValue::FootnoteReference(..))
+        })
+        && node
+            .ancestors()
+            .any(|ancestor| matches!(ancestor.data().value, NodeValue::Heading(..)))
 }
 
 fn ends_directive_with_raw_block(node: Node<'_>) -> bool {
@@ -423,13 +445,6 @@ fn delimits_only_breaks(node: Node<'_>) -> bool {
                     NodeValue::SoftBreak | NodeValue::LineBreak
                 )
         })
-}
-
-fn describes_image_with_escaped_tag(node: Node<'_>) -> bool {
-    matches!(node.data().value, NodeValue::EscapedTag(..))
-        && node
-            .ancestors()
-            .any(|ancestor| matches!(ancestor.data().value, NodeValue::Image(..)))
 }
 
 fn breaks_escaped_tag(node: Node<'_>) -> bool {
@@ -620,6 +635,7 @@ fn value_strings(value: &mut NodeValue) -> Vec<&mut String> {
             .chain(callout.metadata.iter_mut())
             .collect(),
         NodeValue::BlockDirective(directive) => vec![&mut directive.info],
+        NodeValue::FrontMatter(front_matter) => vec![front_matter],
         _ => vec![],
     }
 }
@@ -1085,6 +1101,30 @@ mod tests {
     }
 
     #[test]
+    fn leaves_out_heex_expressions_in_multiline_alerts() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, ">>>[!tip]\n{a}\n>>>", "c").strict_html(&options),
+            None
+        );
+    }
+
+    #[test]
+    fn leaves_out_headings_holding_a_shortcode_after_a_footnote_reference() {
+        let options = options();
+        let arena = Arena::new();
+        assert_eq!(
+            reading(&arena, "# ^[a]:b:", "c").strict_html(&options),
+            None
+        );
+        let [written, read] = reading(&arena, "# ^[a] :b:", "c")
+            .strict_html(&options)
+            .unwrap();
+        assert_ne!(read, written);
+    }
+
+    #[test]
     fn leaves_out_block_directives_ending_in_a_raw_block() {
         let options = options();
         let arena = Arena::new();
@@ -1144,7 +1184,6 @@ mod tests {
         for written in [
             "^^^T^%^",
             "||\n||T",
-            "![|a|]()",
             "*a***b**",
             "_[___$\0\0\0____/[O____",
             "\u{17}==J==*=\u{1}*",
@@ -1162,7 +1201,7 @@ mod tests {
         for written in [
             "^T^ ^",
             "||a\n||T",
-            "![a](b) |c|",
+            "![|a|](b) |c|",
             "*a* **b**",
             "__a__ __b__",
             "==JK==*=a*",
