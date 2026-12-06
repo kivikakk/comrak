@@ -1445,6 +1445,30 @@ fn commonmark_ordered_item_opening_below_its_marker_is_not_padded(input: &str) {
     );
 }
 
+#[test_case("- a\n  - | b |\n    | - |\n")]
+#[test_case("- | b |\n  | - |\n")]
+#[test_case("1. | b |\n   | - |\n   | c |\n")]
+#[test_case("- a\n  1. | b |\n     | - |\n")]
+#[test_case("- a\n  - [ ]\n    | b |\n    | - |\n")]
+#[test_case("- a\n\n  - | b |\n    | - |\n")]
+fn commonmark_table_opening_a_list_item_keeps_its_lists_tight(input: &str) {
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.tasklist = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::Table(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
 #[test_case("[^[]: a\n")]
 #[test_case("[^a[b]:\n    <pre>\n\nc\n")]
 #[test_case("a\n\n[^[]:\n")]

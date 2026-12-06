@@ -854,8 +854,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             NodeValue::TableCell if !self.options.extension.table => {
                 self.format_paragraph(entering)
             }
-            NodeValue::Table(..) => self.format_table(entering),
-            NodeValue::TableRow(..) => self.format_table_row(entering)?,
+            NodeValue::Table(..) => self.format_table(node, entering),
+            NodeValue::TableRow(..) => self.format_table_row(node, entering)?,
             NodeValue::TableCell => self.format_table_cell(node, entering)?,
             #[cfg(feature = "grid_table")]
             NodeValue::GridTable(..) | NodeValue::GridTableRow(..)
@@ -1204,9 +1204,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn opens_below_marker(&self, item: Node<'a>) -> bool {
-        item.first_child().is_none_or(|first| {
-            self.blanks.is_empty_paragraph(first) || starts_after_blank_line(first)
-        })
+        !node_matches!(item, NodeValue::TaskItem(..))
+            && item.first_child().is_none_or(|first| {
+                self.blanks.is_empty_paragraph(first) || starts_after_blank_line(first)
+            })
     }
 
     fn bare_bullets(&self, item: Node<'a>) -> usize {
@@ -2909,7 +2910,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         })
     }
 
-    fn format_table(&mut self, entering: bool) {
+    fn format_table(&mut self, node: Node<'a>, entering: bool) {
         self.in_table = entering;
         self.no_linebreaks = entering;
         if entering {
@@ -2917,12 +2918,19 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             self.custom_escape = None;
         }
-        self.blankline();
+        if !(entering && self.begin_content && opens_item(node)) {
+            self.blankline();
+        }
     }
 
-    fn format_table_row(&mut self, entering: bool) -> fmt::Result {
+    fn format_table_row(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
-            self.cr();
+            let follows_marker = self.begin_content
+                && node.previous_sibling().is_none()
+                && node.parent().is_some_and(opens_item);
+            if !follows_marker {
+                self.cr();
+            }
             write!(self, "|")?;
         }
         Ok(())
@@ -4115,8 +4123,6 @@ fn follows_marker(node: Node<'_>) -> bool {
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
     match node.data().value {
-        NodeValue::ThematicBreak(..) => !opens_item(node),
-        NodeValue::Table(..) => true,
         NodeValue::HtmlBlock(ref nhb) => !nhb.literal.starts_with('<'),
         #[cfg(feature = "phoenix_heex")]
         NodeValue::HeexBlock(ref nhb) => heex_block_leaves_marker(nhb),
