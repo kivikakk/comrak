@@ -495,7 +495,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 && self.breaks_safely()
             {
                 self.output
-                    .write_str(&self.wrap_buffer[..self.last_breakable])?;
+                    .write_str(self.wrap_buffer[..self.last_breakable].trim_end_matches(' '))?;
                 self.output.write_str("\n")?;
                 strings::remove_from_start(&mut self.wrap_buffer, self.last_breakable + 1);
                 if self.lazy_prefix() {

@@ -1275,6 +1275,29 @@ fn code_span_edge_line_endings_keep_padding() {
 }
 
 #[test]
+fn wrapped_line_after_adjacent_soft_breaks_ends_without_hard_break() {
+    let mut options = Options::default();
+    options.render.width = 10;
+    let arena = Arena::new();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "aaaa bbbb"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, ""),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, ""),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "cccc"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "aaaa bbbb\ncccc\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
+
+#[test]
 fn code_span_does_not_wrap() {
     let mut options = Options::default();
     options.render.width = 20;
