@@ -1,5 +1,6 @@
 use comrak::html::escape_href;
 use comrak::nodes::{Ast, NodeValue};
+use comrak::options::{AlertStyleType, ListStyleType};
 use comrak::{format_commonmark, format_html, parse_document, Arena, Node, Options};
 
 pub fn options() -> Options<'static> {
@@ -61,11 +62,19 @@ pub fn options() -> Options<'static> {
 
 type Variant = fn(&mut Options<'static>);
 
-const VARIANTS: [Variant; 4] = [
+const VARIANTS: [Variant; 9] = [
     |options| options.render.hardbreaks = true,
     |options| options.render.escape = true,
     |options| options.parse.ignore_setext = true,
     |options| options.parse.leave_footnote_definitions = true,
+    |options| options.render.list_style = ListStyleType::Star,
+    |options| options.render.list_style = ListStyleType::Plus,
+    |options| options.render.ol_width = 5,
+    |options| {
+        options.render.prefer_fenced = true;
+        options.parse.default_info_string = None;
+    },
+    |options| options.render.alert_style = AlertStyleType::Semantic,
 ];
 
 pub fn variant(selector: u16) -> Options<'static> {
