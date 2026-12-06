@@ -4008,6 +4008,7 @@ impl<'a> Blanks<'a> {
             };
             let container = node_matches!(node, NodeValue::Paragraph)
                 || is_emphasis_delimiter_node(&node.data().value)
+                || node_matches!(node, NodeValue::Escaped)
                 || (blanks.empty_links && node_matches!(node, NodeValue::Link(..)));
             if !container {
                 continue;

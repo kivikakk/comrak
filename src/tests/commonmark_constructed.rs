@@ -4501,3 +4501,38 @@ fn ignored_link_of_an_unwritten_line_break_writes_no_markup(leads: bool, commonm
 
     assert_kinds(reparsed, &[0], &["text"]);
 }
+
+#[test]
+fn empty_escaped_span_leaves_paragraph_start_guarded() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![escaped(&arena, vec![text(&arena, "")]), text(&arena, " -")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#32;-\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn empty_escaped_span_leaves_emphasis_edge_guarded() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                escaped(&arena, vec![text(&arena, "")]),
+                node(&arena, NodeValue::SoftBreak),
+                text(&arena, "a"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
