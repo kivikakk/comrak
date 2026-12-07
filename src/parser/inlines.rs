@@ -28,7 +28,7 @@ use crate::parser::options::{BrokenLinkReference, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex;
 #[cfg(feature = "shortcodes")]
-use crate::parser::shortcodes::NodeShortCode;
+use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{AutolinkType, Cancellation, Options, ResolvedReference, autolink};
 use crate::scanners;
 use crate::strings::{self, Case, count_newlines, is_blank_to_line_end};
@@ -837,16 +837,19 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
 
     #[cfg(feature = "shortcodes")]
     fn handle_shortcodes_colon(&mut self) -> Option<Node<'a>> {
-        let matchlen = scanners::shortcode(&self.input[self.scanner.pos + 1..])?;
+        let start = self.scanner.pos;
+        let rest = &self.input[start + 1..];
+        let len = shortcodes::name_len(rest);
+        if rest.as_bytes().get(len) != Some(&b':') {
+            return None;
+        }
 
-        let shortcode = &self.input[self.scanner.pos + 1..self.scanner.pos + 1 + matchlen - 1];
-
-        let nsc = NodeShortCode::resolve(shortcode)?;
-        self.scanner.pos += 1 + matchlen;
+        let nsc = NodeShortCode::resolve(&rest[..len])?;
+        self.scanner.pos += len + 2;
 
         Some(self.make_inline(
             NodeValue::ShortCode(Box::new(nsc)),
-            self.scanner.pos - 1 - matchlen,
+            start,
             self.scanner.pos - 1,
         ))
     }

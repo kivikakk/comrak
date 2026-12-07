@@ -639,18 +639,6 @@ With [OFM callouts](ofm-callouts.html), the callout syntax takes precedence, so 
 </div>
 ````````````````````````````````
 
-## Differences from GitHub
-
-GitHub's implementation of alerts isn't open source, so this section compares Comrak with what GitHub's Markdown API renders, as of November 2026.  On every example above with only alerts enabled, the two have the same HTML output, except that GitHub:
-
-* doesn't support alert titles, and renders an alert marker followed by text as a plain block quote ([example 11](#example-11), [example 13](#example-13), [example 30](#example-30));
-* renders an alert with no content as a plain block quote ([example 17](#example-17));
-* lets a lazy continuation line follow the alert marker, as the first line of the alert's content ([example 16](#example-16));
-* recognises alerts only at the top level of a document, not in a list item, a block quote, or another alert ([example 19](#example-19), [example 20](#example-20), [example 21](#example-21), [example 28](#example-28)); and,
-* recognises an alert marker written with a backslash escape or an entity reference ([example 9](#example-9)).
-
-GitHub also adds an icon to each alert title.  It has no multi-line block quotes, so it has no multi-line alerts, and it has no equivalent of [alert style](#alert-style).
-
 ## Regressions
 
 The following examples guard against regressions.

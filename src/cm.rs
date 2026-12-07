@@ -23,7 +23,7 @@ use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex::NodeHeexBlock;
 #[cfg(feature = "shortcodes")]
-use crate::parser::shortcodes::NodeShortCode;
+use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{CODE_INDENT, block_ids, is_math_block_fence};
 use crate::scanners;
 use crate::strings::{Case, trim_start_match};
@@ -375,7 +375,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.write("\\")?;
             }
 
-            let nextb = bytes.get(i + 1);
             if c == ' ' && wrap {
                 if !self.begin_line {
                     let last_nonspace = self.wrap_buffer.len();
@@ -405,7 +404,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.begin_content = self.begin_content && isdigit(bytes[i]);
                 }
             } else {
-                self.outc(c, escaping, nextb)?;
+                self.outc(c, escaping, &s[i + c.len_utf8()..])?;
                 self.begin_line = false;
                 self.begin_content = self.begin_content && isdigit(bytes[i]);
             }
@@ -436,16 +435,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn outc(&mut self, c: char, escaping: Escaping, nextb: Option<&u8>) -> fmt::Result {
-        // NOTE: nextb contains the byte *immediately following the first byte of c*.
-        // If c is a multibyte character, nextb contains the second byte of c!
-        // We rely on it here *only* where we know c to be a single byte
-        // character, in which case it faithfully represents the first byte of the
-        // following character (or is None if the string ends).
-        // Any use of nextb must be conditional on asserting c is a single byte character.
+    fn outc(&mut self, c: char, escaping: Escaping, rest: &str) -> fmt::Result {
         let follows_digit = self.window.last().is_some_and(|&b| isdigit(b));
 
-        let nextb = match nextb {
+        let nextb = match rest.as_bytes().first() {
             Some(&b) => b,
             None if escaping == Escaping::Normal => self.next_inline_first_byte(),
             None => 0,
@@ -479,6 +472,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || (c == '{'
                         && (self.escape_braces || phoenix_heex(&self.options.extension)))
                     || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
+                    || (c == ':' && self.colon_begins_shortcode(rest))
                     || (c == '!' && nextb == 0x5b)
                     || (self.begin_content
                         && (self.options.extension.block_directive
@@ -556,8 +550,33 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 NodeValue::Escaped if escaped_char(next).is_some() => b'\\',
                 NodeValue::Escaped => next.collect_text().as_bytes().first().copied().unwrap_or(0),
                 NodeValue::CommentInline(_) => b'%',
+                #[cfg(feature = "shortcodes")]
+                NodeValue::ShortCode(nsc) if self.writes_shortcode(nsc) => b':',
                 _ => 0,
             })
+    }
+
+    #[cfg(feature = "shortcodes")]
+    fn writes_shortcode(&self, nsc: &NodeShortCode) -> bool {
+        self.options.extension.shortcodes && NodeShortCode::resolve(&nsc.code).as_ref() == Some(nsc)
+    }
+
+    #[cfg(feature = "shortcodes")]
+    fn colon_begins_shortcode(&self, rest: &str) -> bool {
+        if !self.options.extension.shortcodes {
+            return false;
+        }
+        let len = shortcodes::name_len(rest);
+        let closed = match rest.as_bytes().get(len) {
+            Some(&b) => b == b':',
+            None => self.next_inline_first_byte() == b':',
+        };
+        closed && NodeShortCode::resolve(&rest[..len]).is_some()
+    }
+
+    #[cfg(not(feature = "shortcodes"))]
+    fn colon_begins_shortcode(&self, _rest: &str) -> bool {
+        false
     }
 
     fn cr(&mut self) {
@@ -1613,9 +1632,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
-        if self.options.extension.shortcodes
-            && NodeShortCode::resolve(&ne.code).as_ref() == Some(ne)
-        {
+        if self.writes_shortcode(ne) {
             write!(self, ":{}:", ne.code)
         } else {
             self.output(&ne.emoji, false, Escaping::Normal)
