@@ -213,9 +213,9 @@ impl Reading<'_> {
         let written_urls: Vec<String> = urls(self.written).collect();
 
         let kind = kinds(self.read)
-            .find(|kind| !written_kinds.contains(kind) && !UNREMARKABLE.contains(kind))
+            .filter(|kind| !written_kinds.contains(kind) && !UNREMARKABLE.contains(kind))
             .filter(|&kind| !(self.hardbreaks && kind == "linebreak"))
-            .filter(|&kind| !(self.minimized && kind == "escaped_tag"))
+            .find(|&kind| !(self.minimized && kind == "escaped_tag"))
             .map(Escalation::Kind);
         let raw = raw(self.read)
             .find(|raw| !written_raw.contains(raw.as_str()) && !written_raw.contains(unclosed(raw)))
@@ -870,6 +870,28 @@ mod tests {
 
         assert_eq!(reading.commonmark, "|L|\n");
         assert_eq!(reading.escalation(), None);
+    }
+
+    #[test]
+    fn reports_kind_read_back_after_a_hard_break_under_hardbreaks() {
+        let arena = Arena::new();
+        let reading = Reading {
+            hardbreaks: true,
+            ..reading(&arena, "a\nb c", "a\\\nb `c`")
+        };
+
+        assert_eq!(reading.escalation(), Some(Escalation::Kind("code")));
+    }
+
+    #[test]
+    fn reports_kind_read_back_after_an_escaped_tag_when_minimized() {
+        let arena = Arena::new();
+        let reading = Reading {
+            minimized: true,
+            ..reading(&arena, "\\|a\\| c", "|a| `c`")
+        };
+
+        assert_eq!(reading.escalation(), Some(Escalation::Kind("code")));
     }
 
     #[test]

@@ -21,7 +21,7 @@ use crate::nodes::{
     NodeList, NodeMath, NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::AutolinkType;
-#[cfg(feature = "attributes")]
+#[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
 use crate::parser::attributes;
 use crate::parser::inlines::cjk::FlankingCheckHelper;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
