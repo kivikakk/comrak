@@ -11,6 +11,7 @@ pub(crate) mod inlines;
 pub mod options;
 #[cfg(feature = "phoenix_heex")]
 pub mod phoenix_heex;
+mod positions;
 #[cfg(feature = "shortcodes")]
 pub mod shortcodes;
 mod table;

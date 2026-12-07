@@ -1,0 +1,6 @@
+disallowed-types = [
+    "rustc_hash::FxHashMap",
+    "rustc_hash::FxHashSet",
+    "rustc_hash::FxBuildHasher",
+    "rustc_hash::FxHasher",
+]

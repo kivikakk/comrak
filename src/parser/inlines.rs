@@ -9,7 +9,6 @@ use std::str;
 use std::{mem, ptr};
 
 use memchr_n::{ByteSet, MemchrN};
-use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::Arena;
@@ -27,6 +26,7 @@ use crate::parser::inlines::cjk::FlankingCheckHelper;
 use crate::parser::options::{BrokenLinkReference, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex;
+use crate::parser::positions::PositionMap;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{AutolinkType, Cancellation, Options, ResolvedReference, autolink};
@@ -126,7 +126,7 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     dead_link_openers: usize,
     pub(crate) relaxed_autolink_dead_zone_end: usize,
     pub(crate) autolink_extent: Range<usize>,
-    bracket_closers: Option<FxHashMap<usize, usize>>,
+    bracket_closers: Option<PositionMap<usize>>,
     latex_math_no_closer_from: [usize; 2],
     #[cfg(feature = "attributes")]
     rejected_attribute_openers: attributes::RejectedOpeners,
@@ -1215,7 +1215,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         let closers = self
             .bracket_closers
             .get_or_insert_with(|| match_brackets(&self.input));
-        let Some(&endpos) = closers.get(&(startpos + 1)) else {
+        let Some(&endpos) = closers.get(startpos + 1) else {
             // No matching closing bracket, treat as regular text
             self.scanner.pos = startpos + 1;
             return Some(self.make_inline(NodeValue::Text("^".into()), startpos, startpos));
@@ -2470,9 +2470,9 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
     }
 }
 
-fn match_brackets(input: &str) -> FxHashMap<usize, usize> {
+fn match_brackets(input: &str) -> PositionMap<usize> {
     let bytes = input.as_bytes();
-    let mut closers = FxHashMap::default();
+    let mut closers = PositionMap::default();
     let mut openers = vec![];
     let mut i = 0;
     while i < bytes.len() {
