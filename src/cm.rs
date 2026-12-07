@@ -1863,7 +1863,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             if self.writes_entity(self.node) {
                 write!(self, "&#10;")?;
-            } else if !self.no_linebreaks && self.width == 0 {
+            } else if !self.no_linebreaks && (self.width == 0 || self.keeps_link(self.node)) {
                 self.cr();
                 self.lazy_line = self.lazy_prefix();
             } else {
@@ -1871,6 +1871,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         Ok(())
+    }
+
+    fn keeps_link(&self, soft_break: Node<'a>) -> bool {
+        let breaks =
+            |node: Node<'a>| node_matches!(node, NodeValue::SoftBreak | NodeValue::LineBreak);
+        self.options.render.ignore_empty_links
+            && soft_break.parent().is_some_and(|link| {
+                node_matches!(link, NodeValue::Link(..))
+                    && !soft_break.preceding_siblings().skip(1).any(breaks)
+                    && link.children().all(|child| match child.data().value {
+                        NodeValue::Text(ref text) => strings::is_blank_to_line_end(text),
+                        _ => breaks(child) || self.blanks.is_empty(child),
+                    })
+            })
     }
 
     fn write_code_span(&mut self, literal: &str) -> fmt::Result {

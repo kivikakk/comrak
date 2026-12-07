@@ -1469,6 +1469,27 @@ fn commonmark_table_opening_a_list_item_keeps_its_lists_tight(input: &str) {
     );
 }
 
+#[test_case("[a]: /b\n\n[\n][a]\n")]
+#[test_case("[a]: /b\n\ncccc dddd [ \n ][a] eeee ffff\n")]
+fn commonmark_wrapping_keeps_link_of_only_a_soft_break(input: &str) {
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    options.render.width = 10;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let links = |root: Node<'_>| {
+        root.descendants()
+            .filter(|node| node_matches!(node, NodeValue::Link(..)))
+            .count()
+    };
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        links(parse_document(&arena, &written, &options)),
+        links(root)
+    );
+}
+
 #[test_case("aaaa bbbbb - c\n")]
 #[test_case("aaaa bbbbb + c d\n")]
 #[test_case("aaaa bbbbb ---\n")]
