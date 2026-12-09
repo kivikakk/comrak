@@ -1,6 +1,8 @@
 {
   lib,
   rustPlatform,
+  pkg-config,
+  oniguruma,
   runCommand,
   comrak,
   katex,
@@ -11,6 +13,8 @@ let
     pname = "comrak-www";
     inherit (comrak) version src;
     cargoLock.lockFile = ../Cargo.lock;
+    nativeBuildInputs = [ pkg-config ];
+    buildInputs = [ oniguruma ];
     cargoBuildFlags = [
       "-p"
       "comrak-www"

@@ -1,6 +1,8 @@
 {
   lib,
   rustPlatform,
+  pkg-config,
+  oniguruma,
 }:
 let
   cargoToml = lib.importTOML ../Cargo.toml;
@@ -23,6 +25,9 @@ rustPlatform.buildRustPackage {
     ];
   };
   cargoLock.lockFile = ../Cargo.lock;
+
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ oniguruma ];
 
   doCheck = false;
 }
