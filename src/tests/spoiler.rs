@@ -1,3 +1,6 @@
+use ntest::test_case;
+use pretty_assertions::assert_eq;
+
 use super::*;
 
 #[test]
@@ -85,5 +88,34 @@ fn spoiler_is_not_flanking() {
         [extension.spoiler],
         "|| test ||test",
         "<p><span class=\"spoiler\"> test </span>test</p>\n"
+    );
+}
+
+#[test]
+fn escaped_tag_delimiters_are_collected_as_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.spoiler = true;
+    let root = parse_document(&arena, "# |a| b\n", &options);
+    let heading = root.first_child().unwrap();
+
+    assert!(
+        heading
+            .children()
+            .any(|child| node_matches!(child, NodeValue::EscapedTag(..)))
+    );
+    assert_eq!(heading.collect_text(), "|a| b");
+}
+
+#[test_case("# |a| b\n", "# \\|a\\| b\n")]
+#[test_case("![|a| b](c)\n", "![\\|a\\| b](c)\n")]
+#[test_case("![*|a|* b](c)\n", "![*\\|a\\|* b](c)\n")]
+fn escaped_tag_renders_as_its_literal_text_would(tagged: &str, literal: &str) {
+    let mut options = Options::default();
+    options.extension.spoiler = true;
+    options.extension.header_id_prefix = Some("h-".to_string());
+    assert_eq!(
+        markdown_to_html(tagged, &options),
+        markdown_to_html(literal, &options)
     );
 }

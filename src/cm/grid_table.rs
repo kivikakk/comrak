@@ -7,6 +7,7 @@ use crate::cm::{CommonMarkFormatter, Escaping, tight_container};
 use crate::node_matches;
 use crate::nodes::{GridTableSection, Node, NodeValue, TableAlignment};
 use crate::parser::TAB_STOP;
+use crate::parser::grid_table::layout::trim_end;
 
 const AREA_FACTOR: usize = 16;
 const AREA_SLACK: usize = 1 << 16;
@@ -122,7 +123,7 @@ impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
 
     pub(super) fn format_grid_table(&mut self, table: Node<'a>) -> fmt::Result {
         if self.grid_area.get().is_none() {
-            self.grid_area.set(Some(area_allowance(self.root)));
+            self.grid_area.set(Some(area_allowance(self.analysis.root)));
         }
 
         let columns = match table.data().value {
@@ -142,14 +143,18 @@ impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
                     unreachable!()
                 };
                 let mut content = String::new();
-                let mut formatter = CommonMarkFormatter::new(cell, self.options, &mut content);
+                let mut formatter = CommonMarkFormatter::within(
+                    Rc::clone(&self.analysis),
+                    cell,
+                    self.options,
+                    &mut content,
+                );
                 formatter.width = 0;
                 formatter.allow_wrap = false;
-                formatter.root = self.root;
                 formatter.grid_area = Rc::clone(&self.grid_area);
                 formatter.format(cell)?;
                 let mut lines: Vec<String> =
-                    content.lines().map(|l| l.trim_end().to_string()).collect();
+                    content.lines().map(|l| trim_end(l).to_string()).collect();
                 while lines.last().is_some_and(|l| l.is_empty()) {
                     lines.pop();
                 }

@@ -125,6 +125,7 @@ const FAMILIES: &[(&str, &[&str])] = &[
     ("indentation", &["\t", " ", "a", "\n"]),
     ("tables", &["|", "-", "a", "\n"]),
     ("grid tables", &["+", "-", "|", "\n"]),
+    ("grid table rows", &["+-+\n", "+=+\n", "|a|\n", "\n"]),
     ("footnotes", &["[^a]", "[^a]:", "a", "\n"]),
     ("inline footnotes", &["^[", "]", "[", "a"]),
     ("strikethrough and scripts", &["~", "^", "a", " "]),

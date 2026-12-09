@@ -24,7 +24,7 @@ fuzz-%:
 	cd ${ROOT}/fuzz && \
 	${FUZZ_ENV} cargo fuzz run -j${FUZZ_JOBS} --sanitizer ${FUZZ_SANITIZER} ${FUZZ_BUILD_ARGS} $* -- ${FUZZ_TARGET_ARGS} ${FUZZ_ARGS}
 
-fuzz-sourcepos: FUZZ_TARGET_ARGS:=-dict=${ROOT}/fuzz/sourcepos.dict
+fuzz-sourcepos fuzz-commonmark_roundtrip fuzz-commonmark_constructed: FUZZ_TARGET_ARGS:=-dict=${ROOT}/fuzz/sourcepos.dict
 fuzz-quadratic fuzz-build-quadratic: FUZZ_ENV:=${FUZZ_WORK}
 
 fuzz-test:

@@ -1,4 +1,5 @@
-mod cjk;
+pub(crate) mod cjk;
+mod closers;
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -9,7 +10,6 @@ use std::str;
 use std::{mem, ptr};
 
 use memchr_n::{ByteSet, MemchrN};
-use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::Arena;
@@ -24,9 +24,11 @@ use crate::nodes::{
 #[cfg(feature = "attributes")]
 use crate::parser::attributes;
 use crate::parser::inlines::cjk::FlankingCheckHelper;
+use crate::parser::inlines::closers::{Scan, Unclosed};
 use crate::parser::options::{BrokenLinkReference, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex;
+use crate::parser::positions::PositionMap;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{AutolinkType, Cancellation, Options, ResolvedReference, autolink};
@@ -112,7 +114,7 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     column_offset: isize,
     line_offset: usize,
     inline_footnote_depth: usize,
-    flags: HtmlSkipFlags,
+    unclosed_html: UnclosedHtml,
     pub refmap: &'r mut RefMap,
     tables: &'r ByteTables,
     crlf_lines: &'r [usize],
@@ -123,11 +125,11 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     brackets: SmallVec<[Bracket<'a>; 8]>,
     pub backticks: [usize; MAXBACKTICKS + 1],
     pub scanned_for_backticks: bool,
-    no_link_openers: bool,
+    dead_link_openers: usize,
     pub(crate) relaxed_autolink_dead_zone_end: usize,
     pub(crate) autolink_extent: Range<usize>,
-    bracket_closers: Option<FxHashMap<usize, usize>>,
-    latex_math_no_closer_from: [usize; 2],
+    bracket_closers: Option<PositionMap<usize>>,
+    unclosed_latex_math: [Unclosed; 2],
     #[cfg(feature = "attributes")]
     rejected_attribute_openers: attributes::RejectedOpeners,
     #[cfg(feature = "phoenix_heex")]
@@ -138,11 +140,11 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
 }
 
 #[derive(Default)]
-struct HtmlSkipFlags {
-    cdata: bool,
-    declaration: bool,
-    pi: bool,
-    comment: bool,
+struct UnclosedHtml {
+    cdata: Unclosed,
+    declaration: Unclosed,
+    pi: Unclosed,
+    comment: Unclosed,
 }
 
 impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
@@ -169,7 +171,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             column_offset: 0,
             line_offset: 0,
             inline_footnote_depth,
-            flags: HtmlSkipFlags::default(),
+            unclosed_html: UnclosedHtml::default(),
             refmap,
             tables,
             crlf_lines,
@@ -180,11 +182,11 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             brackets: SmallVec::new(),
             backticks: [0; MAXBACKTICKS + 1],
             scanned_for_backticks: false,
-            no_link_openers: true,
+            dead_link_openers: 0,
             relaxed_autolink_dead_zone_end: 0,
             autolink_extent: 0..0,
             bracket_closers: None,
-            latex_math_no_closer_from: [usize::MAX; 2],
+            unclosed_latex_math: [Unclosed::default(); 2],
             #[cfg(feature = "attributes")]
             rejected_attribute_openers: attributes::RejectedOpeners::default(),
             #[cfg(feature = "phoenix_heex")]
@@ -689,64 +691,56 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         // Most comments below are verbatim from cmark upstream.
         let mut matchlen: Option<usize> = None;
 
-        if self.scanner.pos + 2 <= self.input.len() {
-            let b = self.input.as_bytes()[self.scanner.pos];
-            if b == b'!' && !self.flags.comment {
-                let b = self.input.as_bytes()[self.scanner.pos + 1];
+        let pos = self.scanner.pos;
+        let input = self.input.as_str();
+        if pos + 2 <= input.len() {
+            let b = input.as_bytes()[pos];
+            if b == b'!' && !self.unclosed_html.comment.from(pos) {
+                let b = input.as_bytes()[pos + 1];
                 if b == b'-' && self.peek_byte_n(2) == Some(b'-') {
                     if self.peek_byte_n(3) == Some(b'>') {
                         matchlen = Some(4);
                     } else if self.peek_byte_n(3) == Some(b'-') && self.peek_byte_n(4) == Some(b'>')
                     {
                         matchlen = Some(5);
-                    } else if let Some(m) =
-                        scanners::html_comment(&self.input[self.scanner.pos + 1..])
-                    {
-                        matchlen = Some(m + 1);
                     } else {
-                        self.flags.comment = true;
+                        matchlen = self.unclosed_html.comment.closer(pos, || {
+                            scanners::html_comment(&input[pos + 1..])
+                                .map(|m| m + 1)
+                                .into()
+                        });
                     }
                 } else if b == b'[' {
-                    if !self.flags.cdata
-                        && self.scanner.pos + 3 <= self.input.len()
-                        && let Some(m) = scanners::html_cdata(&self.input[self.scanner.pos + 2..])
-                    {
-                        // The regex doesn't require the final "]]>". But if we're not at
-                        // the end of input, it must come after the match. Otherwise,
-                        // disable subsequent scans to avoid quadratic behavior.
-
-                        // Adding 5 to matchlen for prefix "![", suffix "]]>"
-                        if self.scanner.pos + m + 5 > self.input.len() {
-                            self.flags.cdata = true;
-                        } else {
-                            matchlen = Some(m + 5);
-                        }
+                    if pos + 3 <= input.len() {
+                        matchlen = self.unclosed_html.cdata.closer(pos, || {
+                            let Some(m) = scanners::html_cdata(&input[pos + 2..]) else {
+                                return Scan::Unopened;
+                            };
+                            // The regex doesn't require the final "]]>". But if we're not at
+                            // the end of input, it must come after the match. Otherwise,
+                            // report the opener unclosed, so later openers aren't scanned;
+                            // this avoids quadratic behavior.
+                            (pos + m + 5 <= input.len()).then_some(m + 5).into()
+                        });
                     }
-                } else if !self.flags.declaration
-                    && let Some(m) = scanners::html_declaration(&self.input[self.scanner.pos + 1..])
-                {
-                    // Adding 2 to matchlen for prefix "!", suffix ">"
-                    if self.scanner.pos + m + 2 > self.input.len() {
-                        self.flags.declaration = true;
-                    } else {
-                        matchlen = Some(m + 2);
-                    }
+                } else {
+                    matchlen = self.unclosed_html.declaration.closer(pos, || {
+                        let Some(m) = scanners::html_declaration(&input[pos + 1..]) else {
+                            return Scan::Unopened;
+                        };
+                        // Adding 2 to matchlen for prefix "!", suffix ">"
+                        (pos + m + 2 <= input.len()).then_some(m + 2).into()
+                    });
                 }
             } else if b == b'?' {
-                if !self.flags.pi {
+                matchlen = self.unclosed_html.pi.closer(pos, || {
                     // Note that we allow an empty match.
-                    let m =
-                        scanners::html_processing_instruction(&self.input[self.scanner.pos + 1..])
-                            .unwrap_or(0);
+                    let m = scanners::html_processing_instruction(&input[pos + 1..]).unwrap_or(0);
                     // Adding 3 to matchlen fro prefix "?", suffix "?>"
-                    if self.scanner.pos + m + 3 > self.input.len() {
-                        self.flags.pi = true;
-                    } else {
-                        matchlen = Some(m + 3);
-                    }
-                }
+                    (pos + m + 3 <= input.len()).then_some(m + 3).into()
+                });
             } else {
-                matchlen = scanners::html_tag(&self.input[self.scanner.pos..]);
+                matchlen = scanners::html_tag(&input[pos..]);
             }
         }
 
@@ -1019,7 +1013,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
 
             self.append_wikilink_label(inl, component.label, range_start, parent_line_offsets);
             self.adjust_node_newlines(inl, self.scanner.pos - range_start, 0, parent_line_offsets);
-            self.no_link_openers = true;
+            self.dead_link_openers = self.brackets.len();
 
             Some(inl)
         } else {
@@ -1215,7 +1209,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         let closers = self
             .bracket_closers
             .get_or_insert_with(|| match_brackets(&self.input));
-        let Some(&endpos) = closers.get(&(startpos + 1)) else {
+        let Some(&endpos) = closers.get(startpos + 1) else {
             // No matching closing bracket, treat as regular text
             self.scanner.pos = startpos + 1;
             return Some(self.make_inline(NodeValue::Text("^".into()), startpos, startpos));
@@ -1825,9 +1819,12 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             image,
             bracket_after: false,
         });
-        if !image {
-            self.no_link_openers = false;
-        }
+    }
+
+    fn pop_bracket(&mut self) -> Bracket<'a> {
+        let bracket = self.brackets.pop().unwrap();
+        self.dead_link_openers = self.dead_link_openers.min(self.brackets.len());
+        bracket
     }
 
     fn handle_close_bracket(&mut self, parent_line_offsets: &[usize]) -> Option<Node<'a>> {
@@ -1844,8 +1841,8 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
 
         let is_image = last.image;
 
-        if !is_image && self.no_link_openers {
-            self.brackets.pop();
+        if !is_image && self.brackets.len() <= self.dead_link_openers {
+            self.pop_bracket();
             return Some(self.make_inline(
                 NodeValue::Text("]".into()),
                 self.scanner.pos - 1,
@@ -1870,7 +1867,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             }
 
             if !non_blank_found {
-                self.brackets.pop();
+                self.pop_bracket();
                 return Some(self.make_inline(
                     NodeValue::Text("]".into()),
                     self.scanner.pos - 1,
@@ -1997,12 +1994,12 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             }
 
             self.remove_delimiters(last.position);
-            self.brackets.pop();
+            self.pop_bracket();
             self.scanner.pos = initial_pos;
             return None;
         }
 
-        self.brackets.pop();
+        self.pop_bracket();
         self.scanner.pos = initial_pos;
         Some(self.make_inline(
             NodeValue::Text("]".into()),
@@ -2020,7 +2017,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         after_link_text_pos: usize,
         parent_line_offsets: &[usize],
     ) {
-        let last = self.brackets.pop().unwrap();
+        let last = self.pop_bracket();
 
         let nl = NodeLink {
             url,
@@ -2070,12 +2067,13 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         self.process_emphasis(last.position);
 
         if !is_image {
-            self.no_link_openers = true;
+            self.dead_link_openers = self.brackets.len();
         }
     }
 
     pub fn clear_brackets(&mut self) {
         self.brackets.clear();
+        self.dead_link_openers = 0;
     }
 
     ////////////////////
@@ -2217,31 +2215,27 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
     ) -> Option<usize> {
         let bytes = self.input.as_bytes();
         let input = bytes.get(startpos..)?;
-        let matcher = backslash_matcher();
-        let leading_run_end = startpos + input.iter().take_while(|&&b| b == b'\\').count();
-        let no_closer_from =
-            &mut self.latex_math_no_closer_from[usize::from(closing_delimiter == b']')];
-        let known_absent = startpos >= *no_closer_from;
-
-        let mut escaped_until = startpos;
-        for index in matcher.iter(input) {
-            let pos = startpos + index;
-            if known_absent && pos > leading_run_end {
-                return None;
-            }
-            if pos < escaped_until {
-                continue;
-            }
-            if bytes.get(pos + 1) == Some(&closing_delimiter) {
-                return Some(pos);
-            }
-            escaped_until = pos + 2;
+        let leading_run = input.iter().take_while(|&&b| b == b'\\').count();
+        let leading_run_end = startpos + leading_run;
+        if leading_run % 2 == 1 && bytes.get(leading_run_end) == Some(&closing_delimiter) {
+            return Some(leading_run_end - 1);
         }
 
-        if !known_absent {
-            *no_closer_from = leading_run_end;
-        }
-        None
+        let unclosed = &mut self.unclosed_latex_math[usize::from(closing_delimiter == b']')];
+        unclosed.closer(leading_run_end, || {
+            let mut escaped_until = leading_run_end;
+            for index in backslash_matcher().iter(&bytes[leading_run_end..]) {
+                let pos = leading_run_end + index;
+                if pos < escaped_until {
+                    continue;
+                }
+                if bytes.get(pos + 1) == Some(&closing_delimiter) {
+                    return Scan::Closed(pos);
+                }
+                escaped_until = pos + 2;
+            }
+            Scan::Unclosed
+        })
     }
 
     fn get_before_char(&self, pos: usize, walk: &Cell<(usize, usize)>) -> (char, Option<usize>) {
@@ -2269,7 +2263,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                 if (x as usize) < 256 && self.tables.skip[x as usize] {
                     ('\n', None)
                 } else {
-                    (x, Some(before_char_pos))
+                    (read_char(x), Some(before_char_pos))
                 }
             }
             None => ('\n', None),
@@ -2294,7 +2288,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         }
         match self.input[after_char_pos..].chars().next() {
             Some(x) if (x as usize) < 256 && self.tables.skip[x as usize] => '\n',
-            Some(x) => x,
+            Some(x) => read_char(x),
             None => '\n',
         }
     }
@@ -2466,9 +2460,9 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
     }
 }
 
-fn match_brackets(input: &str) -> FxHashMap<usize, usize> {
+fn match_brackets(input: &str) -> PositionMap<usize> {
     let bytes = input.as_bytes();
-    let mut closers = FxHashMap::default();
+    let mut closers = PositionMap::default();
     let mut openers = vec![];
     let mut i = 0;
     while i < bytes.len() {
@@ -2529,6 +2523,10 @@ impl RefMap {
             Some(&entry.reference)
         }
     }
+}
+
+fn read_char(c: char) -> char {
+    if c == '\0' { '\u{fffd}' } else { c }
 }
 
 fn size_with_nul_replaced(s: &str) -> usize {

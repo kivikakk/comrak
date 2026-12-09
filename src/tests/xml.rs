@@ -126,8 +126,17 @@ fn description_item_tight() {
 
 #[test]
 fn escaped_tag() {
-    xml_opts(
-        "~~a~~ and ~b~~\n",
+    let input = "~~a~~ and ~b~~\n";
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.subscript = true;
+
+    let root = parse_document(&arena, input, &options);
+    let mut output = String::new();
+    crate::xml::format_document(root, &options, &mut output).unwrap();
+
+    compare_strs(
+        &output,
         concat!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
             "<!DOCTYPE document SYSTEM \"CommonMark.dtd\">\n",
@@ -140,6 +149,7 @@ fn escaped_tag() {
             "  </paragraph>\n",
             "</document>\n",
         ),
-        |opts| opts.extension.subscript = true,
+        "regular",
+        input,
     );
 }

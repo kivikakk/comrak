@@ -1,3 +1,4 @@
+use ntest::test_case;
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{
@@ -14,6 +15,8 @@ use crate::nodes::Attributes;
 use crate::nodes::NodeShortCode;
 #[cfg(feature = "grid_table")]
 use crate::nodes::{GridTableColumn, GridTableSection, NodeGridTable, NodeGridTableCell};
+#[cfg(feature = "phoenix_heex")]
+use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock};
 
 use super::*;
 
@@ -208,6 +211,64 @@ fn image_title_entity_stays_literal() {
 }
 
 #[test]
+fn image_alt_opening_with_caret_stays_image() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![image(&arena, "b", "", "^a")]);
+
+    let reparsed = reparse(&arena, root, &options, "![\\^a](b)\n");
+
+    assert_kinds(reparsed, &[0], &["image"]);
+    assert_kinds(reparsed, &[0, 0], &["text"]);
+}
+
+#[test]
+fn link_title_stays_title_without_url() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "", "javascript:x", "t")]);
+
+    let reparsed = reparse(&arena, root, &options, "[t](<> \"javascript:x\")\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("", "javascript:x"))),
+    );
+}
+
+#[test]
+fn image_title_stays_title_without_url() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![image(&arena, "", "u", "i")]);
+
+    let reparsed = reparse(&arena, root, &options, "![i](<> \"u\")\n");
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Image(Box::new(NodeLink::new("", "u"))),
+    );
+}
+
+#[test]
+fn link_url_control_characters_stay_in_url() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![link(&arena, "*\u{3}*\u{7f}", "", "t")]);
+
+    let reparsed = reparse(&arena, root, &options, "[t](*%03*%7F)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("*%03*%7F", ""))),
+    );
+}
+
+#[test]
 fn link_title_line_endings_stay_in_title() {
     let arena = Arena::new();
     let options = Options::default();
@@ -317,6 +378,24 @@ fn wikilink_url_matching_title_line_endings_stay_in_url() {
     assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("a\n\n# b".into()));
 }
 
+#[test_case("\t", "t", "[[&#9;|t]]\n")]
+#[test_case(" a\t", "t", "[[&#32;a&#9;|t]]\n")]
+#[test_case(" a", " a", "[[&#32;a|&#32;a]]\n")]
+fn wikilink_url_edge_whitespace_stays_in_url(url: &str, label: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.wikilinks_title_after_pipe = true;
+    let root = document_paragraph(&arena, vec![wikilink(&arena, url, label)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::WikiLink(NodeWikiLink::new(url, false)),
+    );
+}
+
 #[test]
 fn code_block_lone_cr_stays_in_block_quote() {
     let arena = Arena::new();
@@ -424,7 +503,7 @@ fn html_block_lone_cr_stays_in_block_quote() {
         )],
     );
 
-    let reparsed = reparse(&arena, root, &options, "> \n> \n> <div>\n> \n> # x\n");
+    let reparsed = reparse(&arena, root, &options, "> <div>\n> \n> # x\n");
 
     assert_kinds(reparsed, &[], &["block_quote"]);
     assert_kinds(reparsed, &[0], &["html_block", "heading"]);
@@ -463,6 +542,619 @@ fn math_block_lone_cr_stays_in_block_quote() {
     assert_block_literal(reparsed, &[0, 0], "x\n<script>alert(1)</script>\n");
 }
 
+#[test_case("    a", "&#32;   a\n")]
+#[test_case(" - a", "&#32;- a\n")]
+#[test_case("\ta", "&#9;a\n")]
+#[test_case("a  ", "a &#32;\n")]
+#[test_case(" ", "&#32;\n")]
+fn text_edge_whitespace_stays_in_paragraph(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![text(&arena, literal)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Text(literal.to_string().into()),
+    );
+}
+
+#[test]
+fn text_whitespace_around_line_break_stays_in_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a  "),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, " -"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a &#32;\n&#32;-\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+    assert_node_eq(reparsed, &[0, 0], &NodeValue::Text("a  ".into()));
+    assert_node_eq(reparsed, &[0, 2], &NodeValue::Text(" -".into()));
+}
+
+fn emph<'a>(arena: &'a Arena<'a>, children: Vec<Node<'a>>) -> Node<'a> {
+    tree(arena, NodeValue::Emph(NodeEmph {}), children)
+}
+
+fn strong<'a>(arena: &'a Arena<'a>, children: Vec<Node<'a>>) -> Node<'a> {
+    tree(arena, NodeValue::Strong(Default::default()), children)
+}
+
+#[test]
+fn empty_emphasis_is_left_out() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            strong(&arena, vec![text(&arena, "")]),
+            emph(&arena, vec![]),
+            strong(&arena, vec![emph(&arena, vec![text(&arena, "")])]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "");
+
+    assert_kinds(reparsed, &[], &[]);
+}
+
+#[test]
+fn inline_html_after_line_break_in_nested_emphasis_stays_inline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            emph(
+                &arena,
+                vec![
+                    strong(
+                        &arena,
+                        vec![node(&arena, NodeValue::LineBreak), text(&arena, "")],
+                    ),
+                    html_inline(&arena, "<??>"),
+                    text(&arena, "b"),
+                ],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#97;*\\\n    <??>b*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test_case("t\n: a\n\n- \n", "&#32;\n: a\n\n- \n", "description_list,list")]
+#[test_case("t\n:\n\n- \n", "&#32;\n: \n- \n", "description_list,list")]
+#[test_case(
+    "t\n\n: <?\n\na\n",
+    "&#32;\n\n: <?\n  \na\n",
+    "description_list,paragraph"
+)]
+#[test_case(
+    "u\n: b\n\nt\n: a\n: c\n",
+    "u\n: b\n\n&#32;\n: a\n: c\n",
+    "description_list"
+)]
+fn description_details_without_term_keep_their_item(source: &str, cm: &str, kinds: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    let root = parse_document(&arena, source, &options);
+    let term = root
+        .descendants()
+        .find(|node| matches!(node.data().value, NodeValue::Text(ref text) if text == "t"))
+        .unwrap();
+    term.data_mut().value = NodeValue::Text("".into());
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &kinds.split(',').collect::<Vec<_>>());
+}
+
+#[test]
+fn code_block_after_description_list_past_empty_paragraph_stays_code() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    let root = parse_document(&arena, "a\n: b\n\nt\n\n    **c*\n", &options);
+    let gap = root
+        .descendants()
+        .find(|node| matches!(node.data().value, NodeValue::Text(ref text) if text == "t"))
+        .unwrap();
+    gap.data_mut().value = NodeValue::Text("".into());
+
+    let reparsed = reparse(&arena, root, &options, "a\n: b\n\n```\n**c*\n```\n");
+
+    assert_kinds(reparsed, &[], &["description_list", "code_block"]);
+}
+
+#[test]
+fn description_term_of_lone_tag_stays_term() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.description_lists = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, "t<v>\n: a\n", &options);
+    let term = root
+        .descendants()
+        .find(|node| matches!(node.data().value, NodeValue::Text(ref text) if text == "t"))
+        .unwrap();
+    term.data_mut().value = NodeValue::Text("".into());
+
+    let reparsed = reparse(&arena, root, &options, "\\<v\\>\n: a\n");
+
+    assert_kinds(reparsed, &[], &["description_list"]);
+}
+
+#[test_case("g^g^g@.A", "gg[g\\@.A](mailto:g@.A)\n")]
+#[test_case("^a^[b](c)", "a[b](c)\n")]
+#[test_case("^a^ [b](c)", "^a^ [b](c)\n")]
+#[test_case("^^a^^[b](c)", "a[b](c)\n")]
+#[test_case("^^a^ d^[b](c)", "\\^^a^ d\\^[b](c)\n")]
+fn superscript_beside_link_never_notes_inline(source: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.superscript = true;
+    options.extension.autolink = true;
+    let root = parse_document(&arena, source, &options);
+    options.extension.inline_footnotes = true;
+    options.extension.footnotes = true;
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert!(
+        reparsed
+            .descendants()
+            .all(|node| !matches!(node.data().value, NodeValue::FootnoteReference(..)))
+    );
+}
+
+#[test]
+fn emphasis_never_reads_back_as_underline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.underline = true;
+    let source = "*********\u{6}*\u{2}* \u{2}*\n\u{6}*N* \u{2}*\n\u{6}*N*\u{6}*N";
+    let root = parse_document(&arena, source, &options);
+    let mut output = String::new();
+    cm::format_document(root, &options, &mut output).unwrap();
+
+    let reparsed = parse_document(&arena, &output, &options);
+
+    assert!(
+        reparsed
+            .descendants()
+            .all(|node| !matches!(node.data().value, NodeValue::Underline))
+    );
+}
+
+#[test]
+fn emphasis_around_empty_text_keeps_nesting() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                text(&arena, ""),
+                emph(&arena, vec![text(&arena, "a")]),
+                text(&arena, ""),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*_a_*\n");
+
+    assert_kinds(reparsed, &[0], &["emph"]);
+    assert_kinds(reparsed, &[0, 0], &["emph"]);
+}
+
+#[test]
+fn emphasis_edge_soft_breaks_stay_in_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                text(&arena, ""),
+                node(&arena, NodeValue::SoftBreak),
+                text(&arena, "a"),
+                node(&arena, NodeValue::SoftBreak),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a&#10;*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("\na\n".into()));
+}
+
+#[test]
+fn heading_of_line_breaks_alone_is_not_a_thematic_break() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Heading(NodeHeading::new(2)),
+            vec![text(&arena, ""), node(&arena, NodeValue::SoftBreak)],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "## \n");
+
+    assert_kinds(reparsed, &[], &["heading"]);
+}
+
+fn html_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
+    node(arena, NodeValue::HtmlInline(literal.to_string()))
+}
+
+#[test]
+fn html_inline_after_line_break_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            html_inline(&arena, "<!-- b -->"),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n    <!-- b -->c\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["text", "softbreak", "html_inline", "text"],
+    );
+}
+
+#[test]
+fn html_inline_after_line_break_stays_in_paragraph_in_list_item() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = parse_document(&arena, "- a\n      <?b?>c\n", &options);
+
+    let reparsed = reparse(&arena, root, &options, "- a\n      <?b?>c\n");
+
+    assert_kinds(
+        reparsed,
+        &[0, 0, 0],
+        &["text", "softbreak", "html_inline", "text"],
+    );
+}
+
+#[test]
+fn html_inline_after_line_break_opening_emphasis_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            emph(
+                &arena,
+                vec![
+                    node(&arena, NodeValue::LineBreak),
+                    html_inline(&arena, "<?b?>"),
+                    text(&arena, "c"),
+                ],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#97;*\\\n    <?b?>c*\n");
+
+    assert_kinds(reparsed, &[0], &["text", "emph"]);
+    assert_kinds(reparsed, &[0, 1], &["linebreak", "html_inline", "text"]);
+}
+
+#[test]
+fn html_inline_after_emphasis_of_line_break_alone_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            emph(&arena, vec![node(&arena, NodeValue::SoftBreak)]),
+            html_inline(&arena, "<?b?>"),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<?b?\\>c\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn strikethrough_of_empty_text_is_not_a_code_fence() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            NodeValue::Strikethrough(crate::nodes::NodeStrikethrough::default()),
+            vec![text(&arena, "")],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "");
+
+    assert_kinds(reparsed, &[], &[]);
+}
+
+#[test_case(":-", "a\n\\:-\n")]
+#[test_case("-|-", "a\n\\-|-\n")]
+#[test_case("|-", "a\n\\|-\n")]
+fn text_line_of_table_delimiters_stays_in_paragraph(line: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, line),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
+
+#[test_case("a www.b.cc", "a www\\.b.cc\n")]
+#[test_case("a http://b.cc", "a http\\://b.cc\n")]
+#[test_case("a c@b.cc", "a c\\@b.cc\n")]
+fn text_reading_as_extended_autolink_stays_text(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.autolink = true;
+    let root = document_paragraph(&arena, vec![text(&arena, literal)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test_case("||a||", "\\|\\|a\\|\\|\n")]
+#[test_case("a ==b== c", "a \\=\\=b\\=\\= c\n")]
+#[test_case("a ++b++ c", "a \\+\\+b\\+\\+ c\n")]
+fn text_reading_as_delimited_span_stays_text(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.spoiler = true;
+    options.extension.highlight = true;
+    options.extension.insert = true;
+    let root = document_paragraph(&arena, vec![text(&arena, literal)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn subscript_beside_strikethrough_delimiters_is_not_a_code_fence() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    options.extension.subscript = true;
+    let strikethrough = || NodeValue::Strikethrough(crate::nodes::NodeStrikethrough::default());
+    let subscript = |literal| tree(&arena, NodeValue::Subscript, vec![text(&arena, literal)]);
+    let root = document_paragraph(
+        &arena,
+        vec![
+            tree(
+                &arena,
+                strikethrough(),
+                vec![subscript("a"), text(&arena, "b"), subscript("c")],
+            ),
+            subscript("d"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "~~abc~~d\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn strikethrough_opening_strikethrough_is_not_a_code_fence() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    let strikethrough = || NodeValue::Strikethrough(crate::nodes::NodeStrikethrough::default());
+    let root = document_paragraph(
+        &arena,
+        vec![tree(
+            &arena,
+            strikethrough(),
+            vec![
+                tree(&arena, strikethrough(), vec![text(&arena, "a")]),
+                text(&arena, "b"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "~~ab~~\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["strikethrough"]);
+}
+
+#[test]
+fn html_inline_tag_after_line_break_is_not_indented() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            html_inline(&arena, "<b>"),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n<b>c\n");
+
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["text", "softbreak", "html_inline", "text"],
+    );
+}
+
+#[test]
+fn html_inline_line_endings_stay_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            html_inline(&arena, "<!--\n>\r\n- b\rc\n=-->"),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "a<!--\n    >\n    - b\nc\n    =-->\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 1],
+        &NodeValue::HtmlInline("<!--\n>\n- b\nc\n=-->".to_string()),
+    );
+}
+
+#[test]
+fn html_inline_opening_block_becomes_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![html_inline(&arena, "<p>"), text(&arena, "<script>")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<p\\>\\<script\\>\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_after_empty_text_opening_block_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, ""),
+            html_inline(&arena, "<?"),
+            text(&arena, "a"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<?a\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_tag_alone_on_first_line_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            html_inline(&arena, "<a>"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<a\\>\nb\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
+
+#[test]
+fn html_inline_tag_over_lines_opening_paragraph_is_kept() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let input = "<a\nb>\nc\n";
+    let root = parse_document(&arena, input, &options);
+
+    let reparsed = reparse(&arena, root, &options, input);
+
+    assert_kinds(reparsed, &[0], &["html_inline", "softbreak", "text"]);
+}
+
+#[test]
+fn html_inline_after_leading_line_break_opening_block_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            node(&arena, NodeValue::SoftBreak),
+            html_inline(&arena, "<!-- a -->"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<\\!-- a --\\>\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_tag_opening_paragraph_is_kept() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![html_inline(&arena, "<a>"), text(&arena, "b")]);
+
+    let reparsed = reparse(&arena, root, &options, "<a>b\n");
+
+    assert_kinds(reparsed, &[0], &["html_inline", "text"]);
+}
+
 #[test]
 fn empty_code_span_renders() {
     let arena = Arena::new();
@@ -496,6 +1188,25 @@ fn empty_code_math_renders() {
     let reparsed = reparse(&arena, root, &options, "$`  `$\n");
 
     assert_kinds(reparsed, &[0], &["math"]);
+}
+
+#[test]
+fn dollar_math_before_digit_past_empty_text_stays_math() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            node(&arena, NodeValue::Math(NodeMath::new("*~*", false))),
+            text(&arena, ""),
+            text(&arena, "0"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "$*~*$&#48;\n");
+
+    assert_kinds(reparsed, &[0], &["math", "text"]);
 }
 
 #[test]
@@ -561,6 +1272,29 @@ fn code_span_edge_line_endings_keep_padding() {
             literal: " - x ".into(),
         }),
     );
+}
+
+#[test]
+fn wrapped_line_after_adjacent_soft_breaks_ends_without_hard_break() {
+    let mut options = Options::default();
+    options.render.width = 10;
+    let arena = Arena::new();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "aaaa bbbb"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, ""),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, ""),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "cccc"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "aaaa bbbb\ncccc\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
 }
 
 #[test]
@@ -982,6 +1716,142 @@ fn footnote_name_with_spanning_characters_is_escaped() {
 }
 
 #[test]
+fn footnote_name_with_whitespace_stays_footnote() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = " a b\tc";
+    let root = footnote_document(&arena, vec![footnote_reference(&arena, name)], name);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^\u{a0}a\u{a0}b\u{a0}c]\n\n[^\u{a0}a\u{a0}b\u{a0}c]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[], &["paragraph", "footnote_definition"]);
+    assert_footnote_reference(reparsed, &[0, 0], " a b c");
+}
+
+#[test]
+fn footnote_name_opening_a_span_is_escaped_before_its_closer() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let name = "a<?b`c";
+    let root = footnote_document(
+        &arena,
+        vec![
+            footnote_reference(&arena, name),
+            tree(
+                &arena,
+                NodeValue::Emph(Default::default()),
+                vec![text(&arena, "` ?>")],
+            ),
+        ],
+        name,
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[^a\\<?b\\`c]*\\` ?\\>*\n\n[^a\\<?b\\`c]:\n    d\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["footnote_reference", "emph"]);
+}
+
+#[test]
+fn unnamed_footnote_definition_stays_out_of_open_html_block() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(
+                &arena,
+                NodeValue::HtmlBlock(NodeHtmlBlock {
+                    block_type: 3,
+                    literal: "  <?\n>".to_string(),
+                }),
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new("")),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "  <?\n>\n?>\n\nd\n");
+
+    assert_kinds(reparsed, &[], &["html_block", "paragraph"]);
+}
+
+#[test]
+fn unnamed_footnote_definition_ending_in_open_html_block_follows_named_definitions() {
+    let arena = Arena::new();
+    let options = footnotes_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![footnote_reference(&arena, "a")],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new("")),
+                vec![
+                    node(
+                        &arena,
+                        NodeValue::HtmlBlock(NodeHtmlBlock {
+                            block_type: 4,
+                            literal: "<!X\n".to_string(),
+                        }),
+                    ),
+                    node(&arena, NodeValue::Paragraph),
+                ],
+            ),
+            tree(
+                &arena,
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition::new("a")),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "d")])],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "[^a]\n\n[^a]:\n    d\n\n<!X\n");
+
+    assert_kinds(
+        reparsed,
+        &[],
+        &["paragraph", "html_block", "footnote_definition"],
+    );
+}
+
+#[test]
+fn footnote_name_with_bracket_is_text_under_latex_math() {
+    let arena = Arena::new();
+    let mut options = footnotes_options();
+    options.extension.math_latex = true;
+    let name = "a[b";
+    let root = footnote_document(
+        &arena,
+        vec![footnote_reference(&arena, name), text(&arena, "]")],
+        name,
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#91;^a&#91;b\\]\\]\n\nd\n");
+
+    assert_kinds(reparsed, &[], &["paragraph", "paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
 fn footnote_name_with_paired_backticks_is_kept() {
     let arena = Arena::new();
     let options = footnotes_options();
@@ -1346,6 +2216,54 @@ fn multiline_comment_kept_when_it_reads_back() {
     );
 }
 
+#[test_case("-", "%%\na\n%%\\-\n")]
+#[test_case("1. b", "%%\na\n%%1\\. b\n")]
+#[test_case("=", "%%\na\n%%\\=\n")]
+fn paragraph_glued_to_multiline_comment_stays_paragraph(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let options = comments_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(
+                &arena,
+                NodeValue::MultilineComment(NodeCommentBlock::new("\na\n")),
+            ),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, literal)]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["comment", "paragraph"]);
+}
+
+#[test]
+fn spaces_before_omitted_inline_comment_never_break_the_line() {
+    let arena = Arena::new();
+    let options = comments_options();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "b  "),
+            node(&arena, NodeValue::CommentInline(NodeComment::new("\n"))),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\nb &#32;\nc\n");
+
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["text", "softbreak", "text", "softbreak", "text"],
+    );
+}
+
 #[test]
 fn multiline_comment_omitted_when_it_cannot_read_back() {
     let options = comments_options();
@@ -1476,6 +2394,38 @@ fn callout_header_kept_when_it_reads_back() {
     assert_kinds(reparsed, &[], &["callout"]);
     assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
     assert_node_eq(reparsed, &[0], &NodeValue::Callout(Box::new(callout)));
+}
+
+#[test]
+fn callout_title_opening_with_inline_html_stays_a_paragraph() {
+    let arena = Arena::new();
+    let options = callouts_options();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Callout(Box::new(NodeCallout::new("note", None, CalloutFold::None))),
+            vec![tree(
+                &arena,
+                NodeValue::CalloutTitle,
+                vec![tree(
+                    &arena,
+                    NodeValue::Paragraph,
+                    vec![
+                        node(&arena, NodeValue::HtmlInline("<div>".into())),
+                        text(&arena, "b"),
+                    ],
+                )],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "> [!note] \\<div\\>b\n");
+
+    assert_kinds(reparsed, &[0], &["callout_title"]);
+    assert_kinds(reparsed, &[0, 0], &["paragraph"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
 }
 
 #[test]
@@ -1931,7 +2881,7 @@ fn shortcode_becomes_emoji_text_when_disabled() {
 }
 
 #[test]
-fn escaped_tag_kept_when_known() {
+fn escaped_tag_becomes_text_when_known() {
     let arena = Arena::new();
     let mut options = Options::default();
     options.extension.spoiler = true;
@@ -1944,9 +2894,9 @@ fn escaped_tag_kept_when_known() {
         )],
     );
 
-    let reparsed = reparse(&arena, root, &options, "|a|\n");
+    let reparsed = reparse(&arena, root, &options, "\\|a\\|\n");
 
-    assert_node_eq(reparsed, &[0, 0], &NodeValue::EscapedTag("|"));
+    assert_kinds(reparsed, &[0], &["text"]);
 }
 
 #[test]
@@ -2151,6 +3101,198 @@ fn text_brace_escaped_with_heex() {
     assert_kinds(reparsed, &[0], &["text"]);
 }
 
+#[cfg(feature = "phoenix_heex")]
+#[test_case("<K\n", "<K\n</K>\n\nb\n")]
+#[test_case("<K>\n<K>\n", "<K>\n<K>\n</K>\n</K>\n\nb\n")]
+#[test_case("<K>\n</K>\n", "<K>\n</K>\n\nb\n")]
+#[test_case("{x\n", "{x\n}\n\nb\n")]
+#[test_case("<%= x\n", "<%= x\n%>\n\nb\n")]
+#[test_case("<%# x\n", "<%# x\n%>\n\nb\n")]
+#[test_case("<%!-- x\n", "<%!-- x\n--%>\n\nb\n")]
+fn open_heex_block_closes_before_following_block(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let kind = match literal {
+        _ if literal.starts_with('{') => HeexNode::Expression,
+        _ if literal.starts_with("<%!--") => HeexNode::MultilineComment,
+        _ if literal.starts_with("<%#") => HeexNode::Comment,
+        _ if literal.starts_with("<%") => HeexNode::Directive,
+        _ => HeexNode::Tag("K".to_string()),
+    };
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            node(
+                &arena,
+                NodeValue::HeexBlock(Box::new(NodeHeexBlock::new(literal, kind))),
+            ),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "b")]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["heex_block", "paragraph"]);
+}
+
+fn nested_subscript_after_break<'a>(arena: &'a Arena<'a>, markup: Node<'a>) -> Node<'a> {
+    document_paragraph(
+        arena,
+        vec![tree(
+            arena,
+            NodeValue::Subscript,
+            vec![
+                text(arena, "a"),
+                node(arena, NodeValue::SoftBreak),
+                tree(arena, NodeValue::Subscript, vec![markup, text(arena, "b")]),
+                text(arena, ""),
+            ],
+        )],
+    )
+}
+
+#[test]
+fn html_inline_opening_line_in_unwritten_subscript_stays_in_paragraph() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.subscript = true;
+    options.render.r#unsafe = true;
+    let markup = node(&arena, NodeValue::HtmlInline("<div>".to_string()));
+    let root = nested_subscript_after_break(&arena, markup);
+
+    let reparsed = reparse(&arena, root, &options, "~a\n    <div>b~\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn tag_ending_unwritten_superscript_before_link_stays_inline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.superscript = true;
+    options.extension.footnotes = true;
+    options.extension.inline_footnotes = true;
+    options.render.r#unsafe = true;
+    let markup = node(&arena, NodeValue::HtmlInline("</a >".to_string()));
+    let root = document_paragraph(
+        &arena,
+        vec![
+            tree(&arena, NodeValue::Superscript, vec![markup]),
+            link(&arena, "c", "", "b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "</a >[b](c)\n");
+
+    assert_kinds(reparsed, &[0], &["html_inline", "link"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn heex_inline_opening_line_in_unwritten_subscript_stays_in_paragraph() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.subscript = true;
+    options.extension.phoenix_heex = true;
+    let root = nested_subscript_after_break(&arena, heex_inline(&arena, "<K>"));
+
+    let reparsed = reparse(&arena, root, &options, "~a\n    <K>b~\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+fn heex_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
+    node(arena, NodeValue::HeexInline(literal.to_string()))
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test_case("<K>", "\\<K\\>b\n")]
+#[test_case("{x}", "\\{x}b\n")]
+#[test_case("<%= x %>", "\\<%= x %\\>b\n")]
+fn heex_inline_opening_paragraph_stays_out_of_block(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let root = document_paragraph(
+        &arena,
+        vec![heex_inline(&arena, literal), text(&arena, "b")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn html_inline_opening_paragraph_stays_out_of_heex_block() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.render.r#unsafe = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            node(&arena, NodeValue::HtmlInline("<L b={>".to_string())),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<L b=\\{\\>c\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn heex_closing_tag_alone_on_opening_line_stays_out_of_html_block() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            heex_inline(&arena, "</S>"),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\</S\\>\nc\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn heex_tag_closed_before_text_on_opening_line_stays_inline() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            heex_inline(&arena, "<K>"),
+            text(&arena, "b"),
+            heex_inline(&arena, "</K>"),
+            text(&arena, " c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "<K>b</K> c\n");
+
+    assert_kinds(
+        reparsed,
+        &[0],
+        &["heex_inline", "text", "heex_inline", "text"],
+    );
+}
+
 fn one_cell_table<'a>(arena: &'a Arena<'a>, cell: Vec<Node<'a>>) -> Node<'a> {
     tree(
         arena,
@@ -2165,6 +3307,86 @@ fn one_cell_table<'a>(arena: &'a Arena<'a>, cell: Vec<Node<'a>>) -> Node<'a> {
             )],
         )],
     )
+}
+
+#[test]
+fn table_cell_text_reading_as_spoiler_stays_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.spoiler = true;
+    let root = one_cell_table(&arena, vec![text(&arena, "||a||")]);
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "| &#124;&#124;a&#124;&#124; |\n| --- |\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0], &["table_cell"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
+}
+
+#[test_case("a\\|b", "| `a\\\\\\|b` |\n| --- |\n")]
+#[test_case("a\\\\|b", "| `a\\\\\\|b` |\n| --- |\n")]
+#[test_case("||[||\\|", "| `\\|\\|[\\|\\|\\\\\\|` |\n| --- |\n")]
+fn table_cell_code_with_backslash_before_pipe_stays_code(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.spoiler = true;
+    let root = one_cell_table(
+        &arena,
+        vec![node(&arena, NodeValue::Code(NodeCode::new(literal)))],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0, 0], &["table_cell"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["code"]);
+}
+
+#[test]
+fn paragraph_text_above_table_reading_as_spoiler_stays_text() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.table = true;
+    options.extension.spoiler = true;
+    let table = one_cell_table(&arena, vec![text(&arena, "b")])
+        .first_child()
+        .unwrap();
+    table.detach();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::List(NodeList {
+                tight: true,
+                bullet_char: b'-',
+                ..Default::default()
+            }),
+            vec![tree(
+                &arena,
+                NodeValue::Item(NodeList::default()),
+                vec![
+                    tree(&arena, NodeValue::Paragraph, vec![text(&arena, "||a||")]),
+                    table,
+                ],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "- &#124;&#124;a&#124;&#124;\n  | b |\n  | --- |\n",
+    );
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "table"]);
+    assert_kinds(reparsed, &[0, 0, 0], &["text"]);
 }
 
 #[test]
@@ -2678,4 +3900,941 @@ fn lazy_continuation_ends_before_setext_underline() {
     let reparsed = reparse(&arena, root, &options, &format!("{prefix}a\n{prefix}===\n"));
 
     assert_kinds(reparsed, &vec![0; depth], &["heading"]);
+}
+
+#[test]
+fn empty_item_after_paragraph_stays_list() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let list = NodeList::bullet(b'-', true);
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::List(list.clone()),
+            vec![tree(
+                &arena,
+                NodeValue::Item(list.clone()),
+                vec![
+                    tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+                    tree(
+                        &arena,
+                        NodeValue::List(list.clone()),
+                        vec![tree(
+                            &arena,
+                            NodeValue::Item(list),
+                            vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")])],
+                        )],
+                    ),
+                ],
+            )],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- a\n  \n  - \n");
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
+}
+
+#[test]
+fn emphasis_with_text_after_soft_break_is_written() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            emph(
+                &arena,
+                vec![
+                    text(&arena, "b"),
+                    node(&arena, NodeValue::SoftBreak),
+                    text(&arena, "c"),
+                ],
+            ),
+            text(&arena, " d"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a*b\nc* d\n");
+
+    assert_kinds(reparsed, &[0], &["text", "emph", "text"]);
+}
+
+#[test]
+fn soft_break_after_empty_emphasis_stays_in_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                emph(&arena, vec![text(&arena, "")]),
+                node(&arena, NodeValue::SoftBreak),
+                text(&arena, "a"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph"]);
+    assert_node_eq(reparsed, &[0, 0, 0], &NodeValue::Text("\na".into()));
+}
+
+#[test]
+fn text_whitespace_after_empty_emphasis_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            emph(&arena, vec![text(&arena, "")]),
+            text(&arena, "    a"),
+            strong(&arena, vec![]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#32;   a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_node_eq(reparsed, &[0, 0], &NodeValue::Text("    a".into()));
+}
+
+fn bullets<'a>(arena: &'a Arena<'a>, depth: usize, content: Vec<Node<'a>>) -> Node<'a> {
+    let list = NodeList::bullet(b'-', true);
+    (0..depth)
+        .fold(content, |children, _| {
+            vec![tree(
+                arena,
+                NodeValue::List(list.clone()),
+                vec![tree(arena, NodeValue::Item(list.clone()), children)],
+            )]
+        })
+        .remove(0)
+}
+
+#[test]
+fn nested_items_of_empty_text_stay_lists() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let empty = tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]);
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(&arena, 3, vec![empty])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- - \n    - \n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["list"]);
+    assert_kinds(reparsed, &[0, 0, 0, 0], &["list"]);
+}
+
+#[test]
+fn nested_items_opening_with_empty_paragraph_stay_lists() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.r#unsafe = true;
+    let empty = tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]);
+    let html = node(&arena, NodeValue::HtmlBlock(NodeHtmlBlock::new("<?\n")));
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(&arena, 3, vec![empty, html])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- - \n    - \n      <?\n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["list"]);
+    assert_kinds(reparsed, &[0, 0, 0, 0], &["list"]);
+}
+
+#[test]
+fn nested_empty_items_after_paragraph_stay_lists() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(
+            &arena,
+            1,
+            vec![
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+                bullets(&arena, 3, vec![]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- a\n  - - \n      - \n");
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
+    assert_kinds(reparsed, &[0, 0, 1, 0], &["list"]);
+}
+
+#[test]
+fn link_holding_link_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let outer = link(&arena, "c", "[](d)", "a");
+    outer.append(link(&arena, "e", "", "b"));
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "\\[a[b](e)\\](c \"\\[\\](d)\")\n");
+
+    assert_kinds(reparsed, &[0], &["text", "link", "text"]);
+    assert_node_eq(reparsed, &[0, 2], &NodeValue::Text("](c \"[](d)\")".into()));
+}
+
+#[test]
+fn link_holding_link_never_opens_latex_math() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    let inner = link(&arena, "g", "", "a");
+    let outer = tree(
+        &arena,
+        NodeValue::Link(Box::new(NodeLink::new("", ""))),
+        vec![inner],
+    );
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "&#91;[a](g)\\]()\n");
+
+    assert_kinds(reparsed, &[0], &["text", "link", "text"]);
+}
+
+#[test]
+fn link_holding_link_in_image_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let inner = image(&arena, "c", "", "");
+    inner.append(link(&arena, "d", "", "a"));
+    let outer = link(&arena, "e", "", "");
+    outer.append(inner);
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "\\[![[a](d)](c)\\](e)\n");
+
+    assert_kinds(reparsed, &[0], &["text", "image", "text"]);
+    assert_kinds(reparsed, &[0, 1], &["link"]);
+}
+
+#[test]
+fn link_holding_autolink_stays_link() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let outer = link(&arena, "c", "", "a");
+    outer.append(link(&arena, "http://b", "", "http://b"));
+    let root = document_paragraph(&arena, vec![outer]);
+
+    let reparsed = reparse(&arena, root, &options, "[a<http://b>](c)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+    assert_kinds(reparsed, &[0, 0], &["text", "link"]);
+}
+
+#[test_case("?@b", "[?@b](mailto:?@b)\n")]
+#[test_case("!a@b", "[\\!a@b](mailto:!a@b)\n")]
+#[test_case("a@b", "<a@b>\n")]
+fn autolink_opening_paragraph_stays_link(address: &str, cm: &str) {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, ""),
+            link(&arena, &format!("mailto:{address}"), "", address),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["link"]);
+}
+
+#[test]
+fn autolink_after_line_break_stays_link() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a"),
+            node(&arena, NodeValue::SoftBreak),
+            link(&arena, "mailto:?@b", "", "?@b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n    <?@b>\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "link"]);
+}
+
+#[test]
+fn html_inline_tag_alone_in_paragraph_is_kept() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![html_inline(&arena, "<a>")]);
+
+    let reparsed = reparse(&arena, root, &options, "<a>\n");
+
+    assert_kinds(reparsed, &[], &["html_block"]);
+}
+
+#[test]
+fn html_inline_tag_alone_in_setext_heading_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Heading(NodeHeading::new(2)),
+            vec![
+                node(&arena, NodeValue::SoftBreak),
+                html_inline(&arena, "<a>"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<a\\>\n---\n");
+
+    assert_kinds(reparsed, &[], &["heading"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn html_inline_tag_alone_before_tight_sibling_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(
+            &arena,
+            1,
+            vec![
+                tree(
+                    &arena,
+                    NodeValue::Paragraph,
+                    vec![html_inline(&arena, "<a>")],
+                ),
+                bullets(
+                    &arena,
+                    1,
+                    vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "b")])],
+                ),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- \\<a\\>\n  - b\n");
+
+    assert_kinds(reparsed, &[0, 0], &["paragraph", "list"]);
+}
+
+#[test]
+fn adjoining_code_spans_stay_apart() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let code = |literal: &str| node(&arena, NodeValue::Code(NodeCode::new(literal)));
+    let root = document_paragraph(&arena, vec![code("a"), text(&arena, ""), code("b`c")]);
+
+    let reparsed = reparse(&arena, root, &options, "`a`<!-- end code -->``b`c``\n");
+
+    assert_kinds(reparsed, &[0], &["code", "html_inline", "code"]);
+}
+
+#[test]
+fn html_inline_block_tag_ending_first_line_becomes_text() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![html_inline(&arena, "<oL\nb>"), text(&arena, "c")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\<oL&#10;b\\>c\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn soft_break_in_empty_emphasis_stays_in_outer_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let breaks = || strong(&arena, vec![node(&arena, NodeValue::SoftBreak)]);
+    let root = document_paragraph(
+        &arena,
+        vec![emph(&arena, vec![breaks(), text(&arena, "a"), breaks()])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a&#10;*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph"]);
+}
+
+#[test]
+fn line_break_ending_emphasis_stays_in_emphasis() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            emph(
+                &arena,
+                vec![text(&arena, "a"), node(&arena, NodeValue::LineBreak)],
+            ),
+            text(&arena, " b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*a&#10;* b\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+    assert_kinds(reparsed, &[0], &["emph", "text"]);
+}
+
+#[test]
+fn code_block_after_list_and_empty_paragraph_stays_code_block() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            bullets(
+                &arena,
+                1,
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")])],
+            ),
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]),
+            node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                    fenced: false,
+                    literal: "b\n-\n".into(),
+                    ..NodeCodeBlock::default()
+                })),
+            ),
+        ],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "- a\n\n<!-- end list -->\n\n    b\n    -\n",
+    );
+
+    assert_kinds(reparsed, &[], &["list", "html_block", "code_block"]);
+}
+
+#[test]
+fn soft_breaks_opening_paragraph_are_left_out() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let paragraph = tree(
+        &arena,
+        NodeValue::Paragraph,
+        vec![
+            text(&arena, ""),
+            strong(&arena, vec![node(&arena, NodeValue::SoftBreak)]),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "="),
+        ],
+    );
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(&arena, 3, vec![paragraph])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- - - \\=\n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0, 0, 0, 0, 0], &["paragraph"]);
+}
+
+#[test]
+fn nested_items_after_empty_paragraph_stay_lists() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![bullets(
+            &arena,
+            1,
+            vec![
+                tree(&arena, NodeValue::Paragraph, vec![text(&arena, "")]),
+                bullets(&arena, 2, vec![]),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "- \n  - - \n");
+
+    assert_kinds(reparsed, &[], &["list"]);
+    assert_kinds(reparsed, &[0, 0], &["list"]);
+}
+
+#[test]
+fn line_breaks_alone_in_paragraph_write_nothing() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+            tree(
+                &arena,
+                NodeValue::Paragraph,
+                vec![
+                    node(&arena, NodeValue::LineBreak),
+                    emph(&arena, vec![node(&arena, NodeValue::LineBreak)]),
+                    node(&arena, NodeValue::SoftBreak),
+                ],
+            ),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn code_block_info_opening_with_fence_character_stays_info() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![node(
+            &arena,
+            NodeValue::CodeBlock(Box::new(NodeCodeBlock::fenced("~`", "~~~~\n> a\n"))),
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "~~~~~ ~`\n~~~~\n> a\n~~~~~\n");
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+    assert_block_literal(reparsed, &[0], "~~~~\n> a\n");
+}
+
+#[test]
+fn link_title_ending_in_backslash_stays_title() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "b", "c\\\\", "a"), link(&arena, "e", "f", "d")],
+    );
+
+    let reparsed = reparse(
+        &arena,
+        root,
+        &options,
+        "[a](b \"c\\\\&#92;\")[d](e \"f\")\n",
+    );
+
+    assert_kinds(reparsed, &[0], &["link", "link"]);
+    assert_node_eq(
+        reparsed,
+        &[0, 0],
+        &NodeValue::Link(Box::new(NodeLink::new("b", "c\\\\"))),
+    );
+}
+
+#[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
+#[test_case("{m=n}", "[a](b)\\{m=n}\n", "text")]
+#[test_case("{.c}", "[a](b)\\{.c}\n", "text")]
+#[test_case("{m n}", "[a](b){m n}\n", "heex_inline")]
+fn heex_expression_after_link_does_not_read_as_its_attributes(
+    literal: &str,
+    commonmark: &str,
+    kind: &str,
+) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.extension.link_attributes = true;
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "b", "", "a"), heex_inline(&arena, literal)],
+    );
+
+    let reparsed = reparse(&arena, root, &options, commonmark);
+
+    assert_kinds(reparsed, &[0], &["link", kind]);
+    assert!(
+        reparsed
+            .descendants()
+            .all(|node| node.data().attrs.is_none())
+    );
+}
+
+#[test_case("", "*b*", "", "a\n")]
+#[test_case(" ", "b", "*c*", "a&#32;\n")]
+#[test_case("    ", "b", "", "a&#32;  &#32;\n")]
+#[test_case("d", "*b*", "", "a[d](*b*)\n")]
+fn empty_link_writes_no_markup_from_its_address_when_ignored(
+    label: &str,
+    url: &str,
+    title: &str,
+    commonmark: &str,
+) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(
+        &arena,
+        vec![text(&arena, "a"), link(&arena, url, title, label)],
+    );
+
+    let reparsed = reparse(&arena, root, &options, commonmark);
+
+    assert!(
+        !reparsed
+            .descendants()
+            .any(|node| node_matches!(node, NodeValue::Emph(..)))
+    );
+}
+
+#[test]
+fn ignored_empty_link_after_spaces_keeps_soft_break() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, "a  "),
+            link(&arena, "b", "", ""),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "c"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a &#32;\nc\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
+
+#[test_case(true, "[\n](b)a\n")]
+#[test_case(false, "a[\n](b)\n")]
+fn link_of_a_line_break_at_a_paragraph_edge_stays_link_when_empty_links_are_ignored(
+    leads: bool,
+    commonmark: &str,
+) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let held = tree(
+        &arena,
+        NodeValue::Link(Box::new(NodeLink::new("b", ""))),
+        vec![node(&arena, NodeValue::SoftBreak)],
+    );
+    let inlines = if leads {
+        vec![held, text(&arena, "a")]
+    } else {
+        vec![text(&arena, "a"), held]
+    };
+    let root = document_paragraph(&arena, inlines);
+
+    let reparsed = reparse(&arena, root, &options, commonmark);
+
+    let link = at(reparsed, &[0, if leads { 0 } else { 1 }]);
+    assert!(node_matches!(link, NodeValue::Link(..)));
+    assert_kinds(link, &[], &["softbreak"]);
+}
+
+#[test]
+fn link_of_text_past_a_line_ending_stays_link_when_empty_links_are_ignored() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(&arena, vec![link(&arena, "b", "", "\na")]);
+
+    let reparsed = reparse(&arena, root, &options, "[&#10;a](b)\n");
+
+    assert_kinds(reparsed, &[0], &["link"]);
+}
+
+#[test]
+fn empty_escaped_span_leaves_paragraph_start_guarded() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![escaped(&arena, vec![text(&arena, "")]), text(&arena, " -")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#32;-\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn empty_escaped_span_leaves_emphasis_edge_guarded() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![emph(
+            &arena,
+            vec![
+                escaped(&arena, vec![text(&arena, "")]),
+                node(&arena, NodeValue::SoftBreak),
+                text(&arena, "a"),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "*&#10;a*\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[cfg(feature = "shortcodes")]
+#[test]
+fn text_before_escaped_span_of_a_colon_forms_no_shortcode() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.shortcodes = true;
+    let root = document_paragraph(
+        &arena,
+        vec![
+            text(&arena, ":smile"),
+            escaped(&arena, vec![text(&arena, ":a")]),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "\\:smile:a\n");
+
+    assert_kinds(reparsed, &[0], &["text"]);
+}
+
+#[test]
+fn escaped_span_of_indentation_stays_in_paragraph() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(&arena, vec![escaped(&arena, vec![text(&arena, "    a")])]);
+
+    let reparsed = reparse(&arena, root, &options, "&#32;   a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test]
+fn escaped_span_ending_in_spaces_keeps_soft_break() {
+    let arena = Arena::new();
+    let options = Options::default();
+    let root = document_paragraph(
+        &arena,
+        vec![
+            escaped(&arena, vec![text(&arena, "a  ")]),
+            node(&arena, NodeValue::SoftBreak),
+            text(&arena, "b"),
+        ],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a &#32;\nb\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
+}
+
+#[cfg(all(feature = "attributes", feature = "phoenix_heex"))]
+#[test]
+fn heading_ending_in_heex_expression_before_line_break_takes_no_attributes() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.header_attributes = true;
+    options.extension.phoenix_heex = true;
+    options.render.attributes = true;
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![tree(
+            &arena,
+            NodeValue::Heading(NodeHeading::new(1)),
+            vec![
+                text(&arena, "a"),
+                node(&arena, NodeValue::SoftBreak),
+                node(&arena, NodeValue::HeexInline("{.i}".into())),
+                node(&arena, NodeValue::SoftBreak),
+            ],
+        )],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "a\n{.i}\n {}\n===\n");
+
+    assert_kinds(reparsed, &[0], &["text", "softbreak", "heex_inline"]);
+}
+
+#[test]
+fn ignored_empty_link_of_indentation_stays_in_paragraph() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.render.ignore_empty_links = true;
+    let root = document_paragraph(
+        &arena,
+        vec![link(&arena, "b", "", "    "), text(&arena, "a")],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "&#32;  &#32;a\n");
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
+#[test_case("")]
+#[test_case("  \na\n")]
+fn indented_code_opening_blank_is_fenced_under_a_default_info_string(literal: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    let root = tree(
+        &arena,
+        NodeValue::Document,
+        vec![
+            tree(&arena, NodeValue::Paragraph, vec![text(&arena, "a")]),
+            node(
+                &arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                    literal: literal.into(),
+                    ..NodeCodeBlock::default()
+                })),
+            ),
+        ],
+    );
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["paragraph", "code_block"]);
+    assert_block_literal(reparsed, &[1], literal);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test_case("<X>\n")]
+#[test_case("<pre>\n")]
+fn open_raw_block_in_unwritten_footnote_definition_leaves_the_next_block_out(literal: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.phoenix_heex = true;
+    options.parse.leave_footnote_definitions = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, &format!("[^a]:\n    {literal}\nb\n"), &options);
+    let definition = root.first_child().unwrap();
+    match definition.data_mut().value {
+        NodeValue::FootnoteDefinition(ref mut nfd) => nfd.name = "]".into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed.last_child().unwrap(), &[], &["text"]);
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test]
+fn footnote_definition_past_an_empty_paragraph_is_written_before_an_open_raw_block() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.phoenix_heex = true;
+    options.parse.leave_footnote_definitions = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, "[^x]:\n    <P>\n\na\n\n[^b]: c\n", &options);
+    let definition = root.first_child().unwrap();
+    match definition.data_mut().value {
+        NodeValue::FootnoteDefinition(ref mut nfd) => nfd.name = "]".into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+    let paragraph = definition.next_sibling().unwrap();
+    paragraph.first_child().unwrap().detach();
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["footnote_definition", "heex_block"]);
+}
+
+#[test]
+fn list_ending_an_unwritten_footnote_definition_leaves_the_indented_html_block_out() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.parse.leave_footnote_definitions = true;
+    options.render.r#unsafe = true;
+    let root = parse_document(&arena, "[^x]:\n    - a\n\n  <?\n#\n", &options);
+    assert_kinds(root, &[], &["footnote_definition", "html_block"]);
+    match root.first_child().unwrap().data_mut().value {
+        NodeValue::FootnoteDefinition(ref mut nfd) => nfd.name = "]".into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["list", "html_block"]);
+}
+
+#[test_case("-\r")]
+#[test_case("- -\r\na\n")]
+fn indented_code_of_dashes_before_a_carriage_return_opens_no_thematic_break(literal: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.parse.default_info_string = Some("rust".into());
+    let root = parse_document(&arena, "-     a\n", &options);
+    let code = at(root, &[0, 0, 0]);
+    match code.data_mut().value {
+        NodeValue::CodeBlock(ref mut ncb) => ncb.literal = literal.into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let reparsed = parse_document(&arena, &written, &options);
+
+    assert_kinds(reparsed, &[], &["list"]);
+}
+
+#[test_case("`", "- [`] &#96;\n")]
+#[test_case("a`b`", "- [`] a&#96;b&#96;\n")]
+fn text_backtick_after_a_backtick_task_marker_closes_no_code_span(literal: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.parse.relaxed_tasklist_matching = true;
+    let root = parse_document(&arena, "- [`] a\n", &options);
+    let content = at(root, &[0, 0, 0, 0]);
+    match content.data_mut().value {
+        NodeValue::Text(ref mut text) => *text = literal.into(),
+        ref value => panic!("unexpected {value:?}"),
+    }
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[0], &["taskitem"]);
 }

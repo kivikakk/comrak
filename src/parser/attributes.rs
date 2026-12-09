@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::mem;
 
-use rustc_hash::FxHashSet;
+use crate::parser::positions::PositionSet;
 
 use crate::entity;
 use crate::nodes::Attributes;
@@ -240,14 +240,14 @@ fn dedupe_pairs(pairs: &mut Vec<(String, String)>) {
 }
 
 #[derive(Default)]
-pub struct RejectedOpeners(FxHashSet<usize>);
+pub struct RejectedOpeners(PositionSet);
 
 fn parse_sanctioned(
     input: &str,
     offset: usize,
     rejected: &mut RejectedOpeners,
 ) -> Option<(Attributes, usize)> {
-    if rejected.0.contains(&offset) {
+    if rejected.0.contains(offset) {
         return None;
     }
 

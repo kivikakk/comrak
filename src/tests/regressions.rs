@@ -371,3 +371,57 @@ fn tab_indented_fence_in_block_quote_keeps_columns() {
 fn empty_ordered_item_at_end_of_input(markdown: &str, expected: &str) {
     html(markdown, expected);
 }
+
+#[test_case("[[a](b)[x]](c)")]
+#[test_case("[[a](b)[x][y]](c)")]
+#[test_case("[[[a](b)[x]](c)[y]](d)")]
+#[test_case("[![[a](b)[x]](c)](d)")]
+fn links_stay_out_of_links_after_unmatched_bracket(input: &str) {
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &Options::default());
+
+    let links: Vec<_> = root
+        .descendants()
+        .filter(|node| node_matches!(node, NodeValue::Link(..)))
+        .collect();
+
+    let [link] = links[..] else {
+        panic!("{} links", links.len());
+    };
+    assert_node_eq(link, &[0], &NodeValue::Text("a".into()));
+}
+
+#[test]
+fn reference_title_followed_by_text_is_not_a_title() {
+    let arena = Arena::new();
+    let root = parse_document(&arena, "[a]: /b\n\"c\" d\n\n[a]\n", &Options::default());
+
+    assert_node_eq(
+        root,
+        &[1, 0],
+        &NodeValue::Link(Box::new(nodes::NodeLink {
+            reference: Some("a".into()),
+            ..nodes::NodeLink::new("/b", "")
+        })),
+    );
+}
+
+#[test_case("```\na", "a\n")]
+#[test_case("```\na\n", "a\n")]
+#[test_case("```\na\n```", "a\n")]
+#[test_case("> ~~~\n> a", "a\n")]
+#[test_case("```a", "")]
+#[test_case("```\n", "")]
+fn fenced_code_block_ending_input_ends_its_last_line(input: &str, literal: &str) {
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &Options::default());
+
+    let code_block = root
+        .descendants()
+        .find(|node| node_matches!(node, NodeValue::CodeBlock(..)))
+        .unwrap();
+    let NodeValue::CodeBlock(ref ncb) = code_block.data().value else {
+        unreachable!();
+    };
+    assert!(ncb.literal == literal, "{:?}", ncb.literal);
+}
