@@ -1605,6 +1605,36 @@ pub struct Render {
     /// ```
     #[cfg_attr(feature = "bon", builder(default))]
     pub grid_table_widths: bool,
+
+    #[cfg(feature = "grid_table")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "grid_table")))]
+    /// The unit for the column widths output by [`Render::grid_table_widths`].
+    ///
+    /// ```rust
+    /// # use comrak::{markdown_to_html, Options, options::GridTableWidthUnit};
+    /// let mut options = Options::default();
+    /// options.extension.grid_table = true;
+    /// options.render.grid_table_widths = true;
+    /// let input = "+---+-----+--+\n\
+    ///              | a | b   | c|\n\
+    ///              +---+-----+--+\n";
+    /// assert_eq!(
+    ///     markdown_to_html(input, &options),
+    ///     "<table>\n<colgroup>\n<col style=\"width:30%\" />\n<col style=\"width:50%\" />\n\
+    ///      <col style=\"width:20%\" />\n</colgroup>\n\
+    ///      <tbody>\n<tr>\n<td>a</td>\n<td>b</td>\n<td>c</td>\n</tr>\n</tbody>\n</table>\n"
+    /// );
+    ///
+    /// options.render.grid_table_width_unit = GridTableWidthUnit::Ch;
+    /// assert_eq!(
+    ///     markdown_to_html(input, &options),
+    ///     "<table>\n<colgroup>\n<col style=\"width:3ch\" />\n<col style=\"width:5ch\" />\n\
+    ///      <col style=\"width:2ch\" />\n</colgroup>\n\
+    ///      <tbody>\n<tr>\n<td>a</td>\n<td>b</td>\n<td>c</td>\n</tr>\n</tbody>\n</table>\n"
+    /// );
+    /// ```
+    #[cfg_attr(feature = "bon", builder(default))]
+    pub grid_table_width_unit: GridTableWidthUnit,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -1632,6 +1662,23 @@ pub enum AlertStyleType {
     Specific,
     /// `aside`s with `class="admonition <type>"`, matching `docutils`' output
     Semantic,
+}
+
+#[cfg(feature = "grid_table")]
+#[cfg_attr(docsrs, doc(cfg(feature = "grid_table")))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+/// Units for grid table column widths in HTML. See [`Render::grid_table_width_unit`] for more
+/// details.
+#[non_exhaustive]
+pub enum GridTableWidthUnit {
+    /// Each column's share of the table's total width, as a percentage.
+    #[default]
+    Percent,
+    /// Each column's width in the source, in `ch` units: one per column of text between
+    /// the column's borders.
+    Ch,
 }
 
 #[non_exhaustive]

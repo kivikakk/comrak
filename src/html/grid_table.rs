@@ -2,6 +2,7 @@ use std::fmt::{self, Write};
 
 use crate::html::{ChildRendering, Context, render_alignment, render_block_id, render_sourcepos};
 use crate::nodes::{GridTableSection, Node, NodeGridTableCell, NodeValue};
+use crate::options::GridTableWidthUnit;
 
 pub(super) fn render_grid_table<T>(
     context: &mut Context<T>,
@@ -32,9 +33,16 @@ fn render_colgroup<T>(context: &mut Context<T>, node: Node<'_>) -> fmt::Result {
     context.lf()?;
     context.write_str("<colgroup>")?;
     for column in &table.columns {
-        let percent = (column.width as f64 * 10000.0 / total as f64).round() / 100.0;
         context.lf()?;
-        write!(context, "<col style=\"width:{percent}%\" />")?;
+        match context.options.render.grid_table_width_unit {
+            GridTableWidthUnit::Percent => {
+                let percent = (column.width as f64 * 10000.0 / total as f64).round() / 100.0;
+                write!(context, "<col style=\"width:{percent}%\" />")?;
+            }
+            GridTableWidthUnit::Ch => {
+                write!(context, "<col style=\"width:{}ch\" />", column.width)?;
+            }
+        }
     }
     context.lf()?;
     context.write_str("</colgroup>")

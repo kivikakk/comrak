@@ -795,6 +795,56 @@ fn html_widths() {
     );
 }
 
+#[test]
+fn html_widths_ch() {
+    html_opts!(
+        [
+            extension.grid_table = true,
+            render.grid_table_widths = true,
+            render.grid_table_width_unit = options::GridTableWidthUnit::Ch
+        ],
+        "+---+-----+--+\n| a | b   | c|\n+---+-----+--+\n",
+        concat!(
+            "<table>\n",
+            "<colgroup>\n",
+            "<col style=\"width:3ch\" />\n",
+            "<col style=\"width:5ch\" />\n",
+            "<col style=\"width:2ch\" />\n",
+            "</colgroup>\n",
+            "<tbody>\n",
+            "<tr>\n",
+            "<td>a</td>\n",
+            "<td>b</td>\n",
+            "<td>c</td>\n",
+            "</tr>\n",
+            "</tbody>\n",
+            "</table>\n",
+        ),
+    );
+    html_opts!(
+        [
+            extension.grid_table = true,
+            render.grid_table_widths = true,
+            render.grid_table_width_unit = options::GridTableWidthUnit::Ch
+        ],
+        "+------+----+\n| 日本 | b  |\n+------+----+\n",
+        concat!(
+            "<table>\n",
+            "<colgroup>\n",
+            "<col style=\"width:6ch\" />\n",
+            "<col style=\"width:4ch\" />\n",
+            "</colgroup>\n",
+            "<tbody>\n",
+            "<tr>\n",
+            "<td>日本</td>\n",
+            "<td>b</td>\n",
+            "</tr>\n",
+            "</tbody>\n",
+            "</table>\n",
+        ),
+    );
+}
+
 fn grid_options() -> Options<'static> {
     let mut options = Options::default();
     options.extension.grid_table = true;
