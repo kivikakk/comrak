@@ -1025,7 +1025,7 @@ b</td>
 
 ### Grid table widths
 
-With `--grid-table-widths` (`render.grid_table_widths`), HTML output adds a `<colgroup>` element to each grid table, with a `<col>` element for each column.  Each `<col>` has a `style` attribute giving its column's width in the source, as a percentage of all the columns' widths, rounded to two decimal places.
+With `--grid-table-widths` (`render.grid_table_widths`), HTML output adds a `<colgroup>` element to each grid table, with a `<col>` element for each column.  Each `<col>` has a `style` attribute giving its column's width in the source, in the unit chosen by [`--grid-table-width-unit`](#grid-table-width-unit).  By default, the width is a percentage of all the columns' widths, rounded to two decimal places.
 
 Without the option, there's no `<colgroup>`:
 
@@ -1086,6 +1086,57 @@ Because of rounding, the percentages may not add up to exactly 100:
 <td>a</td>
 <td>b</td>
 <td>c</td>
+</tr>
+</tbody>
+</table>
+````````````````````````````````
+
+### Grid table width unit
+
+`--grid-table-width-unit` (`render.grid_table_width_unit`) chooses the unit of the widths written by [`--grid-table-widths`](#grid-table-widths).  The option has no effect unless grid table widths are enabled.  Its values are:
+
+* `percent` (`GridTableWidthUnit::Percent`), the default, for each column's width as a percentage of all the columns' widths, as described above; and,
+* `ch` (`GridTableWidthUnit::Ch`), for each column's width in the source as a CSS length in `ch` units — the width of the font's `0` character.
+
+With `ch`, a column's width is the number of display columns between its borders, the same as its width in the AST:
+
+```````````````````````````````` example -e grid-table --grid-table-widths --grid-table-width-unit ch
++---+-----+--+
+| a | b   | c|
++---+-----+--+
+.
+<table>
+<colgroup>
+<col style="width:3ch" />
+<col style="width:5ch" />
+<col style="width:2ch" />
+</colgroup>
+<tbody>
+<tr>
+<td>a</td>
+<td>b</td>
+<td>c</td>
+</tr>
+</tbody>
+</table>
+````````````````````````````````
+
+As in the rest of a grid table, a wide character takes two display columns:
+
+```````````````````````````````` example -e grid-table --grid-table-widths --grid-table-width-unit ch
++------+----+
+| 日本 | b  |
++------+----+
+.
+<table>
+<colgroup>
+<col style="width:6ch" />
+<col style="width:4ch" />
+</colgroup>
+<tbody>
+<tr>
+<td>日本</td>
+<td>b</td>
 </tr>
 </tbody>
 </table>

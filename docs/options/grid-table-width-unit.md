@@ -2,9 +2,11 @@
 title: Grid table width unit
 ---
 
-`--grid-table-width-unit` (`render.grid_table_width_unit`) chooses the unit of the column widths written by [`--grid-table-widths`](grid-table-widths.html).  With `percent`, the default, each column's width is its share of all the columns' widths.  With `ch`, each column's width is its width as written in the source, in display columns, as a number of `ch`.  The option has no effect unless grid table widths are enabled.
+`--grid-table-width-unit` (`render.grid_table_width_unit`) chooses the unit of the column widths written by [`--grid-table-widths`](grid-table-widths.html).  With `percent`, the default, each width is a percentage of all the columns' widths.  With `ch`, each width is the column's width in the source, in display columns, as a CSS length in `ch` units.  The option has no effect unless grid table widths are enabled.
 
-By default, widths are percentages:
+For the full rules, see [Grid table width unit](../extensions/grid-table.html#grid-table-width-unit).
+
+By default, the widths are percentages:
 
 ```````````````````````````````` example -e grid-table --grid-table-widths
 +---+-----+--+
@@ -27,7 +29,7 @@ By default, widths are percentages:
 </table>
 ````````````````````````````````
 
-With `--grid-table-width-unit ch`, they're in `ch`:
+With `--grid-table-width-unit ch`, they're lengths in `ch` units:
 
 ```````````````````````````````` example -e grid-table --grid-table-widths --grid-table-width-unit ch
 +---+-----+--+

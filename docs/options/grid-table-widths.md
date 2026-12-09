@@ -2,7 +2,7 @@
 title: Grid table widths
 ---
 
-`--grid-table-widths` (`render.grid_table_widths`) adds a `<colgroup>` element to each [grid table](../extensions/grid-table.html) in HTML output.  It gives each column's width from the source as a percentage of the table's total.  The option has no effect unless grid tables are enabled.
+`--grid-table-widths` (`render.grid_table_widths`) adds a `<colgroup>` element to each [grid table](../extensions/grid-table.html) in HTML output.  Each column's width from the source is written as a percentage of all the columns' widths, unless [`--grid-table-width-unit`](grid-table-width-unit.html) chooses another unit.  The option has no effect unless grid tables are enabled.
 
 For the full rules, see [Grid table widths](../extensions/grid-table.html#grid-table-widths).
 
