@@ -146,6 +146,14 @@ pub struct OptionArgs {
     /// Write <colgroup> in HTML output
     #[arg(long)]
     pub grid_table_widths: bool,
+
+    /// Unit for <colgroup> column widths in HTML output
+    #[arg(
+        long,
+        value_enum,
+        default_value_t = GridTableWidthUnit::Percent,
+    )]
+    pub grid_table_width_unit: GridTableWidthUnit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -199,6 +207,21 @@ impl From<ListStyle> for options::ListStyleType {
             ListStyle::Dash => Self::Dash,
             ListStyle::Plus => Self::Plus,
             ListStyle::Star => Self::Star,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum GridTableWidthUnit {
+    Percent,
+    Ch,
+}
+
+impl From<GridTableWidthUnit> for options::GridTableWidthUnit {
+    fn from(unit: GridTableWidthUnit) -> Self {
+        match unit {
+            GridTableWidthUnit::Percent => Self::Percent,
+            GridTableWidthUnit::Ch => Self::Ch,
         }
     }
 }
@@ -292,6 +315,7 @@ impl OptionArgs {
             .gfm_quirks(self.gfm_quirks || self.gfm)
             .tasklist_classes(self.tasklist_classes)
             .grid_table_widths(self.grid_table_widths)
+            .grid_table_width_unit(self.grid_table_width_unit.into())
             .build();
 
         Options {

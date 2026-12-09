@@ -1476,6 +1476,34 @@ impl core::marker::Sync for comrak::options::AlertStyleType
 impl core::marker::Unpin for comrak::options::AlertStyleType
 impl core::panic::unwind_safe::RefUnwindSafe for comrak::options::AlertStyleType
 impl core::panic::unwind_safe::UnwindSafe for comrak::options::AlertStyleType
+#[non_exhaustive] pub enum comrak::options::GridTableWidthUnit
+pub comrak::options::GridTableWidthUnit::Ch
+pub comrak::options::GridTableWidthUnit::Percent
+impl core::clone::Clone for comrak::options::GridTableWidthUnit
+pub fn comrak::options::GridTableWidthUnit::clone(&self) -> comrak::options::GridTableWidthUnit
+impl core::cmp::Eq for comrak::options::GridTableWidthUnit
+impl core::cmp::PartialEq for comrak::options::GridTableWidthUnit
+pub fn comrak::options::GridTableWidthUnit::eq(&self, other: &comrak::options::GridTableWidthUnit) -> bool
+impl core::default::Default for comrak::options::GridTableWidthUnit
+pub fn comrak::options::GridTableWidthUnit::default() -> comrak::options::GridTableWidthUnit
+impl core::fmt::Debug for comrak::options::GridTableWidthUnit
+pub fn comrak::options::GridTableWidthUnit::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for comrak::options::GridTableWidthUnit
+impl core::marker::StructuralPartialEq for comrak::options::GridTableWidthUnit
+impl serde_core::ser::Serialize for comrak::options::GridTableWidthUnit
+pub fn comrak::options::GridTableWidthUnit::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'arbitrary> arbitrary::Arbitrary<'arbitrary> for comrak::options::GridTableWidthUnit
+pub fn comrak::options::GridTableWidthUnit::arbitrary(u: &mut arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
+pub fn comrak::options::GridTableWidthUnit::arbitrary_take_rest(u: arbitrary::unstructured::Unstructured<'arbitrary>) -> arbitrary::error::Result<Self>
+pub fn comrak::options::GridTableWidthUnit::size_hint(depth: usize) -> (usize, core::option::Option<usize>)
+impl<'de> serde_core::de::Deserialize<'de> for comrak::options::GridTableWidthUnit
+pub fn comrak::options::GridTableWidthUnit::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for comrak::options::GridTableWidthUnit
+impl core::marker::Send for comrak::options::GridTableWidthUnit
+impl core::marker::Sync for comrak::options::GridTableWidthUnit
+impl core::marker::Unpin for comrak::options::GridTableWidthUnit
+impl core::panic::unwind_safe::RefUnwindSafe for comrak::options::GridTableWidthUnit
+impl core::panic::unwind_safe::UnwindSafe for comrak::options::GridTableWidthUnit
 pub enum comrak::options::ListStyleType
 pub comrak::options::ListStyleType::Dash = 45
 pub comrak::options::ListStyleType::Plus = 43
@@ -1814,6 +1842,7 @@ pub comrak::options::Render::figure_with_caption: bool
 pub comrak::options::Render::full_info_string: bool
 pub comrak::options::Render::gfm_quirks: bool
 pub comrak::options::Render::github_pre_lang: bool
+pub comrak::options::Render::grid_table_width_unit: comrak::options::GridTableWidthUnit
 pub comrak::options::Render::grid_table_widths: bool
 pub comrak::options::Render::hardbreaks: bool
 pub comrak::options::Render::ignore_empty_links: bool
@@ -1860,6 +1889,7 @@ pub fn comrak::options::RenderBuilder<S>::figure_with_caption(self, value: bool)
 pub fn comrak::options::RenderBuilder<S>::full_info_string(self, value: bool) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetFullInfoString<S>> where <S as comrak::parser::options::render_builder::State>::FullInfoString: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::gfm_quirks(self, value: bool) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGfmQuirks<S>> where <S as comrak::parser::options::render_builder::State>::GfmQuirks: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::github_pre_lang(self, value: bool) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGithubPreLang<S>> where <S as comrak::parser::options::render_builder::State>::GithubPreLang: bon::builder_state::IsUnset
+pub fn comrak::options::RenderBuilder<S>::grid_table_width_unit(self, value: comrak::options::GridTableWidthUnit) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGridTableWidthUnit<S>> where <S as comrak::parser::options::render_builder::State>::GridTableWidthUnit: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::grid_table_widths(self, value: bool) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGridTableWidths<S>> where <S as comrak::parser::options::render_builder::State>::GridTableWidths: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::hardbreaks(self, value: bool) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetHardbreaks<S>> where <S as comrak::parser::options::render_builder::State>::Hardbreaks: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::ignore_empty_links(self, value: bool) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetIgnoreEmptyLinks<S>> where <S as comrak::parser::options::render_builder::State>::IgnoreEmptyLinks: bon::builder_state::IsUnset
@@ -1874,6 +1904,7 @@ pub fn comrak::options::RenderBuilder<S>::maybe_figure_with_caption(self, value:
 pub fn comrak::options::RenderBuilder<S>::maybe_full_info_string(self, value: core::option::Option<bool>) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetFullInfoString<S>> where <S as comrak::parser::options::render_builder::State>::FullInfoString: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::maybe_gfm_quirks(self, value: core::option::Option<bool>) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGfmQuirks<S>> where <S as comrak::parser::options::render_builder::State>::GfmQuirks: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::maybe_github_pre_lang(self, value: core::option::Option<bool>) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGithubPreLang<S>> where <S as comrak::parser::options::render_builder::State>::GithubPreLang: bon::builder_state::IsUnset
+pub fn comrak::options::RenderBuilder<S>::maybe_grid_table_width_unit(self, value: core::option::Option<comrak::options::GridTableWidthUnit>) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGridTableWidthUnit<S>> where <S as comrak::parser::options::render_builder::State>::GridTableWidthUnit: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::maybe_grid_table_widths(self, value: core::option::Option<bool>) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetGridTableWidths<S>> where <S as comrak::parser::options::render_builder::State>::GridTableWidths: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::maybe_hardbreaks(self, value: core::option::Option<bool>) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetHardbreaks<S>> where <S as comrak::parser::options::render_builder::State>::Hardbreaks: bon::builder_state::IsUnset
 pub fn comrak::options::RenderBuilder<S>::maybe_ignore_empty_links(self, value: core::option::Option<bool>) -> comrak::options::RenderBuilder<comrak::parser::options::render_builder::SetIgnoreEmptyLinks<S>> where <S as comrak::parser::options::render_builder::State>::IgnoreEmptyLinks: bon::builder_state::IsUnset

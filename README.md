@@ -196,6 +196,12 @@ Options:
       --grid-table-widths
           Write <colgroup> in HTML output
 
+      --grid-table-width-unit <GRID_TABLE_WIDTH_UNIT>
+          Unit for <colgroup> column widths in HTML output
+          
+          [default: percent]
+          [possible values: percent, ch]
+
   -h, --help
           Print help (see a summary with '-h')
 
