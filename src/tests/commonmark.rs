@@ -871,6 +871,10 @@ fn commonmark_footnote_after_open_heex_block_reads_back_alike(input: &str, cm: &
 #[test_case("<K {a/>b\nc}>\n", "<K {a/>b\nc}>\n")]
 #[test_case("<K {a</K>b\nc}>\n", "<K {a</K>b\nc}>\n")]
 #[test_case("<K {a/>b}>\n", "<K {a/>b}>\n")]
+#[test_case("- {a}\n", "- {a}\n")]
+#[test_case("> {a}\n> {b}\n", "> {a}\n> {b}\n")]
+#[test_case("- <%= a %>\n", "- <%= a %>\n")]
+#[test_case("1. {a\n   b}\n", "1. {a\n   b}\n")]
 fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.phoenix_heex = true;
@@ -1143,6 +1147,8 @@ fn commonmark_task_item_opening_without_paragraph_reads_back_alike(input: &str, 
 #[test_case("a*\0*\n", "a\\*\u{fffd}\\*\n")]
 #[test_case("*\0*a\n", "\\*\u{fffd}\\*a\n")]
 #[test_case("*\0*\n", "*\u{fffd}*\n")]
+#[test_case("\n\u{feff}a\n", "&#65279;a\n")]
+#[test_case("a\n\u{feff}b\n", "a\n\u{feff}b\n")]
 #[test_case("a**\u{4}**\n", "a**\u{4}**\n")]
 #[test_case("*-_b_*\n", "*-_b_*\n")]
 #[test_case("_(*(*(_\n", "*(_(_(*\n")]
@@ -1525,6 +1531,32 @@ fn commonmark_wrapping_starts_no_block(input: &str) {
         kinds(root)
     );
     assert!(written.trim_end().contains('\n'));
+}
+
+#[cfg(feature = "phoenix_heex")]
+#[test_case("<A> aaaa bbbbb </A> ccccc ddddd\n")]
+#[test_case("<A/> aaaa bbbbb ccccc\n")]
+#[test_case("<A-> \\ ,<a</A>a>\\\n")]
+#[test_case("- <A> aaaa bbbbb </A> ccccc ddddd\n")]
+#[test_case("aaaa\n<A> aaaa bbbbb </A> ccccc ddddd\neeee fffff ggggg\n")]
+fn commonmark_wrapping_leaves_line_of_heex_tag_closed_inline(input: &str) {
+    let mut options = Options::default();
+    options.extension.phoenix_heex = true;
+    options.render.width = 10;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    let kinds = |root: Node<'_>| {
+        root.descendants()
+            .map(|node| node.data().value.xml_node_name())
+            .filter(|kind| !["text", "softbreak"].contains(kind))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kinds(parse_document(&arena, &written, &options)),
+        kinds(root)
+    );
 }
 
 #[test_case("[^[]: a\n")]

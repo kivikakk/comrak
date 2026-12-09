@@ -509,6 +509,14 @@ fn commonmark_writes_attributes() {
 }
 
 #[test]
+fn commonmark_fences_code_with_tildes_when_attributes_hold_backtick() {
+    let mut options = Options::default();
+    options.extension.fenced_code_attributes = true;
+    let cm = "~~~rust {#\"`\"}\nx\n~~~\n";
+    commonmark(cm, cm, Some(&options));
+}
+
+#[test]
 fn commonmark_escapes_attribute_lookalikes() {
     let mut options = Options::default();
     options.extension.header_attributes = true;
