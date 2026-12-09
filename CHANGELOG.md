@@ -17,6 +17,59 @@ Behind the scenes:
 
 -->
 
+# [v1.4.0] - 2026-12-09
+
+Tere hommikut :)
+
+Parser changes:
+
+* Front matter may be empty (`---` directly followed by `---`), and its delimiter lines may end in spaces or tabs. (by @kivikakk in https://github.com/kivikakk/comrak/pull/974)
+
+New APIs:
+
+* Add `parse.leave_link_reference_definitions` (`--leave-link-reference-definitions`), which keeps link reference definitions in the AST as `NodeValue::LinkReferenceDefinition`; importantly, with sourcepos. Links resolved through a reference also now have their label in `NodeLink::reference`. (by @kivikakk in https://github.com/kivikakk/comrak/pull/976)
+* Add `render.grid_table_width_unit` (`--grid-table-width-unit`), which can write grid table column widths in `ch` instead of the default `%`. (by @kivikakk in https://github.com/kivikakk/comrak/pull/982)
+
+Bug fixes:
+
+* The CommonMark formatter had a long run of fixes working to ensure that its output actually parses to the same thing. (by @kivikakk in https://github.com/kivikakk/comrak/pull/977)
+  * Two new fuzz targets made this work possible: one parses Markdown, writes it as CommonMark, and checks it reads back to the same HTML; the other builds ASTs with arbitrary content, and checks the written CommonMark never parses back node kinds (e.g. raw HTML) that weren't there to begin with.
+  * The fixes cover blank lines and lazy lines in containers, emphasis and other delimiters at the edges of spans, plain text that would parse as other syntax, HTML and HEEx blocks that would consume or merge with their neighbours, task items, footnotes, and more.
+  * Output for everyday documents is unchanged; e.g. the CommonMark output of every document in `docs/`, the README, and this changelog is identical to 1.3.0's.
+* A few parser bugs turned up along the way: (by @kivikakk in https://github.com/kivikakk/comrak/pull/977)
+  * after an unmatched `[`, a link could end up inside another link: `[[a](b)[x]](c)` produced nested `<a>`s;
+  * a NUL beside an emphasis delimiter now counts as U+FFFD for flanking, as it reads, such that a NUL between two `*` after a letter is no longer emphasis;
+  * a link reference definition's title followed by more text on the same line is no longer used as the title;
+  * a fenced code block at the end of input _without_ a line ending has one appended to its literal anyway, like every other code block;
+  * a callout title with only a footnote definition no longer leaves behind an empty title.
+* Emoji shortcodes are written into images' alt text (they used to be dropped), and the CommonMark formatter escapes colons only where they'd otherwise start shortcodes. (by @kivikakk in https://github.com/kivikakk/comrak/pull/978)
+* Front matter content is now included in XML output; `NodeValue::FrontMatter` is now a block per `NodeValue::block()`; and, the CommonMark formatter no longer writes out non-front matter in a way that'd parse as it. (by @kivikakk in https://github.com/kivikakk/comrak/pull/974)
+
+Dependency updates:
+
+* Bump bon from 3.10.0 to 3.10.1. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/979)
+* Bump smallvec from 1.15.2 to 1.16.0. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/980)
+* Bump toml from 1.1.4+spec-1.1.0 to 1.1.5+spec-1.1.0. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/981)
+
+Documentation:
+
+* Document front matter, gemoji shortcodes, and grid table width units with care. (by @kivikakk in https://github.com/kivikakk/comrak/pull/974, https://github.com/kivikakk/comrak/pull/978, https://github.com/kivikakk/comrak/pull/982)
+* Correct the rustdoc and CLI help for `front_matter_delimiter`. (by @kivikakk in https://github.com/kivikakk/comrak/pull/974)
+* Point the rustdoc for non-GFM nodes to the CommonMark spec instead of the GFM one. (by @kivikakk in https://github.com/kivikakk/comrak/pull/976)
+
+Build changes:
+
+* Update the Nix flake to 26.11. (8bc92bf6)
+
+Behind the scenes:
+
+* The quadratic fuzzer now measures work instead of time, finding superlinear behaviour reliably, and all fuzz targets are run nightly in GHA. (by @kivikakk in https://github.com/kivikakk/comrak/pull/975)
+* Clippy now rejects rustc-hash's Fx types outside a couple of position-keyed wrappers, to stop hash-collision issues like the one fixed in 1.3.0 from returning. (by @kivikakk in https://github.com/kivikakk/comrak/pull/977)
+
+
+Diff: https://github.com/kivikakk/comrak/compare/v1.3.0...v1.4.0
+
+
 # [v1.3.0] - 2026-12-03
 
 First up, we have two external advisories being published with their fixes this release.  Additionally, someone decided to run Mythos on Comrak, meaning we found even more quadratic bugs! (:

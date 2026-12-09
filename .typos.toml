@@ -13,5 +13,9 @@ extend-ignore-re = [
   "caf",
 
   # serde
-  "ser"
+  "ser",
+
+  # palun.
+  "Tere",
+  "hommikut"
 ]
