@@ -17,7 +17,7 @@ Specify it as a requirement in `Cargo.toml`:
 
 ```toml
 [dependencies]
-comrak = "1.3"
+comrak = "1.4"
 ```
 
 Comrak's library supports Rust <span class="msrv">1.89</span>+.
@@ -156,8 +156,8 @@ Options:
           Apply the header ID prefix to the href anchor as well
 
       --front-matter-delimiter <DELIMITER>
-          Detect frontmatter that starts and ends with the given string, and do not include it in
-          the resulting document
+          Recognise front matter between two lines of the given delimiter at the start of the
+          document, and do not include it in HTML output
 
       --list-style <LIST_STYLE>
           Specify bullet character for lists ("-", "+", "*") in CommonMark output
@@ -182,6 +182,9 @@ Options:
 
       --ignore-empty-links
           Do not parse empty links
+
+      --leave-link-reference-definitions
+          Leave link reference definitions in the AST; visible in CommonMark and XML output
 
       --sourcepos-chars
           Report column positions in sourcepos as a Unicode character count rather than UTF-8 byte

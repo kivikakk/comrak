@@ -1,3 +1,21 @@
+# [v1.4.0] - 2026-12-09
+
+## What's Changed
+* frontmatter: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/974
+* hunt. by @kivikakk in https://github.com/kivikakk/comrak/pull/975
+* link reference definitions. by @kivikakk in https://github.com/kivikakk/comrak/pull/976
+* gemoji: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/978
+* commonmark roundtrip fuzz extravaganza. by @kivikakk in https://github.com/kivikakk/comrak/pull/977
+* build(deps): bump bon from 3.10.0 to 3.10.1 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/979
+* build(deps): bump smallvec from 1.15.2 to 1.16.0 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/980
+* build(deps): bump toml from 1.1.4+spec-1.1.0 to 1.1.5+spec-1.1.0 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/981
+* add grid_table_width_unit. by @kivikakk in https://github.com/kivikakk/comrak/pull/982
+
+
+**Full Changelog**: https://github.com/kivikakk/comrak/compare/v1.3.0...v1.4.0
+
+---snip---
+
 <!--
 
 Categories to use in this document, and the order in which to give them:
