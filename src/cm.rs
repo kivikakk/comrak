@@ -206,6 +206,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     callout_title_depth: usize,
     callout_title_state_stack: Vec<(bool, bool, usize, bool, u8)>,
     escape_braces: bool,
+    tag_closes_on_line: bool,
 }
 
 struct Analysis<'a> {
@@ -332,6 +333,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             lacks_term: vec![],
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
+            tag_closes_on_line: false,
             callout_title_depth: 0,
             callout_title_state_stack: Vec::new(),
         }
@@ -376,6 +378,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.begin_line = true;
             self.begin_content = true;
             self.last_breakable = 0;
+            self.tag_closes_on_line = false;
         }
 
         Ok(())
@@ -398,7 +401,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn breaks_safely(&self) -> bool {
         let (head, rest) = self.wrap_buffer.as_bytes().split_at(self.last_breakable);
-        !matches!(head.last(), Some(b'>' | b'}')) && starts_line_safely(&rest[1..])
+        !self.tag_closes_on_line
+            && !matches!(head.last(), Some(b'>' | b'}'))
+            && starts_line_safely(&rest[1..])
     }
 
     fn output(&mut self, s: &str, wrap: bool, escaping: Escaping) -> fmt::Result {
@@ -660,6 +665,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 format!("&#{};", c as u8)
             };
             self.write(&out)?;
+            self.column += out.len();
+        } else if c == '\u{feff}' && escaping == Escaping::Normal && self.window.is_empty() {
+            let out = "&#65279;";
+            self.write(out)?;
             self.column += out.len();
         } else {
             let cs = char::to_string(&c);
@@ -1504,7 +1513,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
         if self.callout_title_depth > 0 {
             if ncb.fenced {
-                let fence_byte = if info.contains(&b'`') { b'~' } else { b'`' };
+                let fence_byte = self.fence_byte(node, &ncb.info);
                 let numticks = max(3, longest_byte_sequence(literal, fence_byte) + 1);
                 let fence_str = (fence_byte as char).to_string().repeat(numticks);
                 write!(self, "{}", fence_str)?;
@@ -1553,7 +1562,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             let new_len = self.prefix.len() - 4;
             self.prefix.truncate(new_len);
         } else {
-            let fence_byte = if info.contains(&b'`') { b'~' } else { b'`' };
+            let fence_byte = self.fence_byte(node, &ncb.info);
             let numticks = max(3, longest_byte_sequence(literal, fence_byte) + 1);
             for _ in 0..numticks {
                 write!(self, "{}", fence_byte as char)?;
@@ -2089,16 +2098,31 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let opens_block = if line_start.is_none() {
             false
         } else if first_line.starts_with('{') {
-            !(in_paragraph && scanners::phoenix_block_expression_end(first_line))
+            !(self.follows_marker_on_line()
+                || (in_paragraph && scanners::phoenix_block_expression_end(first_line)))
         } else if first_line.starts_with("<%") {
-            !(in_paragraph && scanners::phoenix_block_directive_end(first_line))
+            !(self.follows_marker_on_line()
+                || (in_paragraph && scanners::phoenix_block_directive_end(first_line)))
         } else {
             opens_tag_block(first_line).is_some_and(|name_len| {
                 first_line.len() < literal.len()
                     || !self.heex_tag_stays_inline(node, first_line, &first_line[1..=name_len])
             })
         };
+        self.tag_closes_on_line |=
+            line_start.is_some() && !opens_block && opens_tag_block(first_line).is_some();
         self.write_inline_markup(node, literal, opens_block)
+    }
+
+    #[cfg(feature = "phoenix_heex")]
+    fn follows_marker_on_line(&self) -> bool {
+        if self.lazy_line {
+            return false;
+        }
+        if self.begin_line || self.need_cr > 0 {
+            return self.prefix.bytes().any(|b| b != b' ');
+        }
+        true
     }
 
     #[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
@@ -2908,6 +2932,24 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         return self.options.extension.header_attributes;
         #[cfg(not(feature = "attributes"))]
         return false;
+    }
+
+    fn fence_byte(&self, node: Node<'a>, info: &str) -> u8 {
+        if info.contains('`') || self.fence_attributes_hold_backtick(node) {
+            b'~'
+        } else {
+            b'`'
+        }
+    }
+
+    #[cfg(feature = "attributes")]
+    fn fence_attributes_hold_backtick(&self, node: Node<'a>) -> bool {
+        self.fenced_code_attributes() && attribute_parts(node).iter().any(|part| part.contains('`'))
+    }
+
+    #[cfg(not(feature = "attributes"))]
+    fn fence_attributes_hold_backtick(&self, _node: Node<'a>) -> bool {
+        false
     }
 
     fn fenced_code_attributes(&self) -> bool {
