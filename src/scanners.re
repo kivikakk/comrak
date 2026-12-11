@@ -213,12 +213,12 @@ pub fn html_block_start(s: &str) -> Option<usize> {
     let mut marker = 0;
     let len = s.len();
 /*!re2c
-    [<] ('script'|'pre'|'textarea'|'style') (spacechar | [>]) { return Some(1); }
+    [<] ('script'|'pre'|'textarea'|'style') (spacechar | [>] | [\xff]) { return Some(1); }
     '<!--' { return Some(2); }
     '<?' { return Some(3); }
     '<!' [A-Za-z] { return Some(4); }
     '<![CDATA[' { return Some(5); }
-    [<] [/]? blocktagname (spacechar | [/]? [>])  { return Some(6); }
+    [<] [/]? blocktagname (spacechar | [/]? [>] | [\xff]) { return Some(6); }
     * { return None; }
 */
 }

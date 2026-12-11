@@ -4024,9 +4024,16 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x40
+                        | 0x42..=0x51
+                        | 0x53..=0x60
+                        | 0x62..=0x71
+                        | 0x73..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -4045,7 +4052,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -4212,9 +4220,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x40
+                        | 0x42..=0x60
+                        | 0x62..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -4228,7 +4241,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -4497,9 +4511,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08 | 0x0E..=0x1F | 0x21..=0x2E | 0x30..=0x3D | 0x3F..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -4508,7 +4521,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -4717,9 +4731,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x4D
+                        | 0x4F..=0x6D
+                        | 0x6F..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -4733,7 +4752,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -5075,9 +5095,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x44
+                        | 0x46..=0x64
+                        | 0x66..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -5091,7 +5116,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -5125,9 +5151,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x40
+                        | 0x42..=0x60
+                        | 0x62..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -5141,7 +5172,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -5338,9 +5370,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x46
+                        | 0x48..=0x66
+                        | 0x68..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -5354,7 +5391,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -5678,13 +5716,13 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 126;
+                        0x00..=0x08 | 0x0E..=0x1F | 0x21..=0x3D | 0x3F..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 126;
                             continue 'yyl;
                         }
                     }
@@ -5958,9 +5996,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x45
+                        | 0x47..=0x65
+                        | 0x67..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -5974,7 +6017,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -6188,9 +6232,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x44
+                        | 0x46..=0x64
+                        | 0x66..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -6204,7 +6253,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -6258,9 +6308,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x48
+                        | 0x4A..=0x68
+                        | 0x6A..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -6274,7 +6329,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }
@@ -6631,9 +6687,14 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                         }
                     };
                     match yych {
-                        0x09..=0x0D | 0x20 | 0x3E => {
-                            cursor += 1;
-                            yystate = 54;
+                        0x00..=0x08
+                        | 0x0E..=0x1F
+                        | 0x21..=0x2E
+                        | 0x30..=0x3D
+                        | 0x3F..=0x52
+                        | 0x54..=0x72
+                        | 0x74..=0xFE => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2F => {
@@ -6647,7 +6708,8 @@ pub fn html_block_start(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 5;
+                            cursor += 1;
+                            yystate = 54;
                             continue 'yyl;
                         }
                     }

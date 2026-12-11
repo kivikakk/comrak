@@ -430,6 +430,15 @@ fn html_block_7() {
 }
 
 #[test]
+fn html_block_start_at_eof() {
+    html_opts!([render.r#unsafe], "<pre", "<pre\n");
+    html_opts!([render.r#unsafe], "<div", "<div\n");
+    html_opts!([render.r#unsafe], "</div", "</div\n");
+    html_opts!([render.r#unsafe], "a\n<div", "<p>a</p>\n<div\n");
+    html_opts!([render.r#unsafe], "<divx", "<p>&lt;divx</p>\n");
+}
+
+#[test]
 fn backticks() {
     html(
         "Some `code\\` yep.\n",
