@@ -955,10 +955,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                         self.blankline();
                     }
                     write!(self, "%%{}", comment.literal)?;
-                    let fenced = node
-                        .parent()
-                        .is_some_and(|parent| node_matches!(parent, NodeValue::BlockDirective(..)));
-                    if comment.closed || fenced || node.next_sibling().is_some() {
+                    if comment.closed || written_after(node) {
                         if !comment.literal.contains(['\n', '\r']) {
                             self.cr();
                         }
@@ -4275,6 +4272,12 @@ fn continues_bullets(literal: &str, bullet: u8) -> bool {
         && line
             .iter()
             .all(|&b| b == bullet || matches!(b, b' ' | b'\t'))
+}
+
+fn written_after(node: Node<'_>) -> bool {
+    node.ancestors().any(|ancestor| {
+        ancestor.next_sibling().is_some() || node_matches!(ancestor, NodeValue::BlockDirective(..))
+    })
 }
 
 fn follows_marker(node: Node<'_>) -> bool {

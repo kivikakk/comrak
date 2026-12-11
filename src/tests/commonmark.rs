@@ -970,6 +970,20 @@ fn commonmark_block_comment_ending_directive_reads_back_alike(input: &str, cm: &
     commonmark(cm, cm, Some(&options));
 }
 
+#[test_case("- %%x\n\nb\n", "- %%x\n  \n  %%\n\nb\n")]
+#[test_case("- %%x\n\n- b\n", "- %%x\n  \n  %%\n\n- b\n")]
+#[test_case("- %%x\nb\n", "- %%x\n  %%\n\nb\n")]
+#[test_case("- a\n\n  %%x\n\nb\n", "- a\n  \n  %%x\n  \n  %%\n\nb\n")]
+#[test_case(":::\n- %%x\n:::\n", ":::\n- %%x\n  %%\n\n:::\n")]
+#[test_case("- %%x\n", "- %%x\n")]
+fn commonmark_unclosed_block_comment_closes_before_later_output(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    options.extension.ofm_comments = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case(":::\n<!--\n", ":::\n<!--\n-->\n\n:::\n")]
 #[test_case(":::\n<pre>\n", ":::\n<pre>\n</pre>\n\n:::\n")]
 #[test_case(":::\n<div>\n", ":::\n<div>\n\n:::\n")]
