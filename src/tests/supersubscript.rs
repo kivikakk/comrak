@@ -118,6 +118,39 @@ fn carets_pair_one_at_a_time() {
 }
 
 #[test]
+fn carets_pair_whatever_their_lengths() {
+    html_opts!(
+        [extension.superscript],
+        "x^^y^z^ and a^b^^c^\n",
+        "<p>x<sup><sup>y</sup>z</sup> and a<sup>b</sup><sup>c</sup></p>\n",
+    );
+}
+
+#[test]
+fn escaped_carets_beside_superscript_read_back_alike() {
+    html_opts!(
+        [extension.superscript],
+        "^^^a^b^\n",
+        "<p>^<sup><sup>a</sup>b</sup></p>\n",
+    );
+    html_opts!(
+        [extension.superscript],
+        "^^b ^ab^^\n",
+        "<p>^<sup>b <sup>ab</sup></sup></p>\n",
+    );
+    html_opts!(
+        [extension.superscript],
+        "^b ^a^^^\n",
+        "<p><sup>b <sup>a</sup></sup>^</p>\n",
+    );
+    html_opts!(
+        [extension.superscript],
+        "^^^b^ b^\n",
+        "<p>^<sup><sup>b</sup> b</sup></p>\n",
+    );
+}
+
+#[test]
 fn commonmark_escapes_literal_carets() {
     let mut options = Options::default();
     options.extension.superscript = true;

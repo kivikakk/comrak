@@ -1540,7 +1540,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                         // that matches the last ** or *, we need to skip it,
                         // and this algorithm ensures we do. (The sum of the
                         // lengths are a multiple of 3.)
-                        let odd_match = c.delim_byte != b'|'
+                        let odd_match = matches!(c.delim_byte, b'*' | b'_' | b'~')
                             && (c.can_open || o.can_close)
                             && ((o.length + c.length) % 3 == 0)
                             && !(o.length % 3 == 0 && c.length % 3 == 0);

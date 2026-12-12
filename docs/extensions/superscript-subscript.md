@@ -46,12 +46,12 @@ The caret runs at each end needn't be the same length.  Carets left over are lit
 <p><sup>a</sup>^ and ^<sup>b</sup></p>
 ````````````````````````````````
 
-As with emphasis, if either of two caret runs can both open and close superscript, the two don't pair when their lengths add up to a multiple of three, unless both lengths are multiples of three.  A caret run inside a word can both open and close:
+Unlike emphasis, two caret runs pair whatever their lengths, even when either can both open and close.  A caret run inside a word can both open and close:
 
 ```````````````````````````````` example -e superscript -e subscript
-x^^y^z
+x^^y^z^ and a^b^^c^
 .
-<p>x^^y^z</p>
+<p>x<sup><sup>y</sup>z</sup> and a<sup>b</sup><sup>c</sup></p>
 ````````````````````````````````
 
 ### Tilde runs
@@ -319,7 +319,7 @@ Term
 
 ## Differences from commonmark-hs
 
-Pandoc's `commonmark` reader uses commonmark-hs.  This section compares Comrak with Pandoc 3.7, run as `pandoc -f commonmark+superscript+subscript`.  Since Pandoc's other extensions differ from Comrak's, the examples under [Interactions](#interactions) aren't comparable, and nor is [example 20](#example-20), which shows source positions.  On every other example above, the two agree on superscript and subscript, except for tilde runs.  Without strikethrough, Pandoc pairs each tilde separately, as Comrak pairs carets.  Two or three tildes form nested subscripts, and tilde runs of different lengths pair ([example 5](#example-5)).
+Pandoc's `commonmark` reader uses commonmark-hs.  This section compares Comrak with Pandoc 3.7, run as `pandoc -f commonmark+superscript+subscript`.  Since Pandoc's other extensions differ from Comrak's, the examples under [Interactions](#interactions) aren't comparable, and nor is [example 20](#example-20), which shows source positions.  On every other example above, the two agree on superscript and subscript, except for caret runs that can both open and close, and for tilde runs.  Pandoc applies emphasis's rule to caret runs: if either of two caret runs can both open and close, the two don't pair when their lengths add up to a multiple of three, unless both lengths are multiples of three ([example 4](#example-4)).  Without strikethrough, Pandoc pairs each tilde separately, as Comrak pairs carets.  Two or three tildes form nested subscripts, and tilde runs of different lengths pair ([example 5](#example-5)).
 
 Pandoc's own Markdown reader doesn't allow spaces in superscript or subscript, and isn't compared here.
 
