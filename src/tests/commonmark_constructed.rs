@@ -704,7 +704,8 @@ fn description_term_of_lone_tag_stays_term() {
 #[test_case("^a^[b](c)", "a[b](c)\n")]
 #[test_case("^a^ [b](c)", "^a^ [b](c)\n")]
 #[test_case("^^a^^[b](c)", "a[b](c)\n")]
-#[test_case("^^a^ d^[b](c)", "\\^^a^ d\\^[b](c)\n")]
+#[test_case("^^a^ d^[b](c)", "^a^ d[b](c)\n")]
+#[test_case("\\^^a^ d\\^[b](c)", "\\^^a^ d\\^[b](c)\n")]
 fn superscript_beside_link_never_notes_inline(source: &str, cm: &str) {
     let arena = Arena::new();
     let mut options = Options::default();
