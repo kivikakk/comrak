@@ -217,9 +217,9 @@ fn sourcepos_unclosed_in_list() {
 fn list_contents_finalized_on_close() {
     html_opts!(
         [extension.block_directive],
-        concat!(":::\n", "- ```rust\n", "  code\n", ":::\n"),
+        concat!(":::d\n", "- ```rust\n", "  code\n", ":::\n"),
         concat!(
-            "<div class=\"\">\n",
+            "<div class=\"d\">\n",
             "<ul>\n",
             "<li>\n",
             "<pre><code class=\"language-rust\">code\n",
@@ -233,9 +233,9 @@ fn list_contents_finalized_on_close() {
 
     html_opts!(
         [extension.block_directive],
-        concat!(":::\n", "- [a]: /u\n", ":::\n", "\n", "[a]\n"),
+        concat!(":::d\n", "- [a]: /u\n", ":::\n", "\n", "[a]\n"),
         concat!(
-            "<div class=\"\">\n",
+            "<div class=\"d\">\n",
             "<ul>\n",
             "<li></li>\n",
             "</ul>\n",
@@ -250,7 +250,7 @@ fn list_contents_finalized_on_close() {
 fn sourcepos_list_contents_finalized_on_close() {
     assert_ast_match!(
         [extension.block_directive],
-        ":::\n"
+        ":::d\n"
         "1. foo\n"
         "2. bar\n"
         ":::\n",
@@ -277,7 +277,7 @@ fn sourcepos_list_contents_finalized_on_close() {
 fn sourcepos_table_cells_untouched_on_close() {
     assert_ast_match!(
         [extension.block_directive, extension.table],
-        ":::\n"
+        ":::d\n"
         "| a |\n"
         "| - |\n"
         ":::\n",
@@ -299,15 +299,6 @@ fn sourcepos_table_cells_untouched_on_close() {
 fn sourcepos_unclosed_ends_with_its_contents() {
     assert_ast_match!(
         [extension.block_directive],
-        ":::\n"
-        "\n",
-        (document (1:1-2:0) [
-            (block_directive (1:1-1:3))
-        ])
-    );
-
-    assert_ast_match!(
-        [extension.block_directive],
         ":::warn\n"
         "\n",
         (document (1:1-2:0) [
@@ -317,28 +308,92 @@ fn sourcepos_unclosed_ends_with_its_contents() {
 
     assert_ast_match!(
         [extension.block_directive],
-        "> :::\n"
+        "> :::d\n"
         "> \n",
         (document (1:1-2:2) [
             (block_quote (1:1-2:2) [
-                (block_directive (1:3-1:5))
+                (block_directive (1:3-1:6))
             ])
         ])
     );
 
     assert_ast_match!(
         [extension.block_directive],
-        "* :::\n"
+        "* :::d\n"
         "\n"
         "z\n",
         (document (1:1-3:1) [
-            (list (1:1-1:5) [
-                (item (1:1-1:5) [
-                    (block_directive (1:3-1:5))
+            (list (1:1-1:6) [
+                (item (1:1-1:6) [
+                    (block_directive (1:3-1:6))
                 ])
             ])
             (paragraph (3:1-3:1) [
                 (text (3:1-3:1) "z")
+            ])
+        ])
+    );
+}
+
+#[test]
+fn bare_fence_does_not_open() {
+    html_opts!(
+        [extension.block_directive],
+        concat!("Intro\n", "\n", ":::\n", "\n", "# Heading\n"),
+        concat!("<p>Intro</p>\n", "<p>:::</p>\n", "<h1>Heading</h1>\n"),
+    );
+
+    html_opts!(
+        [extension.block_directive],
+        concat!("Intro\n", ":::\n", ":::: \t\n", "Outro\n"),
+        concat!("<p>Intro\n", ":::\n", "::::\n", "Outro</p>\n"),
+    );
+
+    html_opts!(
+        [extension.block_directive],
+        concat!(":::&#32;\n", "Paragraph\n"),
+        concat!("<p>:::\u{20}\n", "Paragraph</p>\n"),
+    );
+
+    html_opts!(
+        [extension.block_directive],
+        concat!("::::outer\n", ":::\n", "Paragraph\n", "::::\n", ":::\n"),
+        concat!(
+            "<div class=\"outer\">\n",
+            "<p>:::\n",
+            "Paragraph</p>\n",
+            "</div>\n",
+            "<p>:::</p>\n",
+        ),
+    );
+}
+
+#[test]
+fn info_without_name_opens() {
+    html_opts!(
+        [extension.block_directive],
+        concat!("::: {.warning}\n", "Paragraph\n", ":::\n"),
+        concat!(
+            "<div class=\"{.warning}\">\n",
+            "<p>Paragraph</p>\n",
+            "</div>\n",
+        ),
+    );
+}
+
+#[test]
+fn sourcepos_bare_fence_is_text() {
+    assert_ast_match!(
+        [extension.block_directive],
+        "> :::\n"
+        "> a\n",
+        (document (1:1-2:3) [
+            (block_quote (1:1-2:3) [
+                (paragraph (1:3-2:3) [
+                    (text (1:3-1:5) ":::")
+                    (softbreak (1:6-1:6))
+                    (text (2:3-2:3) "a")
+                ])
             ])
         ])
     );

@@ -882,15 +882,15 @@ fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
     commonmark(cm, cm, Some(&options));
 }
 
-#[test_case("- :::\n  a\n  :::\n- b\n", "- :::\n  a\n  :::\n- b\n")]
-#[test_case("- :::\n  a\n  :::\n  :\n", "- :::\n  a\n  :::\n  \\:\n")]
+#[test_case("- :::d\n  a\n  :::\n- b\n", "- :::d\n  a\n  :::\n- b\n")]
+#[test_case("- :::d\n  a\n  :::\n  :\n", "- :::d\n  a\n  :::\n  \\:\n")]
 #[test_case(
-    "- :::\n  ```\n  a\n  ```\n  :::\n- b\n",
-    "- :::\n  \n  ```\n  a\n  ```\n  :::\n- b\n"
+    "- :::d\n  ```\n  a\n  ```\n  :::\n- b\n",
+    "- :::d\n  \n  ```\n  a\n  ```\n  :::\n- b\n"
 )]
-#[test_case("- :::\n  - a\n  :::\n- b\n", "- :::\n  - a\n  :::\n- b\n")]
-#[test_case("- a\n\n  :::\n  b\n  :::\n", "- a\n  \n  :::\n  b\n  \n  :::\n")]
-#[test_case(":::\na\n:::\n", ":::\na\n\n:::\n")]
+#[test_case("- :::d\n  - a\n  :::\n- b\n", "- :::d\n  - a\n  :::\n- b\n")]
+#[test_case("- a\n\n  :::d\n  b\n  :::\n", "- a\n  \n  :::d\n  b\n  \n  :::\n")]
+#[test_case(":::d\na\n:::\n", ":::d\na\n\n:::\n")]
 fn commonmark_block_directive_in_tight_list_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.block_directive = true;
@@ -958,10 +958,10 @@ fn commonmark_untitled_alert_beside_callouts_stays_an_alert(input: &str, cm: &st
     );
 }
 
-#[test_case(":::\n%%\na\n", ":::\n\n%%\na\n%%\n:::\n")]
-#[test_case(":::\n%%a\n", ":::\n\n%%a\n%%\n:::\n")]
-#[test_case(":::\n%%\na\n%%\n:::\nb\n", ":::\n\n%%\na\n%%\n:::\n\nb\n")]
-#[test_case(":::\n:::%\n%%\n:\n", "::::\n:::%\n\n%%\n:\n%%\n:::\n\n::::\n")]
+#[test_case(":::d\n%%\na\n", ":::d\n\n%%\na\n%%\n:::\n")]
+#[test_case(":::d\n%%a\n", ":::d\n\n%%a\n%%\n:::\n")]
+#[test_case(":::d\n%%\na\n%%\n:::\nb\n", ":::d\n\n%%\na\n%%\n:::\n\nb\n")]
+#[test_case(":::d\n:::%\n%%\n:\n", "::::d\n:::%\n\n%%\n:\n%%\n:::\n\n::::\n")]
 fn commonmark_block_comment_ending_directive_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.block_directive = true;
@@ -974,7 +974,7 @@ fn commonmark_block_comment_ending_directive_reads_back_alike(input: &str, cm: &
 #[test_case("- %%x\n\n- b\n", "- %%x\n  \n  %%\n\n- b\n")]
 #[test_case("- %%x\nb\n", "- %%x\n  %%\n\nb\n")]
 #[test_case("- a\n\n  %%x\n\nb\n", "- a\n  \n  %%x\n  \n  %%\n\nb\n")]
-#[test_case(":::\n- %%x\n:::\n", ":::\n- %%x\n  %%\n\n:::\n")]
+#[test_case(":::d\n- %%x\n:::\n", ":::d\n- %%x\n  %%\n\n:::\n")]
 #[test_case("- %%x\n", "- %%x\n")]
 fn commonmark_unclosed_block_comment_closes_before_later_output(input: &str, cm: &str) {
     let mut options = Options::default();
@@ -984,10 +984,10 @@ fn commonmark_unclosed_block_comment_closes_before_later_output(input: &str, cm:
     commonmark(cm, cm, Some(&options));
 }
 
-#[test_case(":::\n<!--\n", ":::\n<!--\n-->\n\n:::\n")]
-#[test_case(":::\n<pre>\n", ":::\n<pre>\n</pre>\n\n:::\n")]
-#[test_case(":::\n<div>\n", ":::\n<div>\n\n:::\n")]
-#[test_case(":::\n- <!--\n", ":::\n- <!--\n:::\n")]
+#[test_case(":::d\n<!--\n", ":::d\n<!--\n-->\n\n:::\n")]
+#[test_case(":::d\n<pre>\n", ":::d\n<pre>\n</pre>\n\n:::\n")]
+#[test_case(":::d\n<div>\n", ":::d\n<div>\n\n:::\n")]
+#[test_case(":::d\n- <!--\n", ":::d\n- <!--\n:::\n")]
 fn commonmark_open_html_block_ending_directive_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.block_directive = true;
@@ -1004,10 +1004,10 @@ fn commonmark_open_html_block_ending_directive_reads_back_alike(input: &str, cm:
 #[test_case("- 6\n  - <C\n", "- 6\n  - <C\n")]
 #[test_case("- 6\n\n  -\n    {x}\n", "- 6\n  \n  - \n    {x}\n")]
 #[test_case(">>>\n{x\ny\n>>>\n", "> \\{x&#10;y\n")]
-#[test_case(":::\n<K\n", ":::\n<K\n</K>\n\n:::\n")]
-#[test_case(":::\n{\n", ":::\n{\n}\n\n:::\n")]
-#[test_case(":::\n<K/>\n:::\n", ":::\n<K/>\n\n:::\n")]
-#[test_case(":::\n- <K\n", ":::\n- <K\n:::\n")]
+#[test_case(":::d\n<K\n", ":::d\n<K\n</K>\n\n:::\n")]
+#[test_case(":::d\n{\n", ":::d\n{\n}\n\n:::\n")]
+#[test_case(":::d\n<K/>\n:::\n", ":::d\n<K/>\n\n:::\n")]
+#[test_case(":::d\n- <K\n", ":::d\n- <K\n:::\n")]
 fn commonmark_heex_block_in_container_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.phoenix_heex = true;
@@ -1111,7 +1111,7 @@ fn commonmark_bare_bullets_in_callout_title_read_back_alike(input: &str, cm: &st
 #[test_case("- [ ] a\n\n  b\n", "- [ ] a\n  \n  b\n")]
 #[test_case("- [ ]\n", "- [ ] \n")]
 #[test_case("- [ ]\n  - [ ]\n- a\n", "- [ ]\n  - [ ] \n- a\n")]
-#[test_case("- a\n- [ ]\n  :::\n  b\n  :::\n", "- a\n- [ ]\n  :::\n  b\n  :::\n")]
+#[test_case("- a\n- [ ]\n  :::d\n  b\n  :::\n", "- a\n- [ ]\n  :::d\n  b\n  :::\n")]
 #[test_case("- a\n- [ ]\n  > [!NOTE]\n  > b\n", "- a\n- [ ]\n  > [!note]\n  > b\n")]
 #[test_case(
     "- a\n- [ ]\n  > [!info] t\n  > b\n",

@@ -1399,11 +1399,11 @@ mod tests {
         let options = options();
         let arena = Arena::new();
         assert_eq!(
-            reading(&arena, ":::\n<!--", "c").strict_html(&options),
+            reading(&arena, ":::d\n<!--", "c").strict_html(&options),
             None
         );
-        assert_eq!(reading(&arena, ":::\n{", "c").strict_html(&options), None);
-        let [written, read] = reading(&arena, ":::\n{a}\n\nb", "c")
+        assert_eq!(reading(&arena, ":::d\n{", "c").strict_html(&options), None);
+        let [written, read] = reading(&arena, ":::d\n{a}\n\nb", "c")
             .strict_html(&options)
             .unwrap();
         assert_ne!(read, written);

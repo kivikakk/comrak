@@ -2346,6 +2346,21 @@ fn block_directive_becomes_its_children_when_disabled() {
     assert_kinds(reparsed, &[], &["paragraph"]);
 }
 
+#[test]
+fn block_directive_without_info_becomes_its_children() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+
+    for info in ["", " \t", "\n"] {
+        let root = directive_document(&arena, info);
+
+        let reparsed = reparse(&arena, root, &options, "p\n");
+
+        assert_kinds(reparsed, &[], &["paragraph"]);
+    }
+}
+
 fn callout_document<'a>(arena: &'a Arena<'a>, callout: NodeCallout) -> Node<'a> {
     tree(
         arena,

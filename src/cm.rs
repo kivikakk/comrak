@@ -3469,7 +3469,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         nbd: &NodeBlockDirective,
         entering: bool,
     ) -> fmt::Result {
-        if !self.options.extension.block_directive {
+        // A `:::` with no info string can't open a directive, so write only the children.
+        if !self.options.extension.block_directive
+            || (self.callout_title_depth == 0 && nbd.info.bytes().all(isspace))
+        {
             return Ok(());
         }
         let fence = ":".repeat(self.analysis.directive_fences[&ptr::from_ref(node)]);

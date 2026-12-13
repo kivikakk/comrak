@@ -730,7 +730,8 @@ pub struct Extension<'c> {
     /// Enables the container block directive extension.
     ///
     /// Container block directives are container blocks that start and end with `:::`.
-    /// The info string after the opening `:::` is used as the block type.
+    /// The info string after the opening `:::` is used as the block type.  A
+    /// `:::` with no info string never opens a directive, only closes one.
     ///
     /// ```md
     /// :::warning

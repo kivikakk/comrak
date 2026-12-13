@@ -104,3 +104,17 @@ Paragraph
 </div>
 </div>
 ````````````````````````````````
+
+A run of colons with no info string only closes a directive.  One that closes nothing is text:
+
+```````````````````````````````` example -e block-directive
+Intro
+
+:::
+
+Outro
+.
+<p>Intro</p>
+<p>:::</p>
+<p>Outro</p>
+````````````````````````````````

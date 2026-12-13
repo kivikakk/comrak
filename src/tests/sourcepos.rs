@@ -544,7 +544,7 @@ hello world
 const BLOCK_DIRECTIVE: TestCase = (
     &[sourcepos!((2:1-4:3))],
     r#"before
-:::
+:::d
 hello world
 :::
 after"#,

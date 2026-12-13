@@ -229,12 +229,12 @@ fn prefix_lines(source: &Source, first: &str, rest: &str, blank: &str) -> Vec<Ed
         .collect()
 }
 
-fn fence_wrap(doc: &str, fence: &str) -> Vec<Edit> {
-    let open = format!("{fence}\n");
+fn fence_wrap(doc: &str, opener: &str, closer: &str) -> Vec<Edit> {
+    let open = format!("{opener}\n");
     let close = if doc.ends_with(['\n', '\r']) {
-        format!("{fence}\n")
+        format!("{closer}\n")
     } else {
-        format!("\n{fence}\n")
+        format!("\n{closer}\n")
     };
     vec![insert(0, &open), insert(doc.len(), &close)]
 }
@@ -442,12 +442,12 @@ fn trials(family: &str, doc: &str, options: &Options<'static>) -> Vec<Trial> {
         "ordered-item" => wrap("1. ", "   ", "", &[0, 0]),
         "blockquote-item" => wrap("> - ", ">   ", ">   ", &[0, 0, 0]),
         "multiline-blockquote" if options.extension.multiline_block_quotes => vec![trial(
-            fence_wrap(doc, ">>>"),
+            fence_wrap(doc, ">>>", ">>>"),
             View::Path(&[0]),
             Normalise::Exact,
         )],
         "directive" if options.extension.block_directive => vec![trial(
-            fence_wrap(doc, ":::"),
+            fence_wrap(doc, ":::d", ":::"),
             View::Path(&[0]),
             Normalise::Exact,
         )],
