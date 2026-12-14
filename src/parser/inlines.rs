@@ -1731,17 +1731,9 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             } else if self.options.extension.superscript && opener_byte == b'^' {
                 NodeValue::Superscript
             } else if opener_byte == b'=' {
-                if self.options.extension.highlight {
-                    NodeValue::Highlight
-                } else {
-                    NodeValue::EscapedTag("==")
-                }
+                NodeValue::Highlight
             } else if opener_byte == b'+' {
-                if self.options.extension.insert {
-                    NodeValue::Insert
-                } else {
-                    NodeValue::EscapedTag("++")
-                }
+                NodeValue::Insert
             } else if self.options.extension.spoiler && opener_byte == b'|' {
                 if use_delims == 2 {
                     NodeValue::SpoileredText
