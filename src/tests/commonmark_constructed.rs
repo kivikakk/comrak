@@ -2384,6 +2384,160 @@ fn block_directive_without_info_in_callout_title_becomes_its_children() {
     }
 }
 
+fn directive_or_children<'a>(
+    arena: &'a Arena<'a>,
+    info: Option<&str>,
+    children: Vec<Node<'a>>,
+) -> Vec<Node<'a>> {
+    match info {
+        Some(info) => vec![tree(
+            arena,
+            NodeValue::BlockDirective(Box::new(NodeBlockDirective::new(info))),
+            children,
+        )],
+        None => children,
+    }
+}
+
+fn paragraph<'a>(arena: &'a Arena<'a>, s: &str) -> Node<'a> {
+    tree(arena, NodeValue::Paragraph, vec![text(arena, s)])
+}
+
+fn open_html_comment<'a>(arena: &'a Arena<'a>) -> Node<'a> {
+    node(
+        arena,
+        NodeValue::HtmlBlock(NodeHtmlBlock {
+            block_type: 2,
+            literal: "<!--\n".to_string(),
+        }),
+    )
+}
+
+fn tight_items<'a>(arena: &'a Arena<'a>, items: Vec<Vec<Node<'a>>>) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::List(NodeList {
+            tight: true,
+            bullet_char: b'-',
+            ..Default::default()
+        }),
+        items
+            .into_iter()
+            .map(|children| tree(arena, NodeValue::Item(NodeList::default()), children))
+            .collect(),
+    )
+}
+
+#[track_caller]
+fn assert_unwritten_directive_writes_its_children(
+    build: for<'a> fn(&'a Arena<'a>, Option<&str>) -> Node<'a>,
+) {
+    for (block_directive, info) in [(true, ""), (true, " \t"), (false, "d")] {
+        let mut options = Options::default();
+        options.extension.block_directive = block_directive;
+        options.extension.ofm_comments = true;
+        options.render.r#unsafe = true;
+        let arena = Arena::new();
+        let mut wrapped = String::new();
+        cm::format_document(build(&arena, Some(info)), &options, &mut wrapped).unwrap();
+        let mut hoisted = String::new();
+        cm::format_document(build(&arena, None), &options, &mut hoisted).unwrap();
+
+        assert_eq!(wrapped, hoisted);
+    }
+}
+
+#[test]
+fn unwritten_block_directive_closes_no_raw_block() {
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        tree(
+            arena,
+            NodeValue::Document,
+            directive_or_children(arena, info, vec![open_html_comment(arena)]),
+        )
+    });
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        tree(
+            arena,
+            NodeValue::Document,
+            directive_or_children(
+                arena,
+                info,
+                vec![node(
+                    arena,
+                    NodeValue::MultilineComment(NodeCommentBlock {
+                        closed: false,
+                        ..NodeCommentBlock::new("x")
+                    }),
+                )],
+            ),
+        )
+    });
+}
+
+#[test]
+fn unwritten_block_directive_ends_list_items() {
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        tree(
+            arena,
+            NodeValue::Document,
+            vec![tight_items(
+                arena,
+                vec![
+                    [
+                        vec![paragraph(arena, "a")],
+                        directive_or_children(arena, info, vec![open_html_comment(arena)]),
+                    ]
+                    .concat(),
+                    vec![paragraph(arena, "b")],
+                ],
+            )],
+        )
+    });
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        tree(
+            arena,
+            NodeValue::Document,
+            vec![
+                tight_items(
+                    arena,
+                    vec![
+                        [
+                            vec![paragraph(arena, "a")],
+                            directive_or_children(arena, info, vec![open_html_comment(arena)]),
+                        ]
+                        .concat(),
+                    ],
+                ),
+                paragraph(arena, "q"),
+            ],
+        )
+    });
+}
+
+#[test]
+fn unwritten_block_directive_does_not_lengthen_fences() {
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        tree(
+            arena,
+            NodeValue::Document,
+            vec![tree(
+                arena,
+                NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("o"))),
+                directive_or_children(
+                    arena,
+                    info,
+                    vec![tree(
+                        arena,
+                        NodeValue::BlockDirective(Box::new(NodeBlockDirective::new("i"))),
+                        vec![paragraph(arena, "p")],
+                    )],
+                ),
+            )],
+        )
+    });
+}
+
 fn callout_document<'a>(arena: &'a Arena<'a>, callout: NodeCallout) -> Node<'a> {
     tree(
         arena,
