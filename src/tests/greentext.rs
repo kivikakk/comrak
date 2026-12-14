@@ -124,3 +124,50 @@ fn no_lazy_continuation_inside_other_containers() {
         "<blockquote>\n<ul>\n<li>a</li>\n</ul>\n<p>b</p>\n</blockquote>\n"
     );
 }
+
+#[test]
+fn greentext_continues_quote() {
+    html_opts!(
+        [extension.greentext],
+        "> a\n>implying\n>\n>>b\n",
+        "<blockquote>\n<p>a\nimplying</p>\n<p>&gt;b</p>\n</blockquote>\n"
+    );
+}
+
+#[test]
+fn greentext_alerts_and_callouts_need_space() {
+    html_opts!(
+        [extension.greentext, extension.alerts],
+        ">[!NOTE]\n>a\n",
+        "<p>&gt;[!NOTE]\n&gt;a</p>\n"
+    );
+    html_opts!(
+        [extension.greentext, extension.alerts],
+        ">\t[!NOTE]\n> a\n",
+        concat!(
+            "<div class=\"markdown-alert markdown-alert-note\">\n",
+            "<p class=\"markdown-alert-title\">Note</p>\n",
+            "<p>a</p>\n",
+            "</div>\n",
+        ),
+    );
+    html_opts!(
+        [
+            extension.greentext,
+            extension.alerts,
+            extension.multiline_block_quotes
+        ],
+        ">>>[!NOTE]\na\n>>>\n",
+        concat!(
+            "<div class=\"markdown-alert markdown-alert-note\">\n",
+            "<p class=\"markdown-alert-title\">Note</p>\n",
+            "<p>a</p>\n",
+            "</div>\n",
+        ),
+    );
+    html_opts!(
+        [extension.greentext, extension.ofm_callouts],
+        ">[!note] Title\n",
+        "<p>&gt;[!note] Title</p>\n"
+    );
+}

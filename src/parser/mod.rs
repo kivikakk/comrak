@@ -1188,7 +1188,7 @@ where
 
         let quote_start = self.first_nonspace;
         let bytes = line.as_bytes();
-        if bytes.get(quote_start) != Some(&b'>') {
+        if bytes.get(quote_start) != Some(&b'>') || self.is_greentext(line) {
             return false;
         }
 
@@ -1249,7 +1249,8 @@ where
 
         let alert_startpos = self.first_nonspace;
 
-        if fence_length == 2
+        if (fence_length == 1 && self.is_greentext(line))
+            || fence_length == 2
             || (fence_length >= 3
                 && (!self.options.extension.multiline_block_quotes || !nesting_fits(container)))
         {
