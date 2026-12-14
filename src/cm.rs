@@ -607,9 +607,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                                     || self.window.last() == Some(&(c as u8))))))
                     || (c == '!' && nextb == 0x5b)
                     || (self.begin_content
-                        && (self.options.extension.block_directive
-                            || self.options.extension.description_lists)
-                        && c == ':')
+                        && c == ':'
+                        && (self.options.extension.description_lists
+                            || (self.options.extension.block_directive
+                                && self.colons_fence_directive(rest))))
                     || (self.begin_content
                         && (c == '-' || c == '+' || c == '=')
                         && !follows_digit)
@@ -682,6 +683,28 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
 
         Ok(())
+    }
+
+    fn colons_fence_directive(&self, rest: &str) -> bool {
+        let after = rest.trim_start_matches(':');
+        let run = 1 + rest.len() - after.len();
+        let line_ends = match after.trim_start_matches([' ', '\t']).as_bytes().first() {
+            Some(&b) => matches!(b, b'\n' | b'\r'),
+            None => self
+                .analysis
+                .blanks
+                .following_content(self.node)
+                .is_none_or(|next| node_matches!(next, NodeValue::SoftBreak)),
+        };
+        let extends = after.is_empty() && !line_ends;
+        (run >= 3 || extends) && (!line_ends || self.in_written_directive())
+    }
+
+    fn in_written_directive(&self) -> bool {
+        self.node.ancestors().any(|ancestor| {
+            node_matches!(ancestor, NodeValue::BlockDirective(..))
+                && !self.analysis.blanks.unwraps(ancestor)
+        })
     }
 
     fn next_inline_first_byte(&self) -> u8 {

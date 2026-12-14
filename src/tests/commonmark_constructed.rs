@@ -2384,6 +2384,19 @@ fn block_directive_without_info_in_callout_title_becomes_its_children() {
     }
 }
 
+#[test_case(":", "::d", "\\:::d\n")]
+#[test_case("::", ":", "\\:::\n")]
+fn colon_run_split_across_texts_reads_back_alike(first: &str, second: &str, cm: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    let root = document_paragraph(&arena, vec![text(&arena, first), text(&arena, second)]);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_kinds(reparsed, &[], &["paragraph"]);
+}
+
 fn directive_or_children<'a>(
     arena: &'a Arena<'a>,
     info: Option<&str>,

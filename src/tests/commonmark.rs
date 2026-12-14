@@ -883,7 +883,7 @@ fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
 }
 
 #[test_case("- :::d\n  a\n  :::\n- b\n", "- :::d\n  a\n  :::\n- b\n")]
-#[test_case("- :::d\n  a\n  :::\n  :\n", "- :::d\n  a\n  :::\n  \\:\n")]
+#[test_case("- :::d\n  a\n  :::\n  :\n", "- :::d\n  a\n  :::\n  :\n")]
 #[test_case(
     "- :::d\n  ```\n  a\n  ```\n  :::\n- b\n",
     "- :::d\n  \n  ```\n  a\n  ```\n  :::\n- b\n"
@@ -892,6 +892,26 @@ fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
 #[test_case("- a\n\n  :::d\n  b\n  :::\n", "- a\n  \n  :::d\n  b\n  \n  :::\n")]
 #[test_case(":::d\na\n:::\n", ":::d\na\n\n:::\n")]
 fn commonmark_block_directive_in_tight_list_reads_back_alike(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+    assert_eq!(
+        markdown_to_html(cm, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
+#[test_case(":::\n", ":::\n")]
+#[test_case("a\n::: \nb\n", "a\n:::\nb\n")]
+#[test_case("::\n", "::\n")]
+#[test_case(":a\n", ":a\n")]
+#[test_case("\\:::d\n", "\\:::d\n")]
+#[test_case("\\::: *a*\n", "\\::: *a*\n")]
+#[test_case(":::d\n\\:::\n:::\n", ":::d\n\\:::\n\n:::\n")]
+#[test_case(":::d\na\n\\:::\nb\n:::\n", ":::d\na\n\\:::\nb\n\n:::\n")]
+#[test_case(":::d\n:a\n:::\n", ":::d\n:a\n\n:::\n")]
+fn commonmark_block_directive_colons_escaped_where_they_fence(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.block_directive = true;
     commonmark(input, cm, Some(&options));
