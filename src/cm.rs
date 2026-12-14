@@ -3469,7 +3469,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         nbd: &NodeBlockDirective,
         entering: bool,
     ) -> fmt::Result {
-        // A `:::` with no info string can't open a directive, so write only the children.
         if !self.options.extension.block_directive
             || (self.callout_title_depth == 0 && nbd.info.bytes().all(isspace))
         {
