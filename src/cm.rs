@@ -3469,20 +3469,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         nbd: &NodeBlockDirective,
         entering: bool,
     ) -> fmt::Result {
-        if !self.options.extension.block_directive
-            || (self.callout_title_depth == 0 && nbd.info.bytes().all(isspace))
-        {
+        if !self.options.extension.block_directive || nbd.info.bytes().all(isspace) {
             return Ok(());
         }
         let fence = ":".repeat(self.analysis.directive_fences[&ptr::from_ref(node)]);
         if entering {
             if self.callout_title_depth > 0 {
-                if nbd.info.is_empty() {
-                    write!(self, "{fence}")?;
-                } else {
-                    write!(self, "{fence}")?;
-                    self.write_title_info(&nbd.info, true, false)?;
-                }
+                write!(self, "{fence}")?;
+                self.write_title_info(&nbd.info, true, false)?;
             } else {
                 write!(self, "{fence}")?;
                 if nbd.info.starts_with(':') {

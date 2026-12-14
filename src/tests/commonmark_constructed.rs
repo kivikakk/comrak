@@ -2361,6 +2361,29 @@ fn block_directive_without_info_becomes_its_children() {
     }
 }
 
+#[test]
+fn block_directive_without_info_in_callout_title_becomes_its_children() {
+    let arena = Arena::new();
+    let mut options = callouts_options();
+    options.extension.block_directive = true;
+
+    for info in ["", " \t", "\n"] {
+        let root = titled_callout_document(
+            &arena,
+            vec![tree(
+                &arena,
+                NodeValue::BlockDirective(Box::new(NodeBlockDirective::new(info))),
+                vec![tree(&arena, NodeValue::Paragraph, vec![text(&arena, "t")])],
+            )],
+        );
+
+        let reparsed = reparse(&arena, root, &options, "> [!note] t\n> p\n");
+
+        assert_kinds(reparsed, &[0], &["callout_title", "paragraph"]);
+        assert_kinds(reparsed, &[0, 0], &["paragraph"]);
+    }
+}
+
 fn callout_document<'a>(arena: &'a Arena<'a>, callout: NodeCallout) -> Node<'a> {
     tree(
         arena,
