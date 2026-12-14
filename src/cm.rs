@@ -250,6 +250,7 @@ impl<'a> Analysis<'a> {
             options.render.ignore_empty_links,
             unwrapped,
         );
+        let rebulleted_lists = rebulleted_lists(root, options.render.list_style as u8, &blanks);
         Analysis {
             #[cfg(feature = "grid_table")]
             root,
@@ -263,7 +264,7 @@ impl<'a> Analysis<'a> {
             directive_fences,
             blanks,
             links_holding_links,
-            rebulleted_lists: rebulleted_lists(root, options.render.list_style as u8),
+            rebulleted_lists,
             encoded_autolinks,
         }
     }
@@ -954,7 +955,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     && self.options.extension.ofm_comments
                     && multiline_comment_holds(&comment.literal)
                 {
-                    let first_in_list_item = follows_marker(node);
+                    let first_in_list_item = self.analysis.blanks.follows_marker(node);
                     if !first_in_list_item {
                         self.blankline();
                     }
@@ -1514,7 +1515,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
 
-        let first_in_list_item = follows_marker(node);
+        let first_in_list_item = self.analysis.blanks.follows_marker(node);
 
         if !first_in_list_item {
             self.blankline();
@@ -1612,7 +1613,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let fenced = info.len() > 0
             || literal.len() <= 2
             || isspace(literal[0])
-            || follows_marker(node)
+            || self.analysis.blanks.follows_marker(node)
             || (node.previous_sibling().is_some() && self.in_tight_list_item)
             || self
                 .analysis
@@ -1687,7 +1688,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
         if !self.begin_content {
             self.blankline();
-        } else if follows_marker(node) && heex_block_leaves_marker(nhb) {
+        } else if self.analysis.blanks.follows_marker(node) && heex_block_leaves_marker(nhb) {
             self.cr();
         }
         let absorbed = self
@@ -1707,7 +1708,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_thematic_break(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
-            let opens_item = self.begin_content && opens_item(node);
+            let opens_item = self.begin_content && self.opens_item(node);
             let leads_task_item = self.leads_tight_task_item(node);
             let underlines = opens_item
                 || leads_task_item
@@ -1750,9 +1751,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn leads_tight_task_item(&self, block: Node<'a>) -> bool {
         self.analysis.blanks.previous_block(block).is_none()
-            && block.parent().is_some_and(|parent| {
-                node_matches!(parent, NodeValue::TaskItem(..)) && tight_container(parent)
-            })
+            && self
+                .analysis
+                .blanks
+                .written_parent(block)
+                .is_some_and(|parent| {
+                    node_matches!(parent, NodeValue::TaskItem(..)) && tight_container(parent)
+                })
+    }
+
+    fn opens_item(&self, node: Node<'a>) -> bool {
+        self.analysis
+            .blanks
+            .written_parent(node)
+            .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)))
     }
 
     fn format_paragraph(&mut self, entering: bool) {
@@ -2483,9 +2495,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
         if entering {
             write!(self, "[{}]", nti.symbol.unwrap_or(' '))?;
-            let lead = node
-                .children()
-                .find(|&child| !self.analysis.blanks.is_empty_paragraph(child))
+            let lead = self
+                .analysis
+                .blanks
+                .first_block(node)
                 .filter(|lead| !node_matches!(lead, NodeValue::Paragraph));
             match lead {
                 Some(lead) if tight_container(node) && self.interrupts_paragraph(lead) => {
@@ -3076,7 +3089,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             self.custom_escape = None;
         }
-        if !(entering && self.begin_content && opens_item(node)) {
+        if !(entering && self.begin_content && self.opens_item(node)) {
             self.blankline();
         }
     }
@@ -3085,7 +3098,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             let follows_marker = self.begin_content
                 && node.previous_sibling().is_none()
-                && node.parent().is_some_and(opens_item);
+                && node.parent().is_some_and(|table| self.opens_item(table));
             if !follows_marker {
                 self.cr();
             }
@@ -3278,7 +3291,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             .is_some_and(|previous| {
                 node_matches!(previous, NodeValue::List(..) | NodeValue::DescriptionList)
             });
-        let fence_offset = if absorbed || follows_marker(node) {
+        let fence_offset = if absorbed || self.analysis.blanks.follows_marker(node) {
             0
         } else {
             math.fence_offset
@@ -3292,7 +3305,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return self.write_str("$$");
         }
 
-        let first_in_list_item = follows_marker(node);
+        let first_in_list_item = self.analysis.blanks.follows_marker(node);
         if !first_in_list_item {
             self.blankline();
         }
@@ -4268,11 +4281,6 @@ fn ends_in_paragraph(block: Node<'_>) -> bool {
     }
 }
 
-fn opens_item(node: Node<'_>) -> bool {
-    node.parent()
-        .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)))
-}
-
 fn writes_bracket(node: Node<'_>) -> bool {
     node_matches!(
         node,
@@ -4280,15 +4288,17 @@ fn writes_bracket(node: Node<'_>) -> bool {
     )
 }
 
-fn rebulleted_lists<'a>(root: Node<'a>, bullet: u8) -> HashSet<*const AstNode<'a>> {
+fn rebulleted_lists<'a>(
+    root: Node<'a>,
+    bullet: u8,
+    blanks: &Blanks<'a>,
+) -> HashSet<*const AstNode<'a>> {
     root.descendants()
         .filter(|&node| match node.data().value {
-            NodeValue::CodeBlock(ref ncb) => {
-                !ncb.fenced && follows_marker(node) && continues_bullets(&ncb.literal, bullet)
-            }
+            NodeValue::CodeBlock(ref ncb) => !ncb.fenced && continues_bullets(&ncb.literal, bullet),
             _ => false,
         })
-        .filter_map(|code| code.parent()?.parent())
+        .filter_map(|code| blanks.marked_item(code)?.parent())
         .filter(|list| node_matches!(list, NodeValue::List(..)))
         .map(ptr::from_ref)
         .collect()
@@ -4304,16 +4314,6 @@ fn continues_bullets(literal: &str, bullet: u8) -> bool {
         && line
             .iter()
             .all(|&b| b == bullet || matches!(b, b' ' | b'\t'))
-}
-
-fn follows_marker(node: Node<'_>) -> bool {
-    node.previous_sibling().is_none()
-        && node.parent().is_some_and(|parent| {
-            node_matches!(
-                parent,
-                NodeValue::Item(..) | NodeValue::TaskItem(..) | NodeValue::DescriptionDetails
-            )
-        })
 }
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
@@ -4534,6 +4534,50 @@ impl<'a> Blanks<'a> {
         )
     }
 
+    fn first_block(&self, node: Node<'a>) -> Option<Node<'a>> {
+        node.children()
+            .find_map(|child| self.written_block(child, |node| node.children()))
+    }
+
+    fn written_block<C>(&self, node: Node<'a>, children: fn(Node<'a>) -> C) -> Option<Node<'a>>
+    where
+        C: Iterator<Item = Node<'a>>,
+    {
+        if self.unwraps(node) {
+            children(node).find_map(|child| self.written_block(child, children))
+        } else {
+            (!self.is_empty_paragraph(node)).then_some(node)
+        }
+    }
+
+    fn written_parent(&self, node: Node<'a>) -> Option<Node<'a>> {
+        node.ancestors()
+            .skip(1)
+            .find(|&ancestor| !self.unwraps(ancestor))
+    }
+
+    fn marked_item(&self, node: Node<'a>) -> Option<Node<'a>> {
+        let mut node = node;
+        loop {
+            if node.previous_sibling().is_some() {
+                return None;
+            }
+            let parent = node.parent()?;
+            if !self.unwraps(parent) {
+                return node_matches!(
+                    parent,
+                    NodeValue::Item(..) | NodeValue::TaskItem(..) | NodeValue::DescriptionDetails
+                )
+                .then_some(parent);
+            }
+            node = parent;
+        }
+    }
+
+    fn follows_marker(&self, node: Node<'a>) -> bool {
+        self.marked_item(node).is_some()
+    }
+
     fn adjacent_block<S, C>(
         &self,
         node: Node<'a>,
@@ -4544,17 +4588,11 @@ impl<'a> Blanks<'a> {
         S: Iterator<Item = Node<'a>>,
         C: Iterator<Item = Node<'a>>,
     {
-        let written = |node: &Node<'a>| !self.is_empty_paragraph(node);
         let mut from = node;
         loop {
             let adjacent = siblings(from)
                 .skip(1)
-                .flat_map(|sibling| {
-                    let held = self.unwraps(sibling).then(|| children(sibling));
-                    let own = held.is_none().then_some(sibling);
-                    held.into_iter().flatten().chain(own)
-                })
-                .find(written);
+                .find_map(|sibling| self.written_block(sibling, children));
             match (adjacent, from.parent()) {
                 (None, Some(parent)) if self.unwraps(parent) => from = parent,
                 (adjacent, _) => return adjacent,

@@ -5,8 +5,8 @@ use crate::nodes::{
     AlertType, Ast, CalloutFold, LineColumn, NodeAlert, NodeBlockDirective, NodeBlockId,
     NodeCallout, NodeCode, NodeCodeBlock, NodeComment, NodeCommentBlock, NodeEmph,
     NodeFootnoteDefinition, NodeFootnoteReference, NodeHeading, NodeHtmlBlock, NodeLink, NodeList,
-    NodeMath, NodeMathBlock, NodeTable, NodeTableRow, NodeThematicBreak, NodeWikiLink,
-    TableAlignment,
+    NodeMath, NodeMathBlock, NodeTable, NodeTableRow, NodeTaskItem, NodeThematicBreak,
+    NodeWikiLink, TableAlignment,
 };
 
 #[cfg(feature = "attributes")]
@@ -2436,6 +2436,7 @@ fn assert_unwritten_directive_writes_its_children(
         let mut options = Options::default();
         options.extension.block_directive = block_directive;
         options.extension.ofm_comments = true;
+        options.extension.table = true;
         options.render.r#unsafe = true;
         let arena = Arena::new();
         let mut wrapped = String::new();
@@ -2511,6 +2512,89 @@ fn unwritten_block_directive_ends_list_items() {
                 ),
                 paragraph(arena, "q"),
             ],
+        )
+    });
+}
+
+fn item_leading<'a>(
+    arena: &'a Arena<'a>,
+    item: NodeValue,
+    info: Option<&str>,
+    lead: Node<'a>,
+) -> Node<'a> {
+    tree(
+        arena,
+        NodeValue::Document,
+        vec![tree(
+            arena,
+            NodeValue::List(NodeList {
+                tight: true,
+                bullet_char: b'-',
+                ..Default::default()
+            }),
+            vec![tree(
+                arena,
+                item,
+                directive_or_children(arena, info, vec![lead]),
+            )],
+        )],
+    )
+}
+
+#[test]
+fn unwritten_block_directive_follows_item_marker() {
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        item_leading(
+            arena,
+            NodeValue::TaskItem(NodeTaskItem::new(None)),
+            info,
+            paragraph(arena, "a"),
+        )
+    });
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        item_leading(
+            arena,
+            NodeValue::TaskItem(NodeTaskItem::new(None)),
+            info,
+            node(arena, NodeValue::ThematicBreak(NodeThematicBreak {})),
+        )
+    });
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        item_leading(
+            arena,
+            NodeValue::Item(NodeList::default()),
+            info,
+            node(arena, NodeValue::ThematicBreak(NodeThematicBreak {})),
+        )
+    });
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        item_leading(
+            arena,
+            NodeValue::Item(NodeList::default()),
+            info,
+            tree(
+                arena,
+                NodeValue::Table(Box::new(NodeTable::new(vec![TableAlignment::None]))),
+                vec![tree(
+                    arena,
+                    NodeValue::TableRow(NodeTableRow::new(true)),
+                    vec![tree(arena, NodeValue::TableCell, vec![text(arena, "a")])],
+                )],
+            ),
+        )
+    });
+    assert_unwritten_directive_writes_its_children(|arena, info| {
+        item_leading(
+            arena,
+            NodeValue::Item(NodeList::default()),
+            info,
+            node(
+                arena,
+                NodeValue::CodeBlock(Box::new(NodeCodeBlock {
+                    literal: "-\n".into(),
+                    ..NodeCodeBlock::default()
+                })),
+            ),
         )
     });
 }
