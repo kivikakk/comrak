@@ -98,7 +98,7 @@ const TOKENS: &[&str] = &[
     "k=",
 ];
 
-const CONTAINERS: &[&str] = &[">", "> ", "- ", "1. ", "    ", ">>>\n", ":::\n"];
+const CONTAINERS: &[&str] = &[">", "> ", "- ", "1. ", "    ", ">>>\n", ":::d\n"];
 
 const FAMILIES: &[(&str, &[&str])] = &[
     ("emphasis", &["*", "_", "a", " "]),

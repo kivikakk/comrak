@@ -236,12 +236,21 @@ impl<'a> Analysis<'a> {
         } else {
             HashSet::new()
         };
+        let mut unwrapped =
+            unlabelled_footnote_definitions(root, options, &footnote_spans, &footnote_references);
+        unwrapped.extend(unwritten_block_directives(root, options));
+        let directive_fences = if options.extension.block_directive {
+            directive_fences(root, &unwrapped)
+        } else {
+            HashMap::new()
+        };
         let blanks = Blanks::new(
             root,
             options.extension.ofm_comments,
             options.render.ignore_empty_links,
-            unlabelled_footnote_definitions(root, options, &footnote_spans, &footnote_references),
+            unwrapped,
         );
+        let rebulleted_lists = rebulleted_lists(root, options.render.list_style as u8, &blanks);
         Analysis {
             #[cfg(feature = "grid_table")]
             root,
@@ -252,14 +261,10 @@ impl<'a> Analysis<'a> {
             },
             footnote_references,
             footnote_spans,
-            directive_fences: if options.extension.block_directive {
-                directive_fences(root)
-            } else {
-                HashMap::new()
-            },
+            directive_fences,
             blanks,
             links_holding_links,
-            rebulleted_lists: rebulleted_lists(root, options.render.list_style as u8),
+            rebulleted_lists,
             encoded_autolinks,
         }
     }
@@ -602,9 +607,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                                     || self.window.last() == Some(&(c as u8))))))
                     || (c == '!' && nextb == 0x5b)
                     || (self.begin_content
-                        && (self.options.extension.block_directive
-                            || self.options.extension.description_lists)
-                        && c == ':')
+                        && c == ':'
+                        && (self.options.extension.description_lists
+                            || (self.options.extension.block_directive
+                                && self.colons_fence_directive(rest))))
                     || (self.begin_content
                         && (c == '-' || c == '+' || c == '=')
                         && !follows_digit)
@@ -677,6 +683,28 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
 
         Ok(())
+    }
+
+    fn colons_fence_directive(&self, rest: &str) -> bool {
+        let after = rest.trim_start_matches(':');
+        let run = 1 + rest.len() - after.len();
+        let line_ends = match after.trim_start_matches([' ', '\t']).as_bytes().first() {
+            Some(&b) => matches!(b, b'\n' | b'\r'),
+            None => self
+                .analysis
+                .blanks
+                .following_content(self.node)
+                .is_none_or(|next| node_matches!(next, NodeValue::SoftBreak)),
+        };
+        let extends = after.is_empty() && !line_ends;
+        (run >= 3 || extends) && (!line_ends || self.in_written_directive())
+    }
+
+    fn in_written_directive(&self) -> bool {
+        self.node.ancestors().any(|ancestor| {
+            node_matches!(ancestor, NodeValue::BlockDirective(..))
+                && !self.analysis.blanks.unwraps(ancestor)
+        })
     }
 
     fn next_inline_first_byte(&self) -> u8 {
@@ -950,12 +978,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     && self.options.extension.ofm_comments
                     && multiline_comment_holds(&comment.literal)
                 {
-                    let first_in_list_item = follows_marker(node);
+                    let first_in_list_item = self.analysis.blanks.follows_marker(node);
                     if !first_in_list_item {
                         self.blankline();
                     }
                     write!(self, "%%{}", comment.literal)?;
-                    if comment.closed || written_after(node) {
+                    if comment.closed || self.written_after(node) {
                         if !comment.literal.contains(['\n', '\r']) {
                             self.cr();
                         }
@@ -1190,8 +1218,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn ends_list_items(&self, block: Node<'a>) -> bool {
         let mut ended = block;
-        while self.analysis.blanks.next_block(ended).is_none() {
-            match ended.parent() {
+        let mut at = block;
+        while self.analysis.blanks.next_block(at).is_none() {
+            match at.parent() {
+                Some(parent) if self.analysis.blanks.unwraps(parent) => at = parent,
                 Some(parent)
                     if node_matches!(
                         parent,
@@ -1204,6 +1234,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     ) =>
                 {
                     ended = parent;
+                    at = parent;
                 }
                 Some(parent) if node_matches!(parent, NodeValue::FootnoteDefinition(..)) => {
                     return true;
@@ -1213,6 +1244,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         !ended.same_node(block)
+    }
+
+    fn written_after(&self, node: Node<'a>) -> bool {
+        node.ancestors().any(|ancestor| {
+            ancestor.next_sibling().is_some()
+                || (node_matches!(ancestor, NodeValue::BlockDirective(..))
+                    && !self.analysis.blanks.unwraps(ancestor))
+        })
     }
 
     fn writes_backslash(&self, node: Node<'a>) -> bool {
@@ -1499,7 +1538,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
 
-        let first_in_list_item = follows_marker(node);
+        let first_in_list_item = self.analysis.blanks.follows_marker(node);
 
         if !first_in_list_item {
             self.blankline();
@@ -1597,7 +1636,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let fenced = info.len() > 0
             || literal.len() <= 2
             || isspace(literal[0])
-            || follows_marker(node)
+            || self.analysis.blanks.follows_marker(node)
             || (node.previous_sibling().is_some() && self.in_tight_list_item)
             || self
                 .analysis
@@ -1672,7 +1711,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
         if !self.begin_content {
             self.blankline();
-        } else if follows_marker(node) && heex_block_leaves_marker(nhb) {
+        } else if self.analysis.blanks.follows_marker(node) && heex_block_leaves_marker(nhb) {
             self.cr();
         }
         let absorbed = self
@@ -1692,7 +1731,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn format_thematic_break(&mut self, node: Node<'a>, entering: bool) -> fmt::Result {
         if entering {
-            let opens_item = self.begin_content && opens_item(node);
+            let opens_item = self.begin_content && self.opens_item(node);
             let leads_task_item = self.leads_tight_task_item(node);
             let underlines = opens_item
                 || leads_task_item
@@ -1735,9 +1774,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
 
     fn leads_tight_task_item(&self, block: Node<'a>) -> bool {
         self.analysis.blanks.previous_block(block).is_none()
-            && block.parent().is_some_and(|parent| {
-                node_matches!(parent, NodeValue::TaskItem(..)) && tight_container(parent)
-            })
+            && self
+                .analysis
+                .blanks
+                .written_parent(block)
+                .is_some_and(|parent| {
+                    node_matches!(parent, NodeValue::TaskItem(..)) && tight_container(parent)
+                })
+    }
+
+    fn opens_item(&self, node: Node<'a>) -> bool {
+        self.analysis
+            .blanks
+            .written_parent(node)
+            .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)))
     }
 
     fn format_paragraph(&mut self, entering: bool) {
@@ -2468,9 +2518,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         }
         if entering {
             write!(self, "[{}]", nti.symbol.unwrap_or(' '))?;
-            let lead = node
-                .children()
-                .find(|&child| !self.analysis.blanks.is_empty_paragraph(child))
+            let lead = self
+                .analysis
+                .blanks
+                .first_block(node)
                 .filter(|lead| !node_matches!(lead, NodeValue::Paragraph));
             match lead {
                 Some(lead) if tight_container(node) && self.interrupts_paragraph(lead) => {
@@ -3061,7 +3112,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             self.custom_escape = None;
         }
-        if !(entering && self.begin_content && opens_item(node)) {
+        if !(entering && self.begin_content && self.opens_item(node)) {
             self.blankline();
         }
     }
@@ -3070,7 +3121,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             let follows_marker = self.begin_content
                 && node.previous_sibling().is_none()
-                && node.parent().is_some_and(opens_item);
+                && node.parent().is_some_and(|table| self.opens_item(table));
             if !follows_marker {
                 self.cr();
             }
@@ -3119,16 +3170,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn precedes_swallowed_block(&self, node: Node<'a>) -> bool {
-        let fenced = node
-            .parent()
-            .is_some_and(|parent| node_matches!(parent, NodeValue::BlockDirective(..)));
-        let unwrapped = node.parent().filter(|&parent| {
-            node_matches!(parent, NodeValue::FootnoteDefinition(..))
-                && !self.writes_footnote_definition(parent)
-        });
-        fenced
-            || self.precedes_written_block(node)
-            || unwrapped.is_some_and(|definition| self.precedes_written_block(definition))
+        let mut node = node;
+        loop {
+            if self.precedes_written_block(node) {
+                return true;
+            }
+            match node.parent() {
+                Some(parent) if self.analysis.blanks.unwraps(parent) => node = parent,
+                Some(parent) => return node_matches!(parent, NodeValue::BlockDirective(..)),
+                None => return false,
+            }
+        }
     }
 
     fn precedes_written_block(&self, node: Node<'a>) -> bool {
@@ -3262,7 +3314,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             .is_some_and(|previous| {
                 node_matches!(previous, NodeValue::List(..) | NodeValue::DescriptionList)
             });
-        let fence_offset = if absorbed || follows_marker(node) {
+        let fence_offset = if absorbed || self.analysis.blanks.follows_marker(node) {
             0
         } else {
             math.fence_offset
@@ -3276,7 +3328,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return self.write_str("$$");
         }
 
-        let first_in_list_item = follows_marker(node);
+        let first_in_list_item = self.analysis.blanks.follows_marker(node);
         if !first_in_list_item {
             self.blankline();
         }
@@ -3469,18 +3521,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         nbd: &NodeBlockDirective,
         entering: bool,
     ) -> fmt::Result {
-        if !self.options.extension.block_directive {
+        if self.analysis.blanks.unwraps(node) {
             return Ok(());
         }
         let fence = ":".repeat(self.analysis.directive_fences[&ptr::from_ref(node)]);
         if entering {
             if self.callout_title_depth > 0 {
-                if nbd.info.is_empty() {
-                    write!(self, "{fence}")?;
-                } else {
-                    write!(self, "{fence}")?;
-                    self.write_title_info(&nbd.info, true, false)?;
-                }
+                write!(self, "{fence}")?;
+                self.write_title_info(&nbd.info, true, false)?;
             } else {
                 write!(self, "{fence}")?;
                 if nbd.info.starts_with(':') {
@@ -3502,7 +3550,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 }
 
-fn directive_fences<'a>(node: Node<'a>) -> HashMap<*const AstNode<'a>, usize> {
+fn directive_fences<'a>(
+    node: Node<'a>,
+    unwrapped: &HashSet<*const AstNode<'a>>,
+) -> HashMap<*const AstNode<'a>, usize> {
     let mut fences = HashMap::new();
     let mut runs = vec![0];
     for edge in node.traverse() {
@@ -3511,6 +3562,9 @@ fn directive_fences<'a>(node: Node<'a>) -> HashMap<*const AstNode<'a>, usize> {
             NodeEdge::End(node) => {
                 let inner = runs.pop().unwrap();
                 let run = match node.data().value {
+                    NodeValue::BlockDirective(..) if unwrapped.contains(&ptr::from_ref(node)) => {
+                        inner
+                    }
                     NodeValue::BlockDirective(ref nbd) => {
                         let fence = max(3, nbd.fence_length).max(inner + 1);
                         fences.insert(ptr::from_ref(node), fence);
@@ -4039,6 +4093,20 @@ fn unlabelled_footnote_definitions<'a>(
         .collect()
 }
 
+fn unwritten_block_directives<'a>(
+    root: Node<'a>,
+    options: &Options,
+) -> impl Iterator<Item = *const AstNode<'a>> {
+    root.descendants()
+        .filter(|&node| match node.data().value {
+            NodeValue::BlockDirective(ref nbd) => {
+                !options.extension.block_directive || nbd.info.bytes().all(isspace)
+            }
+            _ => false,
+        })
+        .map(ptr::from_ref)
+}
+
 fn written_footnote_labels(
     root: Node<'_>,
     options: &Options,
@@ -4236,11 +4304,6 @@ fn ends_in_paragraph(block: Node<'_>) -> bool {
     }
 }
 
-fn opens_item(node: Node<'_>) -> bool {
-    node.parent()
-        .is_some_and(|parent| node_matches!(parent, NodeValue::Item(..)))
-}
-
 fn writes_bracket(node: Node<'_>) -> bool {
     node_matches!(
         node,
@@ -4248,15 +4311,17 @@ fn writes_bracket(node: Node<'_>) -> bool {
     )
 }
 
-fn rebulleted_lists<'a>(root: Node<'a>, bullet: u8) -> HashSet<*const AstNode<'a>> {
+fn rebulleted_lists<'a>(
+    root: Node<'a>,
+    bullet: u8,
+    blanks: &Blanks<'a>,
+) -> HashSet<*const AstNode<'a>> {
     root.descendants()
         .filter(|&node| match node.data().value {
-            NodeValue::CodeBlock(ref ncb) => {
-                !ncb.fenced && follows_marker(node) && continues_bullets(&ncb.literal, bullet)
-            }
+            NodeValue::CodeBlock(ref ncb) => !ncb.fenced && continues_bullets(&ncb.literal, bullet),
             _ => false,
         })
-        .filter_map(|code| code.parent()?.parent())
+        .filter_map(|code| blanks.marked_item(code)?.parent())
         .filter(|list| node_matches!(list, NodeValue::List(..)))
         .map(ptr::from_ref)
         .collect()
@@ -4272,22 +4337,6 @@ fn continues_bullets(literal: &str, bullet: u8) -> bool {
         && line
             .iter()
             .all(|&b| b == bullet || matches!(b, b' ' | b'\t'))
-}
-
-fn written_after(node: Node<'_>) -> bool {
-    node.ancestors().any(|ancestor| {
-        ancestor.next_sibling().is_some() || node_matches!(ancestor, NodeValue::BlockDirective(..))
-    })
-}
-
-fn follows_marker(node: Node<'_>) -> bool {
-    node.previous_sibling().is_none()
-        && node.parent().is_some_and(|parent| {
-            node_matches!(
-                parent,
-                NodeValue::Item(..) | NodeValue::TaskItem(..) | NodeValue::DescriptionDetails
-            )
-        })
 }
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
@@ -4378,7 +4427,7 @@ fn is_line_break(node: Node<'_>) -> bool {
 struct Blanks<'a> {
     comments: bool,
     empty_links: bool,
-    unlabelled: HashSet<*const AstNode<'a>>,
+    unwrapped: HashSet<*const AstNode<'a>>,
     containers: HashMap<*const AstNode<'a>, bool>,
     leading: HashSet<*const AstNode<'a>>,
     trailing: HashSet<*const AstNode<'a>>,
@@ -4389,12 +4438,12 @@ impl<'a> Blanks<'a> {
         root: Node<'a>,
         comments: bool,
         empty_links: bool,
-        unlabelled: HashSet<*const AstNode<'a>>,
+        unwrapped: HashSet<*const AstNode<'a>>,
     ) -> Self {
         let mut blanks = Blanks {
             comments,
             empty_links,
-            unlabelled,
+            unwrapped,
             containers: HashMap::new(),
             leading: HashSet::new(),
             trailing: HashSet::new(),
@@ -4484,6 +4533,10 @@ impl<'a> Blanks<'a> {
             .find(|&next| !self.is_empty(next))
     }
 
+    fn unwraps(&self, node: Node<'a>) -> bool {
+        self.unwrapped.contains(&ptr::from_ref(node))
+    }
+
     fn is_empty_paragraph(&self, node: Node<'a>) -> bool {
         node_matches!(node, NodeValue::Paragraph) && self.breaks(node).is_some()
     }
@@ -4504,6 +4557,50 @@ impl<'a> Blanks<'a> {
         )
     }
 
+    fn first_block(&self, node: Node<'a>) -> Option<Node<'a>> {
+        node.children()
+            .find_map(|child| self.written_block(child, |node| node.children()))
+    }
+
+    fn written_block<C>(&self, node: Node<'a>, children: fn(Node<'a>) -> C) -> Option<Node<'a>>
+    where
+        C: Iterator<Item = Node<'a>>,
+    {
+        if self.unwraps(node) {
+            children(node).find_map(|child| self.written_block(child, children))
+        } else {
+            (!self.is_empty_paragraph(node)).then_some(node)
+        }
+    }
+
+    fn written_parent(&self, node: Node<'a>) -> Option<Node<'a>> {
+        node.ancestors()
+            .skip(1)
+            .find(|&ancestor| !self.unwraps(ancestor))
+    }
+
+    fn marked_item(&self, node: Node<'a>) -> Option<Node<'a>> {
+        let mut node = node;
+        loop {
+            if node.previous_sibling().is_some() {
+                return None;
+            }
+            let parent = node.parent()?;
+            if !self.unwraps(parent) {
+                return node_matches!(
+                    parent,
+                    NodeValue::Item(..) | NodeValue::TaskItem(..) | NodeValue::DescriptionDetails
+                )
+                .then_some(parent);
+            }
+            node = parent;
+        }
+    }
+
+    fn follows_marker(&self, node: Node<'a>) -> bool {
+        self.marked_item(node).is_some()
+    }
+
     fn adjacent_block<S, C>(
         &self,
         node: Node<'a>,
@@ -4514,20 +4611,13 @@ impl<'a> Blanks<'a> {
         S: Iterator<Item = Node<'a>>,
         C: Iterator<Item = Node<'a>>,
     {
-        let unlabelled = |node: Node<'a>| self.unlabelled.contains(&ptr::from_ref(node));
-        let written = |node: &Node<'a>| !self.is_empty_paragraph(node);
         let mut from = node;
         loop {
             let adjacent = siblings(from)
                 .skip(1)
-                .flat_map(|sibling| {
-                    let held = unlabelled(sibling).then(|| children(sibling));
-                    let own = held.is_none().then_some(sibling);
-                    held.into_iter().flatten().chain(own)
-                })
-                .find(written);
+                .find_map(|sibling| self.written_block(sibling, children));
             match (adjacent, from.parent()) {
-                (None, Some(parent)) if unlabelled(parent) => from = parent,
+                (None, Some(parent)) if self.unwraps(parent) => from = parent,
                 (adjacent, _) => return adjacent,
             }
         }

@@ -582,7 +582,7 @@ fn block(rng: &mut Rng, depth: usize) -> Vec<String> {
         27 | 28 => bullet_list(rng, depth),
         29 => ordered_list(rng, depth),
         30 => fenced_container(rng, depth, &[">>>"], ">>>"),
-        31 => fenced_container(rng, depth, &[":::", ":::warn", "::::"], ":::"),
+        31 => fenced_container(rng, depth, &[":::d", ":::warn", "::::d"], ":::"),
         32 => {
             let inner = blocks(rng, depth - 1);
             let head = pick(

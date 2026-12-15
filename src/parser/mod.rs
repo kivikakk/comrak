@@ -1153,6 +1153,9 @@ where
 
         let mut info = entity::unescape_html(&line[info_start..info_end]);
         strings::trim(&mut info);
+        if info.is_empty() {
+            return false;
+        }
         strings::unescape(&mut info);
 
         let nbd = NodeBlockDirective {
