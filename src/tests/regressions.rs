@@ -425,3 +425,20 @@ fn fenced_code_block_ending_input_ends_its_last_line(input: &str, literal: &str)
     };
     assert!(ncb.literal == literal, "{:?}", ncb.literal);
 }
+
+#[test_case(
+    "Type ``` to start a block, then `x` or `a*b*c`",
+    "<p>Type ``` to start a block, then <code>x</code> or <code>a*b*c</code></p>\n"
+)]
+#[test_case("a ``` `x` `y`", "<p>a ``` <code>x</code> <code>y</code></p>\n")]
+#[test_case(
+    "a `` `x` `y` `z`",
+    "<p>a `` <code>x</code> <code>y</code> <code>z</code></p>\n"
+)]
+#[test_case(
+    "a ``` ``x`` `y` ``z``",
+    "<p>a ``` <code>x</code> <code>y</code> <code>z</code></p>\n"
+)]
+fn code_spans_after_unmatched_backtick_run(input: &str, expected: &str) {
+    html(input, expected);
+}
