@@ -604,6 +604,20 @@ fn pathological_alert_marker_run() {
 
 #[test]
 #[timeout(4000)]
+fn pathological_backticks_after_cached_scan() {
+    let n = 50_000;
+    let input = "``` ".to_owned() + &"`x` ".repeat(n) + &"\\`` ".repeat(n);
+    let exp = format!(
+        "<p>``` {}{}</p>\n",
+        "<code>x</code> ".repeat(n),
+        "`` ".repeat(n).trim_end()
+    );
+
+    html(&input, &exp);
+}
+
+#[test]
+#[timeout(4000)]
 fn pathological_inline_footnotes_unclosed() {
     let n = 60_000;
     let input = "^[".repeat(n);
