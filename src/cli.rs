@@ -171,6 +171,7 @@ pub enum Extension {
     MathDollars,
     MathDollarsBlock,
     MathLatex,
+    MathLatexBlock,
     MathCode,
     WikilinksTitleAfterPipe,
     WikilinksTitleBeforePipe,
@@ -261,6 +262,7 @@ impl OptionArgs {
             .math_dollars(ext(Extension::MathDollars))
             .math_dollars_block(ext(Extension::MathDollarsBlock))
             .math_latex(ext(Extension::MathLatex))
+            .math_latex_block(ext(Extension::MathLatexBlock))
             .math_code(ext(Extension::MathCode))
             .wikilinks_title_after_pipe(ext(Extension::WikilinksTitleAfterPipe))
             .wikilinks_title_before_pipe(ext(Extension::WikilinksTitleBeforePipe))

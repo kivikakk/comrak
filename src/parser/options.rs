@@ -393,6 +393,25 @@ pub struct Extension<'c> {
     #[cfg_attr(feature = "bon", builder(default))]
     pub math_latex: bool,
 
+    /// Enables block-level parsing for LaTeX display math with
+    /// [`math_latex`](Self::math_latex) enabled.
+    ///
+    /// A line containing only `\[` opens a block and a line containing only
+    /// `\]` closes it. As with [`math_dollars_block`](Self::math_dollars_block),
+    /// the contents remain literal until the closing fence or the end of the
+    /// enclosing container or document.
+    ///
+    /// ```rust
+    /// # use comrak::{markdown_to_html, Options};
+    /// let mut options = Options::default();
+    /// options.extension.math_latex = true;
+    /// options.extension.math_latex_block = true;
+    /// assert_eq!(markdown_to_html("\\[\nA\n=\nB\n\\]\n", &options),
+    ///            "<div data-math-style=\"display\">\nA\n=\nB\n</div>\n");
+    /// ```
+    #[cfg_attr(feature = "bon", builder(default))]
+    pub math_latex_block: bool,
+
     /// Enables math using code syntax.
     ///
     /// ````markdown

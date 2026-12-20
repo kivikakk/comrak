@@ -3335,19 +3335,20 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return self.format_code_block(node, &ncb, entering);
         }
 
+        let (open, close) = math.fences();
         if self.callout_title_depth > 0 {
-            return self.write_str("$$");
+            return self.write_str(open);
         }
 
         let first_in_list_item = self.analysis.blanks.follows_marker(node);
         if !first_in_list_item {
             self.blankline();
         }
-        // Restore the indentation stripped by the parser so literal dollar
+        // Restore the indentation stripped by the parser so literal
         // fences do not become closing fences on reparse.
         let indent = " ".repeat(fence_offset);
         self.write_str(&indent)?;
-        self.write_str("$$")?;
+        self.write_str(open)?;
         let prefix_len = self.prefix.len();
         self.prefix.push_str(&indent);
         self.cr();
@@ -3355,7 +3356,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !math.literal.is_empty() && !math.literal.ends_with('\n') {
             self.cr();
         }
-        self.write_str("$$")?;
+        self.write_str(close)?;
         self.prefix.truncate(prefix_len);
         self.blankline();
 
@@ -3363,8 +3364,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn math_block_holds(&self, math: &NodeMathBlock, fence_offset: usize) -> bool {
-        self.options.extension.math_dollars
-            && self.options.extension.math_dollars_block
+        let extension = &self.options.extension;
+        let enabled = if math.latex {
+            extension.math_latex && extension.math_latex_block
+        } else {
+            extension.math_dollars && extension.math_dollars_block
+        };
+        enabled
             && fence_offset <= 3
             && !math.literal.split(['\r', '\n']).any(|line| {
                 let content = line.trim_start_matches([' ', '\t']);
@@ -3376,7 +3382,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                             b'\t' => column + TAB_STOP - column % TAB_STOP,
                             _ => column + 1,
                         });
-                fence_offset + end - start <= 3 && is_math_block_fence(content)
+                fence_offset + end - start <= 3 && is_math_block_fence(content, math.fences().1)
             })
     }
 
