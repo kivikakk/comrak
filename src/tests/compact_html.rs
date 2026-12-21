@@ -107,14 +107,11 @@ fn compact_tight_text_beside_html_block() {
 
 #[test]
 fn compact_tight_text_beside_escaped_html_block() {
-    #[allow(deprecated)]
-    {
-        html_opts!(
-            [render.compact_html, render.escape],
-            "- a\n  <!-- c -->\n  b\n",
-            "<ul><li>a\n&lt;!-- c --&gt;\nb</li></ul>",
-        );
-    }
+    html_opts!(
+        [render.compact_html, render.escape],
+        "- a\n  <!-- c -->\n  b\n",
+        "<ul><li>a\n&lt;!-- c --&gt;\nb</li></ul>",
+    );
 }
 
 #[test]
