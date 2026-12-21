@@ -170,9 +170,22 @@ With [wikilinks](../extensions/wikilinks.html), a wikilink's URL is checked like
 <p><a href="" data-wikilink="true">a</a></p>
 ````````````````````````````````
 
-With [Phoenix HEEx](../extensions/phoenix-heex.html), HEEx blocks and inline HEEx aren't raw HTML, and are written as-is, with or without the option.  That includes any HTML inside a HEEx block:
+With [Phoenix HEEx](../extensions/phoenix-heex.html), HEEx blocks and inline HEEx are treated like raw HTML.  Without the option, each is replaced with an HTML comment:
 
 ```````````````````````````````` example -e phoenix-heex
+<.card>
+<script>alert(1)</script>
+</.card>
+
+a <b>b</b> <.icon name="x" />
+.
+<!-- raw HTML omitted -->
+<p>a <!-- raw HTML omitted -->b<!-- raw HTML omitted --> <!-- raw HTML omitted --></p>
+````````````````````````````````
+
+With the option, both are written as-is, including any HTML inside a HEEx block:
+
+```````````````````````````````` example -e phoenix-heex --unsafe
 <.card>
 <script>alert(1)</script>
 </.card>
@@ -182,10 +195,10 @@ a <b>b</b> <.icon name="x" />
 <.card>
 <script>alert(1)</script>
 </.card>
-<p>a <!-- raw HTML omitted -->b<!-- raw HTML omitted --> <.icon name="x" /></p>
+<p>a <b>b</b> <.icon name="x" /></p>
 ````````````````````````````````
 
-HEEx expressions are Elixir code.  Input with the extension enabled must be trusted, whether or not `--unsafe` is given.
+HEEx expressions are Elixir code, which Phoenix runs when it renders the template.  Input with the extension enabled must be trusted.
 
 ## Differences from cmark-gfm
 

@@ -3,25 +3,25 @@ title: Phoenix HEEx
 draft: true
 ---
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 Click <.button>here</.button> to continue
 .
 <p>Click <.button>here</.button> to continue</p>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 User {user.name} has {user.age} items
 .
 <p>User {user.name} has {user.age} items</p>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 Value: {user.name} or <%= @user.name %>
 .
 <p>Value: {user.name} or <%= @user.name %></p>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 I am some text!
 <%# Look a comment! %>
 I am more some text!
@@ -31,7 +31,7 @@ I am more some text!
 <p>I am more some text!</p>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 # Contact Form
 
 <.form
@@ -56,7 +56,7 @@ Socials
 <p>Socials</p>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 <MyComponent>
 
   Content here
@@ -70,7 +70,7 @@ Socials
 </MyComponent>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 <.modal>
   <:header>
     This is the top of the modal.
@@ -86,7 +86,7 @@ Socials
 </.modal>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 <.table rows={@users}>
   <:col :let={user} label="Name">
     {user.name}
@@ -106,7 +106,7 @@ Socials
 </.table>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 <%= if true do %>
   <%= @x %>
 <% end %>
@@ -126,7 +126,7 @@ Socials
 </div>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex -e table
+```````````````````````````````` example -e phoenix-heex -e table --unsafe
 <.wrapper>
 
 | a | b |
@@ -144,7 +144,7 @@ Socials
 </.wrapper>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 - <.button>
     text
   </.button>
@@ -158,7 +158,7 @@ Socials
 </ul>
 ````````````````````````````````
 
-```````````````````````````````` example -e phoenix-heex
+```````````````````````````````` example -e phoenix-heex --unsafe
 Header: <:title>My Title</:title>
 .
 <p>Header: &lt;:title&gt;My Title&lt;/:title&gt;</p>
