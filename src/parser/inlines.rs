@@ -1722,12 +1722,10 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                 NodeValue::Subscript
             } else if opener_byte == b'~' {
                 // Not emphasis
-                // Unlike for |, these cases have to be handled because they will match
+                // Unlike for |, this case has to be handled because it will match
                 // in the event subscript but not strikethrough is enabled
                 if self.options.extension.strikethrough {
                     NodeValue::Strikethrough(NodeStrikethrough::default())
-                } else if use_delims == 1 {
-                    NodeValue::EscapedTag("~")
                 } else {
                     NodeValue::EscapedTag("~~")
                 }
