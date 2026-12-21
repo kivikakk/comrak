@@ -582,6 +582,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || c == '~'
                     || c == '!'
                     || (self.options.extension.superscript && c == '^')
+                    || (c == '^' && rest.is_empty() && self.caret_opens_inline_footnote())
                     || (self.options.extension.spoiler && c == '|')
                     || (self.options.extension.highlight && c == '=')
                     || (self.options.extension.insert && c == '+')
@@ -2670,6 +2671,16 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.last_emphasis = Some((self.node, delim));
         }
         self.write_str(delimiters)
+    }
+
+    fn caret_opens_inline_footnote(&self) -> bool {
+        self.options.extension.footnotes
+            && self.options.extension.inline_footnotes
+            && self
+                .analysis
+                .blanks
+                .following_content(self.node)
+                .is_some_and(writes_bracket)
     }
 
     fn notes_inline(&self, node: Node<'a>) -> bool {
