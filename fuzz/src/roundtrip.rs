@@ -30,6 +30,7 @@ pub fn options() -> Options<'static> {
     options.extension.ofm_block_ids = true;
     options.extension.math_dollars_block = true;
     options.extension.math_latex = true;
+    options.extension.math_latex_block = true;
     options.extension.shortcodes = true;
     options.extension.cjk_friendly_emphasis = true;
     options.extension.inline_footnotes = true;
@@ -583,10 +584,9 @@ fn ends_item_with_empty_details(node: Node<'_>) -> bool {
 
 fn holds_indented_fence(node: Node<'_>) -> bool {
     match node.data().value {
-        NodeValue::MathBlock(ref math) => math
-            .literal
-            .lines()
-            .any(|line| line.starts_with([' ', '\t']) && line.trim() == "$$"),
+        NodeValue::MathBlock(ref math) => math.literal.lines().any(|line| {
+            line.starts_with([' ', '\t']) && line.trim() == if math.latex { r"\]" } else { "$$" }
+        }),
         _ => false,
     }
 }

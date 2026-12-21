@@ -270,9 +270,8 @@ pub enum NodeValue {
     ///
     Math(NodeMath),
 
-    /// **Block**. A math block delimited by standalone `$$` lines.  Enabled with the
-    /// `math_dollars` and `math_dollars_block` options.  Contains raw text which is not
-    /// parsed as Markdown, although is HTML escaped.
+    /// **Block**. Display math delimited by standalone `$$` or `\[` and `\]`
+    /// lines. The contents are HTML escaped but not parsed as Markdown.
     MathBlock(Box<NodeMathBlock>),
 
     /// **Block**. A [multiline block quote](https://spec.commonmark.org/0.31.2/#block-quotes).  Spans multiple
@@ -1004,11 +1003,15 @@ impl NodeMath {
     }
 }
 
-/// A block math span delimited by standalone `$$` lines.
+/// Display math delimited by standalone fences.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct NodeMathBlock {
+    /// Whether the fences are LaTeX `\[` and `\]` instead of `$$`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub latex: bool,
+
     /// The indentation level of the opening fence marker.
     pub fence_offset: usize,
 
@@ -1020,9 +1023,18 @@ pub struct NodeMathBlock {
 }
 
 impl NodeMathBlock {
+    pub(crate) fn fences(&self) -> (&'static str, &'static str) {
+        if self.latex {
+            (r"\[", r"\]")
+        } else {
+            ("$$", "$$")
+        }
+    }
+
     /// Create a new `NodeMathBlock` with the given literal content.
     pub fn new(literal: impl Into<String>) -> Self {
         NodeMathBlock {
+            latex: false,
             fence_offset: 0,
             literal: literal.into(),
             closed: true,

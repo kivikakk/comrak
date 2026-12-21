@@ -1183,6 +1183,7 @@ impl core::panic::unwind_safe::UnwindSafe for comrak::nodes::NodeMath
 #[non_exhaustive] pub struct comrak::nodes::NodeMathBlock
 pub comrak::nodes::NodeMathBlock::closed: bool
 pub comrak::nodes::NodeMathBlock::fence_offset: usize
+pub comrak::nodes::NodeMathBlock::latex: bool
 pub comrak::nodes::NodeMathBlock::literal: alloc::string::String
 impl comrak::nodes::NodeMathBlock
 pub fn comrak::nodes::NodeMathBlock::new(literal: impl core::convert::Into<alloc::string::String>) -> Self
@@ -1565,6 +1566,7 @@ pub comrak::options::Extension::math_code: bool
 pub comrak::options::Extension::math_dollars: bool
 pub comrak::options::Extension::math_dollars_block: bool
 pub comrak::options::Extension::math_latex: bool
+pub comrak::options::Extension::math_latex_block: bool
 pub comrak::options::Extension::multiline_block_quotes: bool
 pub comrak::options::Extension::ofm_block_ids: bool
 pub comrak::options::Extension::ofm_callouts: bool
@@ -1632,6 +1634,7 @@ pub fn comrak::options::ExtensionBuilder<'c, S>::math_code(self, value: bool) ->
 pub fn comrak::options::ExtensionBuilder<'c, S>::math_dollars(self, value: bool) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathDollars<S>> where <S as comrak::parser::options::extension_builder::State>::MathDollars: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::math_dollars_block(self, value: bool) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathDollarsBlock<S>> where <S as comrak::parser::options::extension_builder::State>::MathDollarsBlock: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::math_latex(self, value: bool) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathLatex<S>> where <S as comrak::parser::options::extension_builder::State>::MathLatex: bon::builder_state::IsUnset
+pub fn comrak::options::ExtensionBuilder<'c, S>::math_latex_block(self, value: bool) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathLatexBlock<S>> where <S as comrak::parser::options::extension_builder::State>::MathLatexBlock: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_alerts(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetAlerts<S>> where <S as comrak::parser::options::extension_builder::State>::Alerts: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_autolink(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetAutolink<S>> where <S as comrak::parser::options::extension_builder::State>::Autolink: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_block_directive(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetBlockDirective<S>> where <S as comrak::parser::options::extension_builder::State>::BlockDirective: bon::builder_state::IsUnset
@@ -1656,6 +1659,7 @@ pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_math_code(self, value: co
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_math_dollars(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathDollars<S>> where <S as comrak::parser::options::extension_builder::State>::MathDollars: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_math_dollars_block(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathDollarsBlock<S>> where <S as comrak::parser::options::extension_builder::State>::MathDollarsBlock: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_math_latex(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathLatex<S>> where <S as comrak::parser::options::extension_builder::State>::MathLatex: bon::builder_state::IsUnset
+pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_math_latex_block(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMathLatexBlock<S>> where <S as comrak::parser::options::extension_builder::State>::MathLatexBlock: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_multiline_block_quotes(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetMultilineBlockQuotes<S>> where <S as comrak::parser::options::extension_builder::State>::MultilineBlockQuotes: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_ofm_block_ids(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetOfmBlockIds<S>> where <S as comrak::parser::options::extension_builder::State>::OfmBlockIds: bon::builder_state::IsUnset
 pub fn comrak::options::ExtensionBuilder<'c, S>::maybe_ofm_callouts(self, value: core::option::Option<bool>) -> comrak::options::ExtensionBuilder<'c, comrak::parser::options::extension_builder::SetOfmCallouts<S>> where <S as comrak::parser::options::extension_builder::State>::OfmCallouts: bon::builder_state::IsUnset

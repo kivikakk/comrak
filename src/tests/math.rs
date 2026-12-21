@@ -603,3 +603,57 @@ fn math_code_block_attributes() {
         ),
     );
 }
+
+#[test_case(
+    "\\[\nA\n=\nB\n\\]\n",
+    "<div data-math-style=\"display\">\nA\n=\nB\n</div>\n"
+)]
+#[test_case(
+    "before\n\\[ \t\n# heading\n\n<>&\n\\] trailing\n\\]\t\nafter\n",
+    "<p>before</p>\n<div data-math-style=\"display\">\n# heading\n\n&lt;&gt;&amp;\n\\] trailing\n</div>\n<p>after</p>\n"
+)]
+#[test_case(
+    "> \\[\n> x\ny\n",
+    "<blockquote>\n<div data-math-style=\"display\">\nx\n</div>\n</blockquote>\n<p>y</p>\n"
+)]
+#[test_case(
+    "   \\[\n    \\]\n   \\]\n",
+    "<div data-math-style=\"display\">\n \\]\n</div>\n"
+)]
+#[test_case(
+    "\\[x\\] and \\(y\\)\n",
+    "<p><span data-math-style=\"display\">x</span> and <span data-math-style=\"inline\">y</span></p>\n"
+)]
+fn math_latex_block_standalone(markdown: &str, html: &str) {
+    html_opts!(
+        [extension.math_latex, extension.math_latex_block],
+        markdown,
+        html
+    );
+}
+
+#[test]
+fn math_latex_block_requires_math_latex() {
+    html_opts!(
+        [extension.math_latex_block],
+        "\\[\nx\n\\]\n",
+        "<p>[\nx\n]</p>\n"
+    );
+}
+
+#[test]
+fn math_blocks_match_their_own_fences() {
+    let mut options = Options::default();
+    options.extension.math_latex = true;
+    options.extension.math_latex_block = true;
+    options.extension.math_dollars = true;
+    options.extension.math_dollars_block = true;
+    let input = "\\[\n$$\n\\[\n\\]\n\n$$\n\\]\n$$\n";
+    commonmark(input, input, Some(&options));
+    html_opts_w(
+        input,
+        "<div data-math-style=\"display\">\n$$\n\\[\n</div>\n<div data-math-style=\"display\">\n\\]\n</div>\n",
+        true,
+        &options,
+    );
+}

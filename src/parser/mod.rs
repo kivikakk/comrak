@@ -198,13 +198,11 @@ fn ends_with_its_contents(value: &NodeValue) -> bool {
     }
 }
 
-pub(crate) fn is_math_block_fence(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    bytes.starts_with(b"$$")
-        && bytes.get(2).is_none_or(|&b| b != b'$')
-        && bytes[2..]
-            .iter()
-            .all(|&b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b))
+pub(crate) fn is_math_block_fence(line: &str, fence: &str) -> bool {
+    line.strip_prefix(fence).is_some_and(|rest| {
+        rest.bytes()
+            .all(|b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b))
+    })
 }
 
 /// Convert all byte-based column values in the AST's sourcepos to char-based.
@@ -916,23 +914,19 @@ where
         container: Node<'a>,
         ast: &mut Ast,
     ) -> Option<bool> {
-        let fence_offset = match ast.value {
-            NodeValue::MathBlock(ref nmb) => nmb.fence_offset,
-            _ => unreachable!(),
+        let NodeValue::MathBlock(ref mut nmb) = ast.value else {
+            unreachable!();
         };
 
         let bytes = line.as_bytes();
-        if self.indent <= 3 && is_math_block_fence(&line[self.first_nonspace..]) {
-            let NodeValue::MathBlock(ref mut nmb) = ast.value else {
-                unreachable!();
-            };
+        if self.indent <= 3 && is_math_block_fence(&line[self.first_nonspace..], nmb.fences().1) {
             nmb.closed = true;
             ast.sourcepos.end = (self.line_number, self.curline_end_col).into();
             self.current = self.finalize_borrowed(container, ast).unwrap();
             return None;
         }
 
-        let mut i = fence_offset;
+        let mut i = nmb.fence_offset;
         while i > 0 && byte_matches(bytes, self.offset, strings::is_space_or_tab) {
             self.advance_offset(line, 1, true);
             i -= 1;
@@ -1499,14 +1493,27 @@ where
     }
 
     fn handle_math_block(&mut self, container: &mut Node<'a>, line: &str) -> bool {
-        if !(self.options.extension.math_dollars && self.options.extension.math_dollars_block)
-            || self.indent > 3
-            || !is_math_block_fence(&line[self.first_nonspace..])
-        {
+        if self.indent > 3 {
             return false;
         }
+        let extension = &self.options.extension;
+        let content = &line[self.first_nonspace..];
+        let latex = if extension.math_latex
+            && extension.math_latex_block
+            && is_math_block_fence(content, r"\[")
+        {
+            true
+        } else if extension.math_dollars
+            && extension.math_dollars_block
+            && is_math_block_fence(content, "$$")
+        {
+            false
+        } else {
+            return false;
+        };
 
         let nmb = NodeMathBlock {
+            latex,
             fence_offset: self.indent,
             literal: String::new(),
             closed: false,

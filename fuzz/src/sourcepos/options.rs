@@ -30,6 +30,10 @@ pub const TOGGLES: &[Toggle] = &[
     }),
     ("math_code", |o| o.extension.math_code = true),
     ("math_latex", |o| o.extension.math_latex = true),
+    ("math_latex_block", |o| {
+        o.extension.math_latex = true;
+        o.extension.math_latex_block = true;
+    }),
     ("shortcodes", |o| o.extension.shortcodes = true),
     ("wikilinks_after", |o| {
         o.extension.wikilinks_title_after_pipe = true
@@ -121,6 +125,7 @@ pub const COMPOSITES: &[(&str, &[&str])] = &[
             "math_dollars_block",
             "math_code",
             "math_latex",
+            "math_latex_block",
             "shortcodes",
             "wikilinks_after",
             "underline",

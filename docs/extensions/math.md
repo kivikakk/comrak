@@ -1,6 +1,6 @@
 ---
 title: Maths
-extensions: [math-dollars, math-dollars-block, math-latex, math-code]
+extensions: [math-dollars, math-dollars-block, math-latex, math-latex-block, math-code]
 with_thanks_to:
   - https://github.com/jgm/commonmark-hs/blob/master/commonmark-extensions/test/math.md
   - https://docs.gitlab.com/user/markdown/#math-equations
@@ -8,16 +8,17 @@ with_thanks_to:
 
 Maths extensions mark up mathematical notation, written in TeX, for a renderer such as [KaTeX](https://katex.org/) or [MathJax](https://www.mathjax.org/) to typeset in the browser.  Comrak doesn't typeset maths itself.  It finds the maths in a document, keeps its content as literal text, and marks it in the HTML output with a `data-math-style` attribute.
 
-Comrak supports four maths syntaxes, each with its own extension:
+Comrak supports five maths extensions:
 
 * `math-dollars`: `$…$` and `$$…$$`, following [Pandoc](https://pandoc.org/MANUAL.html#extension-tex_math_dollars);
 * `math-dollars-block`: `$$` on lines of their own, for display maths that contains blank lines or lines that look like Markdown;
-* `math-latex`: LaTeX's `\(…\)` and `\[…\]`; and,
+* `math-latex`: LaTeX's `\(…\)` and `\[…\]`;
+* `math-latex-block`: `\[` and `\]` on lines of their own; and,
 * `math-code`: `` $`…`$ `` and code blocks marked `math`, following GitLab and GitHub.
 
-This document describes all four.  GitLab uses Comrak's dollar maths and code maths, so this document is also the canonical spec for [GitLab Flavored Markdown maths](https://docs.gitlab.com/user/markdown/#math-equations).
+This document describes all five.  GitLab uses Comrak's dollar maths and code maths, so this document is also the canonical spec for [GitLab Flavored Markdown maths](https://docs.gitlab.com/user/markdown/#math-equations).
 
-To enable a maths syntax, pass `-e math-dollars`, `-e math-dollars-block`, `-e math-latex` or `-e math-code` on the command line, or set `extension.math_dollars`, `extension.math_dollars_block`, `extension.math_latex` or `extension.math_code` in the options struct.  Block maths also needs `math-dollars`.
+Pass an extension name to `-e` on the command line, or set the corresponding option using underscores in place of hyphens.  For example, `-e math-latex -e math-latex-block` enables `extension.math_latex` and `extension.math_latex_block`.  Each block extension requires its corresponding base extension.
 
 Here's some typical dollar maths:
 
@@ -269,7 +270,7 @@ A [backslash escape] or an [entity reference] is a literal dollar sign, which ca
 
 ## Block maths
 
-With `math-dollars-block`, a line holding only `$$` begins and ends display maths that may contain blank lines, and lines that would otherwise be Markdown.  Block maths needs `math-dollars`.
+With `math-dollars-block`, a line holding only `$$` begins and ends display maths that may contain blank lines, and lines that would otherwise be Markdown.  Dollar block maths needs `math-dollars`.
 
 Block maths came from [#880](https://github.com/kivikakk/comrak/issues/880).  Display dollar maths lives inside a paragraph, so a line of `=` in it underlines a [setext heading]:
 
@@ -502,6 +503,24 @@ LaTeX maths and [code spans][code span] take precedence by position, as dollar m
 <p><span data-math-style="inline">a `b</span> c`</p>
 ````````````````````````````````
 
+### LaTeX block maths
+
+With both `math-latex` and `math-latex-block` enabled, a line holding only `\[` opens a maths block, and a line holding only `\]` closes it.  The indentation, trailing whitespace and container rules are the same as for [dollar block maths](#block-maths).  A `$$` line inside a LaTeX block is literal, and so is a `\]` line inside a dollar block.
+
+```````````````````````````````` example -e math-latex -e math-latex-block
+\[
+A
+=
+B
+\]
+.
+<div data-math-style="display">
+A
+=
+B
+</div>
+````````````````````````````````
+
 ## Code maths
 
 With `math-code`, a [code span] or a [fenced code block] can hold maths.  GitLab and GitHub both support this syntax.
@@ -632,7 +651,7 @@ a^2 + b^2 = c^2
 
 With `math-code`, Comrak renders maths code blocks itself, ignoring any [codefence renderer](https://docs.rs/comrak/latest/comrak/options/struct.RenderPlugins.html#structfield.codefence_renderers) for `math`.  Without it, a codefence renderer for `math` handles those blocks as it would any other.
 
-CommonMark output writes dollar maths with dollar signs, block maths with maths fences, and code maths with enough backticks to hold its content.  The AST doesn't record whether maths came from dollar signs or LaTeX delimiters.  When `math-latex` is enabled, CommonMark output uses LaTeX delimiters if `math-dollars` isn't enabled, or if dollar signs wouldn't read back as the same maths, such as inline maths that begins with a space:
+CommonMark output writes dollar maths with dollar signs, block maths with maths fences, and code maths with enough backticks to hold its content.  For block maths, `NodeMathBlock.latex` records whether the fences were LaTeX delimiters.  For maths inside a paragraph, the AST does not distinguish dollar signs from LaTeX delimiters.  When `math-latex` is enabled, CommonMark output uses LaTeX delimiters if `math-dollars` isn't enabled, or if dollar signs wouldn't read back as the same maths, such as inline maths that begins with a space:
 
 ```````````````````````````````` example -e math-dollars -e math-latex
 \(x\) and \( y\)
@@ -721,12 +740,12 @@ With [attributes](attributes.html), inline code maths doesn't take attributes, b
 * A closing `$` followed by a digit doesn't close inline maths in Comrak ([example 5](#example-5)).  Pandoc's `markdown` reader has this rule, but its `commonmark` reader doesn't.
 * In Comrak, a run of three or more dollar signs can't begin maths, and a `$$` run can begin only display maths ([example 17](#example-17), [example 18](#example-18)).  Pandoc reads `$$$x$$$` as a dollar sign, display maths and a dollar sign, and `$$x$` as a dollar sign followed by inline maths.
 * Comrak reads `$$a$b$$` as display maths that contains `a$b` ([example 14](#example-14)).  Pandoc reads a dollar sign, inline maths that contains `a`, and the text `b$$`.
-* Pandoc's code maths keeps its content as written, and ends at the first backtick followed by a dollar sign ([example 51](#example-51), [example 53](#example-53), [example 54](#example-54)).  Comrak follows the rules for code spans, as GitHub does.
-* With dollar maths and code maths both enabled, a dollar sign followed by a backtick can only begin code maths in Comrak ([example 65](#example-65)).  Pandoc reads it as the start of dollar maths.
+* Pandoc's code maths keeps its content as written, and ends at the first backtick followed by a dollar sign ([example 52](#example-52), [example 54](#example-54), [example 55](#example-55)).  Comrak follows the rules for code spans, as GitHub does.
+* With dollar maths and code maths both enabled, a dollar sign followed by a backtick can only begin code maths in Comrak ([example 66](#example-66)).  Pandoc reads it as the start of dollar maths.
 
 Pandoc also trims whitespace from both ends of inline LaTeX maths, so `\( x \)` holds `x`.  Comrak keeps the spaces.
 
-GitHub supports dollar maths and code maths.  Its dollar maths differs too much from Comrak's for a useful comparison: it parses Markdown inside dollar maths, and renders `$$…$$` within a line as inline maths.  Its code maths matches Comrak's on every example above, except [example 54](#example-54), where GitHub turns the text between the two code spans into maths.
+GitHub supports dollar maths and code maths.  Its dollar maths differs too much from Comrak's for a useful comparison: it parses Markdown inside dollar maths, and renders `$$…$$` within a line as inline maths.  Its code maths matches Comrak's on every example above, except [example 55](#example-55), where GitHub turns the text between the two code spans into maths.
 
 ## Regressions
 
