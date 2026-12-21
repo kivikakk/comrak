@@ -54,7 +54,7 @@ caseless = "0.2"
 fmt2io = { version = "1.0.0", optional = true }
 memchr-n = "0.1.7"
 phf = "0.14"
-rustc-hash = "2"
+rustc-hash = { version = "2", optional = true }
 smallvec = "1.13"
 finl_unicode = { version = "1.4.0", features = ["categories"] }
 unicode-width = { version = "0.2", optional = true, default-features = false }
@@ -80,7 +80,7 @@ cli = ["dep:clap", "bon", "dep:shell-words", "dep:xdg", "dep:fmt2io", "shortcode
 shortcodes = ["dep:emojis"]
 phoenix_heex = []
 grid_table = ["dep:unicode-width"]
-attributes = []
+attributes = ["dep:rustc-hash"]
 bon = ["dep:bon"]
 arbitrary = ["dep:arbitrary"]
 serde = ["dep:serde"]

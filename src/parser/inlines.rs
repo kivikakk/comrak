@@ -28,7 +28,6 @@ use crate::parser::inlines::closers::{Scan, Unclosed};
 use crate::parser::options::{BrokenLinkReference, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
 use crate::parser::phoenix_heex;
-use crate::parser::positions::PositionMap;
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{AutolinkType, Cancellation, Options, ResolvedReference, autolink};
@@ -38,7 +37,6 @@ use crate::strings::{self, Case, count_newlines, is_blank_to_line_end};
 const MAXBACKTICKS: usize = 80;
 const MAX_LINK_LABEL_LENGTH: usize = 1000;
 const MAX_MATH_DOLLARS: usize = 2;
-const MAX_INLINE_FOOTNOTE_DEPTH: usize = 5;
 
 pub(crate) struct ByteTables {
     pub(crate) special: MemchrN,
@@ -113,7 +111,6 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     pub scanner: Scanner,
     column_offset: isize,
     line_offset: usize,
-    inline_footnote_depth: usize,
     unclosed_html: UnclosedHtml,
     pub refmap: &'r mut RefMap,
     tables: &'r ByteTables,
@@ -128,7 +125,6 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     dead_link_openers: usize,
     pub(crate) relaxed_autolink_dead_zone_end: usize,
     pub(crate) autolink_extent: Range<usize>,
-    bracket_closers: Option<PositionMap<usize>>,
     unclosed_latex_math: [Unclosed; 2],
     #[cfg(feature = "attributes")]
     rejected_attribute_openers: attributes::RejectedOpeners,
@@ -159,7 +155,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         footnote_defs: &'p mut FootnoteDefs<'a>,
         delimiter_arena: &'d typed_arena::Arena<Delimiter<'a, 'd>>,
         cancellation: &'r Cancellation<'o>,
-        inline_footnote_depth: usize,
     ) -> Self {
         Subject {
             arena,
@@ -170,7 +165,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             scanner: Scanner::new(),
             column_offset: 0,
             line_offset: 0,
-            inline_footnote_depth,
             unclosed_html: UnclosedHtml::default(),
             refmap,
             tables,
@@ -185,7 +179,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             dead_link_openers: 0,
             relaxed_autolink_dead_zone_end: 0,
             autolink_extent: 0..0,
-            bracket_closers: None,
             unclosed_latex_math: [Unclosed::default(); 2],
             #[cfg(feature = "attributes")]
             rejected_attribute_openers: attributes::RejectedOpeners::default(),
@@ -347,7 +340,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                         self.scanner.pos - 1,
                         self.scanner.pos - 1,
                     );
-                    self.push_bracket(false, inl);
+                    self.push_bracket(BracketKind::Link, inl);
 
                     Some(inl)
                 } else {
@@ -376,7 +369,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                         self.scanner.pos - 2,
                         self.scanner.pos - 1,
                     );
-                    self.push_bracket(true, inl);
+                    self.push_bracket(BracketKind::Image, inl);
                     Some(inl)
                 } else {
                     Some(self.make_inline(
@@ -390,13 +383,19 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                 Some(self.handle_delim(b'~'))
             }
             b'^' => {
-                // Check for inline footnote first
                 if self.options.extension.footnotes
                     && self.options.extension.inline_footnotes
-                    && self.inline_footnote_depth < MAX_INLINE_FOOTNOTE_DEPTH
                     && self.peek_byte_n(1) == Some(b'[')
                 {
-                    self.handle_inline_footnote(line_offsets)
+                    self.scanner.pos += 2;
+                    let inl = self.make_inline(
+                        NodeValue::Text("^[".into()),
+                        self.scanner.pos - 2,
+                        self.scanner.pos - 1,
+                    );
+                    let order = self.footnote_defs.open_inline();
+                    self.push_bracket(BracketKind::InlineFootnote(order), inl);
+                    Some(inl)
                 } else if self.options.extension.superscript {
                     Some(self.handle_delim(b'^'))
                 } else {
@@ -768,7 +767,10 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         node: Node<'a>,
         f: fn(&mut Subject<'a, '_, '_, '_, '_, '_>) -> Option<(Node<'a>, usize, usize)>,
     ) -> Option<Node<'a>> {
-        if !self.options.parse.relaxed_autolinks && !self.brackets.is_empty() {
+        if !self.options.parse.relaxed_autolinks
+            && !self.brackets.is_empty()
+            && !self.in_inline_footnote()
+        {
             return None;
         }
         let startpos = self.scanner.pos;
@@ -1198,126 +1200,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         }
 
         append_text(text_start..offset);
-    }
-
-    fn handle_inline_footnote(&mut self, parent_line_offsets: &[usize]) -> Option<Node<'a>> {
-        let startpos = self.scanner.pos;
-
-        // We're at ^, next should be [
-        self.scanner.pos += 2; // Skip ^[
-
-        let closers = self
-            .bracket_closers
-            .get_or_insert_with(|| match_brackets(&self.input));
-        let Some(&endpos) = closers.get(startpos + 1) else {
-            // No matching closing bracket, treat as regular text
-            self.scanner.pos = startpos + 1;
-            return Some(self.make_inline(NodeValue::Text("^".into()), startpos, startpos));
-        };
-
-        // Extract the content
-        let content = &self.input[self.scanner.pos..endpos];
-
-        // Empty inline footnote should not parse
-        if content.is_empty() {
-            self.scanner.pos = startpos + 1;
-            return Some(self.make_inline(NodeValue::Text("^".into()), startpos, startpos));
-        }
-
-        // Generate unique name
-        let name = self.footnote_defs.next_name();
-
-        // Create the footnote reference node
-        let ref_node = self.make_inline(
-            NodeValue::FootnoteReference(Box::new(NodeFootnoteReference {
-                name: name.clone(),
-                texts: vec![], // Unused.
-                ref_num: 0,
-                ix: 0,
-            })),
-            startpos,
-            endpos,
-        );
-
-        // Parse the content as inlines
-        let def_node = self.arena.alloc(
-            Ast::new(
-                NodeValue::FootnoteDefinition(NodeFootnoteDefinition {
-                    name,
-                    total_references: 0,
-                }),
-                (self.line, 1).into(),
-            )
-            .into(),
-        );
-
-        // Create a paragraph to hold the inline content
-        let para_node = self
-            .arena
-            .alloc(Ast::new(NodeValue::Paragraph, (self.line, 1).into()).into());
-        def_node.append(para_node);
-
-        let (newlines, _) = count_newlines(content);
-        let adjusted_line = self.line - self.block_line;
-        let mut line_offsets = Vec::with_capacity(newlines + 1);
-        line_offsets.push(
-            usize::try_from(
-                self.scanner.pos as isize + self.column_offset + self.line_offset as isize,
-            )
-            .unwrap(),
-        );
-        line_offsets
-            .extend_from_slice(&parent_line_offsets[adjusted_line + 1..=adjusted_line + newlines]);
-
-        // Parse the content recursively as inlines
-        let mut subj = Subject::new(
-            self.arena,
-            self.options,
-            content.into(),
-            self.line,
-            self.refmap,
-            self.tables,
-            self.crlf_lines,
-            self.footnote_defs,
-            self.delimiter_arena,
-            self.cancellation,
-            self.inline_footnote_depth + 1,
-        );
-
-        while subj.parse_inline(para_node, self.line, &line_offsets) && !self.cancellation.step() {}
-        subj.process_emphasis(0);
-        subj.clear_brackets();
-
-        // Check if the parsed content is empty or contains only whitespace
-        // This handles whitespace-only content, null bytes, etc. generically
-        let has_non_whitespace_content = para_node.children().any(|child| {
-            let child_data = child.data();
-            match &child_data.value {
-                NodeValue::Text(text) => !text.trim().is_empty(),
-                NodeValue::SoftBreak | NodeValue::LineBreak => false,
-                _ => true, // Any other node type (link, emphasis, etc.) counts as content
-            }
-        });
-
-        if !has_non_whitespace_content {
-            // Content is empty or whitespace-only after parsing, treat as literal text
-            self.scanner.pos = startpos + 1;
-            return Some(self.make_inline(NodeValue::Text("^".into()), startpos, startpos));
-        }
-
-        // Store the footnote definition
-        self.footnote_defs.add_definition(def_node);
-
-        // Move position past the closing ]
-        self.scanner.pos = endpos + 1;
-        self.adjust_node_newlines(ref_node, endpos + 1 - startpos, 0, parent_line_offsets);
-
-        let sourcepos = ref_node.data().sourcepos;
-        def_node.data_mut().sourcepos = sourcepos;
-        let content_end = para_node.last_child().unwrap().data().sourcepos.end;
-        para_node.data_mut().sourcepos = (sourcepos.start.column_add(2), content_end).into();
-
-        Some(ref_node)
     }
 
     // Heuristics used from https://pandoc.org/MANUAL.html#extension-tex_math_dollars
@@ -1798,15 +1680,16 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         }
     }
 
-    fn push_bracket(&mut self, image: bool, inl_text: Node<'a>) {
+    fn push_bracket(&mut self, kind: BracketKind, inl_text: Node<'a>) {
         if let Some(last) = self.brackets.last_mut() {
             last.bracket_after = true;
         }
         self.brackets.push(Bracket {
             inl_text,
             position: self.scanner.pos,
-            image,
+            kind,
             bracket_after: false,
+            dead_link_openers: self.dead_link_openers,
         });
     }
 
@@ -1828,7 +1711,11 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             ));
         };
 
-        let is_image = last.image;
+        if let BracketKind::InlineFootnote(order) = last.kind {
+            return self.close_inline_footnote(order, initial_pos);
+        }
+
+        let is_image = last.kind == BracketKind::Image;
 
         if !is_image && self.brackets.len() <= self.dead_link_openers {
             self.pop_bracket();
@@ -2058,6 +1945,67 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         if !is_image {
             self.dead_link_openers = self.brackets.len();
         }
+    }
+
+    pub(crate) fn in_inline_footnote(&self) -> bool {
+        self.brackets
+            .last()
+            .is_some_and(|bracket| matches!(bracket.kind, BracketKind::InlineFootnote(_)))
+    }
+
+    fn close_inline_footnote(&mut self, order: usize, initial_pos: usize) -> Option<Node<'a>> {
+        let last = self.pop_bracket();
+        self.dead_link_openers = last.dead_link_openers;
+
+        let contents: Vec<_> = last.inl_text.following_siblings().skip(1).collect();
+
+        let reference = self.make_inline(
+            NodeValue::FootnoteReference(Box::new(NodeFootnoteReference {
+                name: String::new(),
+                texts: vec![],
+                ref_num: 0,
+                ix: 0,
+            })),
+            initial_pos - 1,
+            initial_pos - 1,
+        );
+        let start = last.inl_text.data().sourcepos.start;
+        reference.data_mut().sourcepos.start = start;
+        last.inl_text.insert_before(reference);
+
+        let sourcepos = reference.data().sourcepos;
+        let definition = self.arena.alloc(
+            Ast::new_with_sourcepos(
+                NodeValue::FootnoteDefinition(NodeFootnoteDefinition {
+                    name: String::new(),
+                    total_references: 0,
+                }),
+                sourcepos,
+            )
+            .into(),
+        );
+        let paragraph = self
+            .arena
+            .alloc(Ast::new(NodeValue::Paragraph, start).into());
+        definition.append(paragraph);
+        for node in contents {
+            paragraph.append(node);
+        }
+        last.inl_text.detach();
+        self.process_emphasis(last.position);
+
+        trim_inline_footnote(paragraph);
+        match (paragraph.first_child(), paragraph.last_child()) {
+            (Some(first), Some(last)) => {
+                let start = first.data().sourcepos.start;
+                let end = last.data().sourcepos.end;
+                paragraph.data_mut().sourcepos = (start, end).into();
+            }
+            _ => paragraph.detach(),
+        }
+        self.footnote_defs.add_inline(order, reference, definition);
+
+        None
     }
 
     pub fn clear_brackets(&mut self) {
@@ -2449,27 +2397,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
     }
 }
 
-fn match_brackets(input: &str) -> PositionMap<usize> {
-    let bytes = input.as_bytes();
-    let mut closers = PositionMap::default();
-    let mut openers = vec![];
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'[' => openers.push(i),
-            b']' => {
-                if let Some(opener) = openers.pop() {
-                    closers.insert(opener, i);
-                }
-            }
-            b'\\' => i += 1,
-            _ => {}
-        }
-        i += 1;
-    }
-    closers
-}
-
 pub struct RefMap {
     map: HashMap<String, RefMapEntry>,
     pub(crate) max_ref_size: usize,
@@ -2514,6 +2441,43 @@ impl RefMap {
     }
 }
 
+fn trim_inline_footnote(paragraph: Node<'_>) {
+    while let Some(first) = paragraph.first_child() {
+        if !trim_inline_footnote_edge(first, |text| text.trim_start_matches([' ', '\t'])) {
+            break;
+        }
+    }
+    while let Some(last) = paragraph.last_child() {
+        if !trim_inline_footnote_edge(last, |text| text.trim_end_matches([' ', '\t'])) {
+            break;
+        }
+    }
+}
+
+fn trim_inline_footnote_edge(node: Node<'_>, trim: fn(&str) -> &str) -> bool {
+    let mut ast = node.data_mut();
+    match ast.value {
+        NodeValue::SoftBreak | NodeValue::LineBreak => (),
+        NodeValue::Text(ref mut text) => {
+            let trimmed = trim(text);
+            if !trimmed.is_empty() {
+                if trimmed.len() < text.len() {
+                    let start = trimmed.as_ptr() as usize - text.as_ptr() as usize;
+                    let end = text.len() - start - trimmed.len();
+                    *text = trimmed.to_string().into();
+                    ast.sourcepos.start.column += start;
+                    ast.sourcepos.end.column -= end;
+                }
+                return false;
+            }
+        }
+        _ => return false,
+    }
+    drop(ast);
+    node.detach();
+    true
+}
+
 fn read_char(c: char) -> char {
     if c == '\0' { '\u{fffd}' } else { c }
 }
@@ -2523,16 +2487,22 @@ fn size_with_nul_replaced(s: &str) -> usize {
 }
 
 pub struct FootnoteDefs<'a> {
-    defs: Vec<Node<'a>>,
-    next: usize,
+    inline: Vec<InlineFootnote<'a>>,
+    opened: usize,
     labels: HashSet<String>,
+}
+
+struct InlineFootnote<'a> {
+    order: usize,
+    reference: Node<'a>,
+    definition: Node<'a>,
 }
 
 impl<'a> FootnoteDefs<'a> {
     pub fn new() -> Self {
         Self {
-            defs: Vec::new(),
-            next: 1,
+            inline: Vec::new(),
+            opened: 0,
             labels: HashSet::new(),
         }
     }
@@ -2547,26 +2517,54 @@ impl<'a> FootnoteDefs<'a> {
             .contains(&strings::normalize_label(label, Case::Fold))
     }
 
-    pub fn next_name(&mut self) -> String {
-        let counter = self.next;
-        self.next += 1;
-        format!("__inline_{}", counter)
+    fn open_inline(&mut self) -> usize {
+        self.opened += 1;
+        self.opened
     }
 
-    pub fn add_definition(&mut self, def: Node<'a>) {
-        self.defs.push(def);
+    fn add_inline(&mut self, order: usize, reference: Node<'a>, definition: Node<'a>) {
+        self.inline.push(InlineFootnote {
+            order,
+            reference,
+            definition,
+        });
     }
 
     pub fn take(&mut self) -> Vec<Node<'a>> {
-        mem::take(&mut self.defs)
+        let mut inline = mem::take(&mut self.inline);
+        inline.sort_unstable_by_key(|note| note.order);
+        let mut next = 0;
+        inline
+            .into_iter()
+            .map(|note| {
+                let name = loop {
+                    next += 1;
+                    let name = format!("__inline_{next}");
+                    if !self.is_defined(&name) {
+                        break name;
+                    }
+                };
+                if let NodeValue::FootnoteReference(ref mut nfr) = note.reference.data_mut().value {
+                    nfr.name = name.clone();
+                }
+                if let NodeValue::FootnoteDefinition(ref mut nfd) = note.definition.data_mut().value
+                {
+                    nfd.name = name;
+                }
+                note.definition
+            })
+            .collect()
     }
 
     pub fn len(&self) -> usize {
-        self.defs.len()
+        self.inline.len()
     }
 
-    pub fn added_since(&self, len: usize) -> &[Node<'a>] {
-        &self.defs[len..]
+    pub fn added_since(&self, len: usize) -> Vec<Node<'a>> {
+        self.inline[len..]
+            .iter()
+            .map(|note| note.definition)
+            .collect()
     }
 }
 
@@ -2610,8 +2608,16 @@ impl<'a: 'd, 'd> std::fmt::Debug for Delimiter<'a, 'd> {
 struct Bracket<'a> {
     inl_text: Node<'a>,
     position: usize,
-    image: bool,
+    kind: BracketKind,
     bracket_after: bool,
+    dead_link_openers: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BracketKind {
+    Link,
+    Image,
+    InlineFootnote(usize),
 }
 
 #[derive(Clone)]
@@ -2847,7 +2853,6 @@ mod tests {
             &mut footnote_defs,
             &delimiter_arena,
             &cancellation,
-            0,
         );
         subject.scanner.pos = 1;
 
@@ -2881,7 +2886,6 @@ mod tests {
             &mut footnote_defs,
             &delimiter_arena,
             &cancellation,
-            0,
         );
         subject.scanner.pos = 1;
         assert_eq!(subject.scan_to_closing_backtick(1), None);

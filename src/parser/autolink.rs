@@ -399,9 +399,19 @@ fn autolink_extent(
         return Some(subject.autolink_extent.end);
     }
 
+    let in_inline_footnote = subject.in_inline_footnote();
     let bytes = subject.input.as_bytes();
     let mut end = i + skip;
+    let mut brackets = 0usize;
     while end < bytes.len() && !isspace(bytes[end]) {
+        if in_inline_footnote {
+            match bytes[end] {
+                b'[' => brackets += 1,
+                b']' if brackets == 0 => break,
+                b']' => brackets -= 1,
+                _ => (),
+            }
+        }
         // basic test to detect whether we're in a normal markdown link - not exhaustive
         if subject.options.parse.relaxed_autolinks && bytes[end - 1] == b']' && bytes[end] == b'(' {
             subject.relaxed_autolink_dead_zone_end = end;
