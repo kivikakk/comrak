@@ -62,7 +62,7 @@ pub fn options() -> Options<'static> {
 
 type Variant = fn(&mut Options<'static>);
 
-const VARIANTS: [Variant; 12] = [
+const VARIANTS: [Variant; 13] = [
     |options| options.render.hardbreaks = true,
     |options| options.render.escape = true,
     |options| options.parse.ignore_setext = true,
@@ -81,6 +81,7 @@ const VARIANTS: [Variant; 12] = [
     },
     |options| options.render.experimental_minimize_commonmark = true,
     |options| options.render.width = 20,
+    |options| options.extension.strikethrough = false,
 ];
 
 pub fn variant(selector: u16) -> Options<'static> {
@@ -166,7 +167,6 @@ impl Reading<'_> {
                     || names_footnote_with_span_opener(node)
                     || adjoins_literal_caret(node)
                     || delimits_only_breaks(node)
-                    || breaks_escaped_tag(node)
                     || marks_block_without_space(node)
                     || adjoins_span_of_one_character(node)
                     || opens_with_link_holding_label_end(node)
@@ -558,16 +558,6 @@ fn delimits_only_breaks(node: Node<'_>) -> bool {
                     inner.data().value,
                     NodeValue::SoftBreak | NodeValue::LineBreak
                 )
-        })
-}
-
-fn breaks_escaped_tag(node: Node<'_>) -> bool {
-    matches!(node.data().value, NodeValue::EscapedTag(..))
-        && node.descendants().any(|inner| {
-            matches!(
-                inner.data().value,
-                NodeValue::SoftBreak | NodeValue::LineBreak
-            )
         })
 }
 
@@ -1200,20 +1190,6 @@ mod tests {
     }
 
     #[test]
-    fn leaves_out_escaped_tags_holding_a_line_break() {
-        let options = options();
-        let arena = Arena::new();
-        assert_eq!(
-            reading(&arena, "|||||a||\nb|\n|||", "c").strict_html(&options),
-            None
-        );
-        let [written, read] = reading(&arena, "|||a||", "c")
-            .strict_html(&options)
-            .unwrap();
-        assert_ne!(read, written);
-    }
-
-    #[test]
     fn leaves_out_links_holding_autolinks_that_open_heex() {
         let options = options();
         let arena = Arena::new();
@@ -1259,12 +1235,17 @@ mod tests {
 
     #[test]
     fn leaves_out_links_holding_autolinks_in_escaped_tags() {
-        let options = options();
+        let options = variant(1 << 12);
         let arena = Arena::new();
-        assert_eq!(
-            reading(&arena, "[|<d@d>|]()", "c").strict_html(&options),
-            None
+        let reading = read_back(
+            &arena,
+            parse_document(&arena, "[~~<d@d>~~]()", &options),
+            &options,
         );
+
+        assert_eq!(reading.strict_html(&options), None);
+        let [written, read] = reading.html(&options);
+        assert_ne!(read, written);
     }
 
     #[test]
