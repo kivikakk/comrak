@@ -98,7 +98,6 @@ pub struct Reading<'a> {
     pub written: Node<'a>,
     pub read: Node<'a>,
     hardbreaks: bool,
-    minimized: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -122,7 +121,6 @@ pub fn read_back<'a>(arena: &'a Arena<'a>, written: Node<'a>, options: &Options)
         written,
         read,
         hardbreaks: options.render.hardbreaks,
-        minimized: options.render.experimental_minimize_commonmark,
     }
 }
 
@@ -191,9 +189,6 @@ impl Reading<'_> {
         if unwritable {
             return None;
         }
-        if self.minimized && self.read.descendants().any(nests_link_in_escaped_tag) {
-            return None;
-        }
         if nests_emphasis(self.written) {
             flatten_emphasis(self.written);
             flatten_emphasis(self.read);
@@ -214,8 +209,7 @@ impl Reading<'_> {
 
         let kind = kinds(self.read)
             .filter(|kind| !written_kinds.contains(kind) && !UNREMARKABLE.contains(kind))
-            .filter(|&kind| !(self.hardbreaks && kind == "linebreak"))
-            .find(|&kind| !(self.minimized && kind == "escaped_tag"))
+            .find(|&kind| !(self.hardbreaks && kind == "linebreak"))
             .map(Escalation::Kind);
         let raw = raw(self.read)
             .find(|raw| !written_raw.contains(raw.as_str()) && !written_raw.contains(unclosed(raw)))
@@ -848,7 +842,6 @@ mod tests {
             written: parse_document(arena, written, &options),
             read: parse_document(arena, read, &options),
             hardbreaks: options.render.hardbreaks,
-            minimized: options.render.experimental_minimize_commonmark,
         }
     }
 
@@ -863,32 +856,11 @@ mod tests {
     }
 
     #[test]
-    fn passes_text_read_back_as_an_escaped_tag_when_minimized() {
-        let options = variant(1 << 10);
-        let arena = Arena::new();
-        let reading = read_back(&arena, parse_document(&arena, "|L\\|", &options), &options);
-
-        assert_eq!(reading.commonmark, "|L|\n");
-        assert_eq!(reading.escalation(), None);
-    }
-
-    #[test]
     fn reports_kind_read_back_after_a_hard_break_under_hardbreaks() {
         let arena = Arena::new();
         let reading = Reading {
             hardbreaks: true,
             ..reading(&arena, "a\nb c", "a\\\nb `c`")
-        };
-
-        assert_eq!(reading.escalation(), Some(Escalation::Kind("code")));
-    }
-
-    #[test]
-    fn reports_kind_read_back_after_an_escaped_tag_when_minimized() {
-        let arena = Arena::new();
-        let reading = Reading {
-            minimized: true,
-            ..reading(&arena, "\\|a\\| c", "|a| `c`")
         };
 
         assert_eq!(reading.escalation(), Some(Escalation::Kind("code")));
@@ -1293,20 +1265,6 @@ mod tests {
             reading(&arena, "[|<d@d>|]()", "c").strict_html(&options),
             None
         );
-    }
-
-    #[test]
-    fn leaves_out_links_read_back_holding_autolinks_in_escaped_tags_when_minimized() {
-        let options = variant(1 << 10);
-        let arena = Arena::new();
-        let reading = read_back(
-            &arena,
-            parse_document(&arena, "[\\|<tK:>|]()", &options),
-            &options,
-        );
-
-        assert_eq!(reading.commonmark, "[|<tK:>|]()\n");
-        assert_eq!(reading.strict_html(&options), None);
     }
 
     #[test]

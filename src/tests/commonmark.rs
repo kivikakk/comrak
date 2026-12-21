@@ -408,6 +408,11 @@ fn minimize_keeps_escaped_tags() {
     options.extension.subscript = true;
     options.render.experimental_minimize_commonmark = true;
     commonmark("\\~\\~a\\~\\~\n", "~~a~\\~\n", Some(&options));
+
+    options.extension.subscript = false;
+    options.extension.spoiler = true;
+    commonmark("|L\\|\n", "|L\\|\n", Some(&options));
+    commonmark("[\\|<tK:>|]()\n", "[|<tK:>\\|]()\n", Some(&options));
 }
 
 #[test]
