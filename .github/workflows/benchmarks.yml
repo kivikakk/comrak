@@ -24,8 +24,6 @@ jobs:
         run: rustup override set stable
       - name: Install hyperfine
         run: cargo install hyperfine
-      - name: Install cmake
-        run: sudo apt-get update && sudo apt-get install cmake -y
       - name: Build Binaries
         run: make binaries
       - name: Run Benchmarks
