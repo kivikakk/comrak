@@ -733,3 +733,128 @@ fn inline_footnote_sourcepos_leading_break() {
         ])
     );
 }
+
+#[test]
+fn code_span_binds_tighter_than_inline_footnote() {
+    html_opts!(
+        [extension.footnotes, extension.inline_footnotes],
+        "a^[b `]` c] d `[`\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup> d <code>[</code></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p>b <code>]</code> c <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}
+
+#[test]
+fn autolink_binds_tighter_than_inline_footnote() {
+    html_opts!(
+        [extension.footnotes, extension.inline_footnotes],
+        "a^[b <http://x.y/]> c]\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p>b <a href=\"http://x.y/%5D\">http://x.y/]</a> c <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}
+
+#[test]
+fn raw_html_binds_tighter_than_inline_footnote() {
+    html_opts!(
+        [
+            extension.footnotes,
+            extension.inline_footnotes,
+            render.r#unsafe
+        ],
+        "a^[b <span title=\"]\">c</span> d]\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p>b <span title=\"]\">c</span> d <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}
+
+#[test]
+fn extended_autolink_ends_at_inline_footnote_close() {
+    html_opts!(
+        [
+            extension.footnotes,
+            extension.inline_footnotes,
+            extension.autolink
+        ],
+        "a^[www.example.com] b^[www.x.com/a[1]]\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup> b<sup class=\"footnote-ref\"><a href=\"#fn-__inline_2\" id=\"fnref-__inline_2\" data-footnote-ref>2</a></sup></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p><a href=\"http://www.example.com\">www.example.com</a> <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "<li id=\"fn-__inline_2\">\n",
+            "<p><a href=\"http://www.x.com/a%5B1%5D\">www.x.com/a[1]</a> <a href=\"#fnref-__inline_2\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"2\" aria-label=\"Back to reference 2\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}
+
+#[test]
+fn nested_inline_footnotes_named_in_source_order() {
+    html_opts!(
+        [extension.footnotes, extension.inline_footnotes],
+        "a^[b^[c]] d^[e]\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup> d<sup class=\"footnote-ref\"><a href=\"#fn-__inline_3\" id=\"fnref-__inline_3\" data-footnote-ref>2</a></sup></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p>b<sup class=\"footnote-ref\"><a href=\"#fn-__inline_2\" id=\"fnref-__inline_2\" data-footnote-ref>3</a></sup> <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "<li id=\"fn-__inline_3\">\n",
+            "<p>e <a href=\"#fnref-__inline_3\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"2\" aria-label=\"Back to reference 2\">↩</a></p>\n",
+            "</li>\n",
+            "<li id=\"fn-__inline_2\">\n",
+            "<p>c <a href=\"#fnref-__inline_2\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"3\" aria-label=\"Back to reference 3\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}
+
+#[test]
+fn link_in_inline_footnote_keeps_outer_link() {
+    html_opts!(
+        [extension.footnotes, extension.inline_footnotes],
+        "[a ^[[b](/c)] d](/e)\n",
+        concat!(
+            "<p><a href=\"/e\">a <sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup> d</a></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p><a href=\"/c\">b</a> <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}

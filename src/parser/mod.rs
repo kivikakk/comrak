@@ -11,6 +11,7 @@ pub(crate) mod inlines;
 pub mod options;
 #[cfg(feature = "phoenix_heex")]
 pub mod phoenix_heex;
+#[cfg(feature = "attributes")]
 mod positions;
 #[cfg(feature = "shortcodes")]
 pub mod shortcodes;
@@ -2944,7 +2945,6 @@ where
             &mut self.footnote_defs,
             self.delimiter_arena,
             &self.cancellation,
-            0,
         );
 
         while subj.parse_inline(node, line, &offsets) && !self.cancellation.step() {}
@@ -2958,10 +2958,7 @@ where
         if !escaped_pipes.is_empty() {
             self.escaped_pipes.push(table::EscapedPipes {
                 block: node,
-                footnote_defs: self
-                    .footnote_defs
-                    .added_since(footnote_defs_before)
-                    .to_vec(),
+                footnote_defs: self.footnote_defs.added_since(footnote_defs_before),
                 positions: escaped_pipes,
             });
         }
