@@ -18,7 +18,7 @@ pub enum HeexNode {
     MultilineComment,
     /// An expression like `{ }`.
     Expression,
-    /// A tag or component with a name (e.g., "div", ".form", "Component").
+    /// A function or module component tag, with its name (e.g., ".form", "Component").
     Tag(String),
 }
 
