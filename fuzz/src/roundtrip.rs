@@ -782,10 +782,16 @@ fn unclosed(raw: &str) -> &str {
     }) {
         open = &open[..start];
     }
+    if let Some(open) = open.strip_suffix("/>") {
+        return open.trim_end_matches(['}', '"', '\'']);
+    }
     if open.len() < raw.len() {
         return open;
     }
-    ["-->", "?>", "]]>", "--%>", "%>", "}", ">"]
+    if raw.ends_with('}') {
+        return raw.trim_end_matches('}');
+    }
+    ["-->", "?>", "]]>", "--%>", "%>", ">"]
         .iter()
         .find_map(|closer| raw.strip_suffix(closer))
         .unwrap_or(raw)

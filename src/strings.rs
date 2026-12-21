@@ -403,27 +403,6 @@ pub fn newlines_of(s: &str) -> usize {
     }
 }
 
-#[cfg(feature = "phoenix_heex")]
-pub fn skip_quoted_string(s: &str, mut cursor: usize, quote_byte: u8) -> usize {
-    let bytes = s.as_bytes();
-    let len = s.len();
-    let mut escaped = false;
-
-    while cursor < len {
-        let byte = bytes[cursor];
-        if escaped {
-            escaped = false;
-        } else if byte == b'\\' {
-            escaped = true;
-        } else if byte == quote_byte {
-            return cursor + 1;
-        }
-        cursor += 1;
-    }
-
-    cursor
-}
-
 #[cfg(test)]
 pub mod tests {
     use super::{count_newlines, ltrim, normalize_code, normalize_label, split_off_front_matter};

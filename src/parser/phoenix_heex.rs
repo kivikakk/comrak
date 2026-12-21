@@ -3,6 +3,7 @@ use std::num::NonZeroUsize;
 
 use crate::matchers::heex_inline_mark_matcher;
 use crate::scanners;
+use crate::strings;
 
 /// Represents the type of Phoenix HEEx node.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,60 +43,202 @@ impl NodeHeexBlock {
     }
 }
 
-impl HeexNode {
-    pub(crate) fn ends_block(&self, line: &str, depth: &mut usize) -> bool {
+#[derive(Clone, Debug)]
+pub(crate) struct Scan {
+    skip: usize,
+    state: State,
+}
+
+#[derive(Clone, Debug)]
+enum State {
+    Directive,
+    MultilineComment,
+    Expression(usize),
+    Element {
+        name: String,
+        depth: usize,
+        tag: Option<Tag>,
+    },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Tag {
+    Attributes,
+    Quote(u8),
+    Expression(usize),
+}
+
+impl Scan {
+    pub(crate) fn open(s: &str) -> Option<(HeexNode, Scan)> {
+        let (node, skip, state) = if s.starts_with("<%!--") {
+            (HeexNode::MultilineComment, 5, State::MultilineComment)
+        } else if s.starts_with("<%#") {
+            (HeexNode::Comment, 3, State::Directive)
+        } else if s.starts_with("<%") {
+            (HeexNode::Directive, 2, State::Directive)
+        } else if s.starts_with('{') {
+            (HeexNode::Expression, 1, State::Expression(1))
+        } else {
+            let name = &s[1..=scanners::phoenix_opening_tag(s)?];
+            (
+                HeexNode::Tag(name.to_string()),
+                1 + name.len(),
+                State::Element {
+                    name: name.to_string(),
+                    depth: 1,
+                    tag: Some(Tag::Attributes),
+                },
+            )
+        };
+        Some((node, Scan { skip, state }))
+    }
+
+    pub(crate) fn feed(&mut self, s: &str) -> Option<usize> {
+        let mut pos = std::mem::take(&mut self.skip);
+        match self.state {
+            State::Directive => scanners::phoenix_directive_end(&s[pos..]).map(|end| pos + end),
+            State::MultilineComment => {
+                scanners::phoenix_multiline_comment_end(&s[pos..]).map(|end| pos + end)
+            }
+            State::Expression(ref mut depth) => {
+                expression_end(&s[pos..], depth).map(|end| pos + end)
+            }
+            State::Element {
+                ref name,
+                ref mut depth,
+                ref mut tag,
+            } => loop {
+                let rest = &s[pos..];
+                match tag {
+                    Some(t) => {
+                        let (end, closed) = t.feed(rest)?;
+                        pos += end;
+                        *tag = None;
+                        if closed {
+                            *depth -= 1;
+                            if *depth == 0 {
+                                return Some(pos);
+                            }
+                        }
+                    }
+                    None => {
+                        let (range, end, open) = scanners::phoenix_element_token(rest)?;
+                        pos += end;
+                        if rest[range] == **name {
+                            if open {
+                                *depth += 1;
+                                *tag = Some(Tag::Attributes);
+                            } else {
+                                *depth -= 1;
+                                if *depth == 0 {
+                                    return Some(pos);
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        }
+    }
+
+    pub(crate) fn closer(&self) -> String {
+        match self.state {
+            State::Directive => "%>".to_string(),
+            State::MultilineComment => "--%>".to_string(),
+            State::Expression(depth) => "}".repeat(depth),
+            State::Element {
+                ref name,
+                depth,
+                tag,
+            } => {
+                let close = format!("</{name}>");
+                let mut closers = vec![close; depth];
+                if let Some(tag) = tag {
+                    closers[0] = tag.closer();
+                }
+                closers.join("\n")
+            }
+        }
+    }
+}
+
+impl Tag {
+    pub(crate) fn feed(&mut self, s: &str) -> Option<(usize, bool)> {
+        let mut pos = 0;
+        loop {
+            let rest = &s[pos..];
+            match self {
+                Tag::Attributes => {
+                    let (end, token) = scanners::phoenix_tag_token(rest)?;
+                    pos += end;
+                    match token {
+                        b'>' => return Some((pos, false)),
+                        b'/' => return Some((pos, true)),
+                        b'{' => *self = Tag::Expression(1),
+                        quote => *self = Tag::Quote(quote),
+                    }
+                }
+                Tag::Quote(quote) => {
+                    pos += if *quote == b'"' {
+                        scanners::phoenix_double_quote_end(rest)
+                    } else {
+                        scanners::phoenix_single_quote_end(rest)
+                    }?;
+                    *self = Tag::Attributes;
+                }
+                Tag::Expression(depth) => {
+                    pos += expression_end(rest, depth)?;
+                    *self = Tag::Attributes;
+                }
+            }
+        }
+    }
+
+    fn closer(self) -> String {
         match self {
-            HeexNode::Tag(name) => tag_ends_block(line, name, depth),
-            HeexNode::Directive => scanners::phoenix_block_directive_end(line),
-            HeexNode::Comment => scanners::phoenix_block_comment_end(line),
-            HeexNode::MultilineComment => scanners::phoenix_block_multiline_comment_end(line),
-            HeexNode::Expression => scanners::phoenix_block_expression_end(line),
+            Tag::Attributes => "/>".to_string(),
+            Tag::Quote(quote) => format!("{}/>", quote as char),
+            Tag::Expression(depth) => format!("{}/>", "}".repeat(depth)),
         }
     }
 }
 
-pub(crate) fn opens_tag_block(line: &str) -> Option<usize> {
-    let name_len = scanners::phoenix_opening_tag(line)?;
-    let closed = scanners::phoenix_closing_tag_end(line, &line[1..=name_len])
-        .into_iter()
-        .chain(scanners::phoenix_self_closing_tag_end(line));
-    closed
-        .into_iter()
-        .all(|end| line[end..].trim().is_empty())
-        .then_some(name_len)
-}
-
-fn opens_self_closing_tag(line: &str, name: &str) -> bool {
-    scanners::phoenix_opening_tag(line).is_some_and(|name_len| &line[1..=name_len] == name)
-        && line.trim_end_matches(['\r', '\n']).ends_with("/>")
-}
-
-fn opens_same_name_tag(line: &str, name: &str) -> bool {
-    scanners::phoenix_opening_tag(line).is_some_and(|name_len| &line[1..=name_len] == name)
-        && !opens_self_closing_tag(line, name)
-}
-
-fn tag_ends_block(line: &str, name: &str, depth: &mut usize) -> bool {
-    if opens_same_name_tag(line, name) {
-        *depth += 1;
-    }
-
-    let matched = if let Some(closing_name_len) = scanners::phoenix_block_closing_tag(line) {
-        let closes = &line[2..2 + closing_name_len] == name;
-        if closes {
-            *depth = depth.saturating_sub(1);
+fn expression_end(s: &str, depth: &mut usize) -> Option<usize> {
+    let mut pos = 0;
+    loop {
+        let (end, open) = scanners::phoenix_expression_brace(&s[pos..])?;
+        pos += end;
+        if open {
+            *depth += 1;
+        } else {
+            *depth -= 1;
+            if *depth == 0 {
+                return Some(pos);
+            }
         }
-        closes
-    } else if opens_self_closing_tag(line, name) {
-        true
-    } else if scanners::phoenix_closing_tag_end(line, name).is_some() {
-        *depth = depth.saturating_sub(1);
-        true
-    } else {
-        false
-    };
+    }
+}
 
-    matched && *depth == 0
+impl HeexNode {
+    pub(crate) fn is_directive(&self) -> bool {
+        matches!(
+            self,
+            HeexNode::Directive | HeexNode::Comment | HeexNode::MultilineComment
+        )
+    }
+}
+
+pub(crate) fn opens_block(line: &str, in_paragraph: bool) -> Option<(HeexNode, Scan)> {
+    let (node, scan) = Scan::open(line)?;
+    let opens = node.is_directive()
+        || match scan.clone().feed(line) {
+            None => true,
+            Some(end) => {
+                strings::is_blank_to_line_end(&line[end..])
+                    && !(in_paragraph && node == HeexNode::Expression)
+            }
+        };
+    opens.then_some((node, scan))
 }
 
 type End = Option<NonZeroUsize>;
@@ -105,7 +248,6 @@ struct Ends {
     expression: End,
     tag: End,
     directive: End,
-    comment: End,
     multiline_comment: End,
 }
 
@@ -115,32 +257,20 @@ pub(crate) struct InlineEnds(OnceCell<Marks>);
 impl InlineEnds {
     pub(crate) fn end(&self, input: &str, start: usize) -> Option<usize> {
         let rest = &input[start..];
-        let bytes = rest.as_bytes();
-
-        let end = if bytes.starts_with(b"{") {
-            self.from(input, start + 1).expression
-        } else if bytes.starts_with(b"<%") && bytes.len() >= 4 {
-            match bytes[2] {
-                b'!' if bytes.len() >= 7 => {
-                    if !bytes.starts_with(b"<%!--") {
-                        return None;
-                    }
-                    self.from(input, start + 5).multiline_comment
-                }
-                b'#' => self.from(input, start + 3).comment,
-                _ => self.from(input, start + 2).directive,
-            }
-        } else if let Some(name_len) = scanners::phoenix_opening_tag(rest) {
-            self.from(input, start + 1 + name_len).tag
-        } else {
+        let Some((node, scan)) = Scan::open(rest) else {
             return scanners::phoenix_closing_tag(rest).map(|len| start + len);
         };
-
-        end.map(NonZeroUsize::get)
-    }
-
-    fn from(&self, input: &str, pos: usize) -> Ends {
-        self.0.get_or_init(|| Marks::new(input)).from(pos)
+        let ends = self
+            .0
+            .get_or_init(|| Marks::new(input))
+            .from(start + scan.skip);
+        match node {
+            HeexNode::Directive | HeexNode::Comment => ends.directive,
+            HeexNode::MultilineComment => ends.multiline_comment,
+            HeexNode::Expression => ends.expression,
+            HeexNode::Tag(..) => ends.tag,
+        }
+        .map(NonZeroUsize::get)
     }
 }
 
@@ -152,12 +282,17 @@ struct Marks {
 impl Marks {
     fn new(input: &str) -> Self {
         let bytes = input.as_bytes();
-        let positions: Vec<usize> = heex_inline_mark_matcher().iter(bytes).collect();
+        let positions: Vec<usize> = heex_inline_mark_matcher()
+            .iter(bytes)
+            .filter(|&pos| {
+                !(matches!(bytes[pos], b'{' | b'}') && pos > 0 && bytes[pos - 1] == b'\\')
+            })
+            .collect();
         let mut marks = Marks {
             ends: vec![Ends::default(); positions.len()],
             positions,
         };
-        let mut string_ends: [End; 2] = [None; 2];
+        let mut quote_ends: [End; 2] = [None; 2];
 
         for i in (0..marks.positions.len()).rev() {
             let pos = marks.positions[i];
@@ -177,23 +312,12 @@ impl Marks {
                     expression: NonZeroUsize::new(pos + 1),
                     ..next
                 },
-                byte @ (b'"' | b'\'') => {
-                    let kind = usize::from(byte == b'"');
-                    let closed = after(string_ends[kind]);
-                    let escaped = bytes[..pos]
-                        .iter()
-                        .rev()
-                        .take_while(|&&b| b == b'\\')
-                        .count()
-                        % 2
-                        == 1;
-                    if !escaped {
-                        string_ends[kind] = NonZeroUsize::new(pos + 1);
-                    }
+                quote @ (b'"' | b'\'') => {
+                    let kind = usize::from(quote == b'"');
+                    let closed = after(quote_ends[kind]);
+                    quote_ends[kind] = NonZeroUsize::new(pos + 1);
                     Ends {
-                        expression: closed.expression,
                         tag: closed.tag,
-                        directive: closed.directive,
                         ..next
                     }
                 }
@@ -201,29 +325,15 @@ impl Marks {
                     tag: NonZeroUsize::new(pos + 1),
                     ..next
                 },
-                b'%' => match bytes.get(pos + 1) {
-                    Some(b'>') => Ends {
-                        directive: NonZeroUsize::new(pos + 2),
-                        comment: NonZeroUsize::new(pos + 2),
-                        ..next
-                    },
-                    Some(_) => Ends {
-                        comment: marks.from(pos + 2).comment,
-                        ..next
-                    },
-                    None => next,
-                },
-                b'-' => Ends {
-                    multiline_comment: match (bytes.get(pos + 1), bytes.get(pos + 2)) {
-                        (Some(b'-'), Some(b'%')) if bytes.get(pos + 3) == Some(&b'>') => {
-                            NonZeroUsize::new(pos + 4)
-                        }
-                        (Some(b'-'), Some(b'%')) | (Some(b'-'), None) | (None, _) => None,
-                        (Some(b'-'), Some(_)) => marks.from(pos + 3).multiline_comment,
-                        (Some(_), _) => marks.from(pos + 2).multiline_comment,
-                    },
+                b'%' if bytes.get(pos + 1) == Some(&b'>') => Ends {
+                    directive: NonZeroUsize::new(pos + 2),
                     ..next
                 },
+                b'-' if bytes[pos..].starts_with(b"--%>") => Ends {
+                    multiline_comment: NonZeroUsize::new(pos + 4),
+                    ..next
+                },
+                b'%' | b'-' => next,
                 _ => unreachable!(),
             };
         }

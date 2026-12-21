@@ -25,7 +25,7 @@ use crate::parser::attributes;
 use crate::parser::inlines::cjk::FlankingCheckHelper;
 use crate::parser::options::{Extension, Options, Plugins, WikiLinksMode};
 #[cfg(feature = "phoenix_heex")]
-use crate::parser::phoenix_heex::{HeexNode, NodeHeexBlock, opens_tag_block};
+use crate::parser::phoenix_heex::{self, HeexNode, NodeHeexBlock, Scan};
 #[cfg(feature = "shortcodes")]
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{CODE_INDENT, TAB_STOP, block_ids, is_math_block_fence};
@@ -2137,20 +2137,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let first_line = literal.split(['\r', '\n']).next().unwrap();
         let line_start = self.markup_line_start(node);
         let in_paragraph = matches!(line_start, Some(LineStart::Continuation));
-        let opens_block = if line_start.is_none() {
-            false
-        } else if first_line.starts_with('{') {
-            !(in_paragraph && scanners::phoenix_block_expression_end(first_line))
-        } else if first_line.starts_with("<%") {
-            !(in_paragraph && scanners::phoenix_block_directive_end(first_line))
-        } else {
-            opens_tag_block(first_line).is_some_and(|name_len| {
-                first_line.len() < literal.len()
-                    || !self.heex_tag_stays_inline(node, first_line, &first_line[1..=name_len])
-            })
-        };
-        self.tag_closes_on_line |=
-            line_start.is_some() && !opens_block && opens_tag_block(first_line).is_some();
+        let opens = line_start.and_then(|_| phoenix_heex::opens_block(first_line, in_paragraph));
+        let opens_block = opens.as_ref().is_some_and(|(kind, scan)| {
+            kind.is_directive()
+                || first_line.len() < literal.len()
+                || !self.heex_stays_inline(node, scan.clone(), first_line)
+        });
+        self.tag_closes_on_line |= !opens_block && matches!(opens, Some((HeexNode::Tag(..), _)));
         self.write_inline_markup(node, literal, opens_block)
     }
 
@@ -2164,9 +2157,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     #[cfg(feature = "phoenix_heex")]
-    fn heex_tag_stays_inline(&self, node: Node<'a>, tag: &str, name: &str) -> bool {
-        let mut closed = scanners::phoenix_self_closing_tag_end(tag).is_some()
-            || scanners::phoenix_closing_tag_end(tag, name).is_some();
+    fn heex_stays_inline(&self, node: Node<'a>, mut scan: Scan, first_line: &str) -> bool {
+        let mut closed = scan.feed(first_line).is_some();
         for sibling in node.following_siblings().skip(1) {
             if self.analysis.blanks.is_empty(sibling) {
                 continue;
@@ -2184,9 +2176,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if sibling.descendants().any(ends_line) {
                 return false;
             }
-            if let NodeValue::HeexInline(ref closer) = sibling.data().value {
-                closed = scanners::phoenix_block_closing_tag(closer)
-                    .is_some_and(|name_len| &closer[2..2 + name_len] == name);
+            if let NodeValue::HeexInline(ref literal) = sibling.data().value {
+                closed = scan.feed(literal).is_some();
             }
         }
         false
@@ -2592,8 +2583,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             #[cfg(feature = "phoenix_heex")]
             NodeValue::HeexBlock(ref nhb) => {
                 let first_line = nhb.literal.split(['\r', '\n']).next().unwrap();
-                matches!(nhb.node, HeexNode::Tag(..))
-                    || !nhb.node.ends_block(first_line.trim_start(), &mut 0)
+                phoenix_heex::opens_block(first_line.trim_start_matches([' ', '\t']), true)
+                    .is_some()
             }
             _ => false,
         }
@@ -4280,20 +4271,12 @@ fn stays_open(block: Node<'_>) -> bool {
 
 #[cfg(feature = "phoenix_heex")]
 fn heex_block_closer(nhb: &NodeHeexBlock) -> Option<String> {
-    let mut depth = 0;
-    let closed = nhb.literal.split(['\r', '\n']).any(|line| {
-        nhb.node
-            .ends_block(line.trim_start_matches([' ', '\t']), &mut depth)
-    });
-    if closed {
-        return None;
-    }
-    Some(match nhb.node {
-        HeexNode::Tag(ref name) => vec![format!("</{name}>"); depth].join("\n"),
-        HeexNode::Directive | HeexNode::Comment => "%>".to_string(),
-        HeexNode::MultilineComment => "--%>".to_string(),
-        HeexNode::Expression => "}".to_string(),
-    })
+    let literal = nhb.literal.trim_start_matches([' ', '\t']);
+    let (_, mut scan) = Scan::open(literal)?;
+    let closed = literal
+        .split(['\r', '\n'])
+        .any(|line| scan.feed(line.trim_start_matches([' ', '\t'])).is_some());
+    (!closed).then(|| scan.closer())
 }
 
 fn html_block_open(nhb: &NodeHtmlBlock) -> bool {

@@ -31,9 +31,9 @@ fn comments() {
             "I am more some text!\n",
         ),
         concat!(
-            "<p>I am some text!\n",
+            "<p>I am some text!</p>\n",
             "<%# Look a comment! %>\n",
-            "I am more some text!</p>\n",
+            "<p>I am more some text!</p>\n",
         ),
     );
 }
@@ -44,9 +44,9 @@ fn empty_comments() {
         [extension.phoenix_heex],
         concat!("I am some text!\n", "<%#  %>\n", "I am more some text!\n",),
         concat!(
-            "<p>I am some text!\n",
+            "<p>I am some text!</p>\n",
             "<%#  %>\n",
-            "I am more some text!</p>\n",
+            "<p>I am more some text!</p>\n",
         ),
     );
 }
@@ -1155,11 +1155,11 @@ fn directive_escaped_output() {
 }
 
 #[test]
-fn directive_with_string() {
+fn directive_ends_at_first_closer_in_string() {
     html_opts!(
         [extension.phoenix_heex],
         "Text: <%= \"hello %> world\" %>\n",
-        "<p>Text: <%= \"hello %> world\" %></p>\n",
+        "<p>Text: <%= \"hello %> world&quot; %&gt;</p>\n",
     );
 }
 
@@ -1405,11 +1405,11 @@ fn root_attributes_multiple() {
 // ============================================================================
 
 #[test]
-fn escaped_braces_in_string() {
+fn expression_skips_escaped_braces() {
     html_opts!(
         [extension.phoenix_heex],
-        "Value: {\"\\{escaped}\"}\n",
-        "<p>Value: {\"\\{escaped}\"}</p>\n",
+        "Value: {\"\\{\"} and {\"\\}\"}\n",
+        "<p>Value: {\"\\{\"} and {\"\\}\"}</p>\n",
     );
 }
 
@@ -2359,7 +2359,7 @@ fn paragraph_after_reference_with_unclosed_directive_sourcepos() {
 }
 
 #[test]
-fn inline_expression_inside_unclosed_string_of_unclosed_expression() {
+fn inline_unclosed_expression_leaves_nested_expression() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a { \" { }\n",
@@ -2387,42 +2387,43 @@ fn inline_tag_inside_unclosed_string_of_unclosed_tag() {
 }
 
 #[test]
-fn inline_directive_inside_unclosed_string_of_unclosed_directive() {
+fn inline_directive_ignores_quotes() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <% \" <% %>\n",
         (document (1:1-1:12) [
             (paragraph (1:1-1:12) [
-                (text (1:1-1:7) "a <% \" ")
-                (heex_inline (1:8-1:12) "<% %>")
-            ])
-        ]),
-    );
-}
-
-#[test]
-fn inline_expression_string_ends_after_escaped_backslash() {
-    assert_ast_match!(
-        [extension.phoenix_heex],
-        "a {\"\\\\\"}\n",
-        (document (1:1-1:8) [
-            (paragraph (1:1-1:8) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:8) "{\"\\\\\"}")
+                (heex_inline (1:3-1:12) "<% \" <% %>")
             ])
         ]),
     );
 }
 
 #[test]
-fn inline_expression_string_opens_at_escaped_quote() {
+fn inline_expression_backslash_skips_brace_without_parity() {
     assert_ast_match!(
         [extension.phoenix_heex],
-        "a {\\\"} \"}\n",
+        "a {\\\\} b}\n",
         (document (1:1-1:9) [
             (paragraph (1:1-1:9) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:9) "{\\\"} \"}")
+                (heex_inline (1:3-1:9) "{\\\\} b}")
+            ])
+        ]),
+    );
+}
+
+#[test]
+fn inline_expression_ignores_quotes() {
+    assert_ast_match!(
+        [extension.phoenix_heex],
+        "a {\"} \"}\n",
+        (document (1:1-1:8) [
+            (paragraph (1:1-1:8) [
+                (text (1:1-1:2) "a ")
+                (heex_inline (1:3-1:5) "{\"}")
+                (text (1:6-1:8) " \"}")
             ])
         ]),
     );
@@ -2443,43 +2444,45 @@ fn inline_tag_ignores_closers_in_strings_and_expressions() {
 }
 
 #[test]
-fn inline_directive_ignores_closer_in_string() {
+fn inline_directive_ends_at_first_closer_in_string() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%= \"%>\" %> %>\n",
         (document (1:1-1:16) [
             (paragraph (1:1-1:16) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:13) "<%= \"%>\" %>")
-                (text (1:14-1:16) " %>")
+                (heex_inline (1:3-1:9) "<%= \"%>")
+                (text (1:10-1:16) "\" %> %>")
             ])
         ]),
     );
 }
 
 #[test]
-fn inline_comment_skips_escaped_percent() {
+fn inline_comment_ends_at_first_closer() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%# %%> %>\n",
         (document (1:1-1:12) [
             (paragraph (1:1-1:12) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:12) "<%# %%> %>")
+                (heex_inline (1:3-1:9) "<%# %%>")
+                (text (1:10-1:12) " %>")
             ])
         ]),
     );
 }
 
 #[test]
-fn inline_multiline_comment_skips_triple_hyphen() {
+fn inline_multiline_comment_ends_inside_hyphen_run() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%!-- ---%> --%>\n",
         (document (1:1-1:18) [
             (paragraph (1:1-1:18) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:18) "<%!-- ---%> --%>")
+                (heex_inline (1:3-1:13) "<%!-- ---%>")
+                (text (1:14-1:18) " --%>")
             ])
         ]),
     );
@@ -2514,13 +2517,14 @@ fn inline_short_bang_directive() {
 }
 
 #[test]
-fn inline_bang_directive_requires_comment_opener() {
+fn inline_bang_directive() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%!x --%>\n",
         (document (1:1-1:11) [
             (paragraph (1:1-1:11) [
-                (text (1:1-1:11) "a <%!x --%>")
+                (text (1:1-1:2) "a ")
+                (heex_inline (1:3-1:11) "<%!x --%>")
             ])
         ]),
     );
@@ -2567,4 +2571,177 @@ fn expression_block_in_block_quote() {
         concat!("> {\n", ">   @x\n", "> }\n"),
         concat!("<blockquote>\n", "{\n", "  @x\n", "}\n", "</blockquote>\n"),
     );
+}
+
+#[test]
+fn multi_line_self_closing_tag_ends_block() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!(
+            "<.input\n",
+            "  field={@form[:email]}\n",
+            "/>\n",
+            "*after*\n"
+        ),
+        concat!(
+            "<.input\n",
+            "  field={@form[:email]}\n",
+            "/>\n",
+            "<p><em>after</em></p>\n"
+        ),
+    );
+}
+
+#[test]
+fn quotes_in_comments_and_directives_dont_hide_closer() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!(
+            "<%# it's %>\n",
+            "<%!-- it's --%>\n",
+            "<% # don't %>\n",
+            "after *para*\n"
+        ),
+        concat!(
+            "<%# it's %>\n",
+            "<%!-- it's --%>\n",
+            "<% # don't %>\n",
+            "<p>after <em>para</em></p>\n"
+        ),
+    );
+}
+
+#[test]
+fn expression_block_balances_braces_across_lines() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("{\n", "  %{a: {1, 2}}\n", "}\n", "after\n"),
+        concat!("{\n", "  %{a: {1, 2}}\n", "}\n", "<p>after</p>\n"),
+    );
+}
+
+#[test]
+fn tag_block_counts_same_name_tags_anywhere_on_a_line() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("<.a>\n", "x <.a>\n", "</.a>\n", "</.a>\n", "after\n"),
+        concat!("<.a>\n", "x <.a>\n", "</.a>\n", "</.a>\n", "<p>after</p>\n"),
+    );
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("<.a>\n", "<.a>\n", "</.a></.a>\n", "after\n"),
+        concat!("<.a>\n", "<.a>\n", "</.a></.a>\n", "<p>after</p>\n"),
+    );
+}
+
+#[test]
+fn tag_block_ignores_closers_in_attributes() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("<.a title=\"/>\n", "\" x={\n", "1 > 2} />\n", "after\n"),
+        concat!(
+            "<.a title=\"/>\n",
+            "\" x={\n",
+            "1 > 2} />\n",
+            "<p>after</p>\n"
+        ),
+    );
+}
+
+#[test]
+fn expression_line_with_text_after_is_paragraph() {
+    html_opts!(
+        [extension.phoenix_heex],
+        "{@count} *items*\n",
+        "<p>{@count} <em>items</em></p>\n",
+    );
+}
+
+#[test]
+fn closed_expression_doesnt_interrupt_paragraph() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("a\n", "{@x}\n"),
+        concat!("<p>a\n", "{@x}</p>\n"),
+    );
+}
+
+#[test]
+fn directive_line_interrupts_paragraph() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("<%= if @x do %>\n", "Hi\n", "<% end %>\n"),
+        concat!("<%= if @x do %>\n", "<p>Hi</p>\n", "<% end %>\n"),
+    );
+}
+
+fn agreement_cases(f: &mut dyn FnMut(&str)) {
+    let openers = ["{", "<%", "<%#", "<%!--", "<.a", "<A"];
+    let alphabet = [
+        '{', '}', '"', '\'', '>', '%', '-', '\\', '\n', '/', '<', 'a', ' ',
+    ];
+    let mut body = String::new();
+    fn all(body: &mut String, alphabet: &[char], depth: usize, f: &mut dyn FnMut(&str)) {
+        f(body);
+        if depth == 0 {
+            return;
+        }
+        for &c in alphabet {
+            body.push(c);
+            all(body, alphabet, depth - 1, f);
+            body.pop();
+        }
+    }
+    for opener in openers {
+        all(&mut body, &alphabet, 4, &mut |body| {
+            f(&format!("{opener}{body}"))
+        });
+    }
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let mut next = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % n as u64) as usize
+    };
+    for _ in 0..20_000 {
+        let mut s = String::from(openers[next(openers.len())]);
+        for _ in 0..next(16) {
+            s.push(alphabet[next(alphabet.len())]);
+        }
+        f(&s);
+    }
+}
+
+#[test]
+fn block_and_inline_ends_agree() {
+    use crate::parser::phoenix_heex::{HeexNode, InlineEnds, Scan, Tag};
+
+    agreement_cases(&mut |s| {
+        let (node, mut scan) = Scan::open(s).unwrap();
+        let inline = InlineEnds::default().end(s, 0);
+        let mut offset = 0;
+        let mut block = None;
+        if let HeexNode::Tag(ref name) = node {
+            let mut tag = Tag::Attributes;
+            let mut skip = 1 + name.len();
+            for line in s.split_inclusive('\n') {
+                if let Some((end, _)) = tag.feed(&line[skip..]) {
+                    block = Some(offset + skip + end);
+                    break;
+                }
+                skip = 0;
+                offset += line.len();
+            }
+        } else {
+            for line in s.split_inclusive('\n') {
+                if let Some(end) = scan.feed(line) {
+                    block = Some(offset + end);
+                    break;
+                }
+                offset += line.len();
+            }
+        }
+        std::assert_eq!(block, inline, "{s:?}");
+    });
 }

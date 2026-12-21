@@ -36,11 +36,12 @@ where
         fragments: &[Fragment<'_>],
         suppress_grid_tables: bool,
     ) -> Node<'a> {
-        let child = self.fragment_parser(container, fragments, suppress_grid_tables);
+        #[cfg_attr(not(feature = "phoenix_heex"), allow(unused_mut))]
+        let mut child = self.fragment_parser(container, fragments, suppress_grid_tables);
         let current = child.current;
         #[cfg(feature = "phoenix_heex")]
         {
-            self.heex_block_depth = child.heex_block_depth;
+            self.heex_scan = child.heex_scan.take();
         }
         self.reclaim(child, fragments);
         remap(container, fragments);

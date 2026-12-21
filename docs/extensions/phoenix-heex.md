@@ -26,9 +26,9 @@ I am some text!
 <%# Look a comment! %>
 I am more some text!
 .
-<p>I am some text!
+<p>I am some text!</p>
 <%# Look a comment! %>
-I am more some text!</p>
+<p>I am more some text!</p>
 ````````````````````````````````
 
 ```````````````````````````````` example -e phoenix-heex
