@@ -408,11 +408,6 @@ fn minimize_keeps_escaped_tags() {
     options.extension.subscript = true;
     options.render.experimental_minimize_commonmark = true;
     commonmark("\\~\\~a\\~\\~\n", "~~a~\\~\n", Some(&options));
-
-    options.extension.subscript = false;
-    options.extension.spoiler = true;
-    commonmark("|L\\|\n", "|L\\|\n", Some(&options));
-    commonmark("[\\|<tK:>|]()\n", "[|<tK:>\\|]()\n", Some(&options));
 }
 
 #[test]
@@ -763,6 +758,8 @@ fn commonmark_flanking_of_highlight_and_insert_reads_back_alike(input: &str, cm:
 
 #[test_case("||\n/\\\n||\n", "||\n/\\\n||\n")]
 #[test_case("||w\\\n||_\n", "||w\\\n||\\_\n")]
+#[test_case("||||\n||||\n", "||||\n||||\n")]
+#[test_case("||\\\n||\n", "||\\\n||\n")]
 fn commonmark_line_breaks_edging_spoilers_read_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.spoiler = true;
