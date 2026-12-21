@@ -893,7 +893,7 @@ mod tests {
         let options = options();
         let arena = Arena::new();
         assert_eq!(
-            reading(&arena, "[[]<X]:.\n>]()", "c").strict_html(&options),
+            reading(&arena, "[[]<X]: \n>]()", "c").strict_html(&options),
             None
         );
     }
