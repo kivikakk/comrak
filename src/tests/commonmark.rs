@@ -763,6 +763,8 @@ fn commonmark_flanking_of_highlight_and_insert_reads_back_alike(input: &str, cm:
 
 #[test_case("||\n/\\\n||\n", "||\n/\\\n||\n")]
 #[test_case("||w\\\n||_\n", "||w\\\n||\\_\n")]
+#[test_case("||||\n||||\n", "||||\n||||\n")]
+#[test_case("||\\\n||\n", "||\\\n||\n")]
 fn commonmark_line_breaks_edging_spoilers_read_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.spoiler = true;

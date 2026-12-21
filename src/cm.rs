@@ -4488,7 +4488,9 @@ impl<'a> Blanks<'a> {
             let breaks = node
                 .children()
                 .try_fold(false, |breaks, child| Some(blanks.breaks(child)? || breaks));
-            if let Some(breaks) = breaks {
+            if let Some(breaks) = breaks
+                && !(breaks && node_matches!(node, NodeValue::SpoileredText))
+            {
                 blanks.containers.insert(ptr::from_ref(node), breaks);
             }
         }
@@ -4539,6 +4541,9 @@ impl<'a> Blanks<'a> {
     }
 
     fn writes_nothing(&self, node: Node<'a>) -> bool {
+        if node_matches!(node, NodeValue::SpoileredText) {
+            return self.is_empty(node);
+        }
         node.children().all(|child| self.breaks(child).is_some())
     }
 
