@@ -662,10 +662,14 @@ pub struct Extension<'c> {
     #[cfg_attr(feature = "bon", builder(default))]
     pub cjk_friendly_emphasis: bool,
 
-    /// Enables block scoped subscript that acts similar to a header.
+    /// Enables subtext, a line of small print beginning with `-#` and a space.
+    ///
+    /// Like an ATX heading, a subtext is a single line, and can interrupt a
+    /// paragraph.  HTML output wraps its content in `<sub>` inside `<p>`.
     ///
     /// ```md
-    /// -# subtext
+    /// The 9:15 service is cancelled.
+    /// -# Updated at 8:40 am.
     /// ```
     ///
     /// ```rust
@@ -673,8 +677,8 @@ pub struct Extension<'c> {
     /// let mut options = Options::default();
     /// options.extension.subtext = true;
     ///
-    /// assert_eq!(markdown_to_html("-# subtext", &options),
-    ///           "<p><sub>subtext</sub></p>\n");
+    /// assert_eq!(markdown_to_html("The 9:15 service is cancelled.\n-# Updated at 8:40 am.\n", &options),
+    ///            "<p>The 9:15 service is cancelled.</p>\n<p><sub>Updated at 8:40 am.</sub></p>\n");
     /// ```
     #[cfg_attr(feature = "bon", builder(default))]
     pub subtext: bool,

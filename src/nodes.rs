@@ -331,8 +331,8 @@ pub enum NodeValue {
     /// Never has inlines directly.
     CalloutTitle,
 
-    /// **Block**. Block scoped subscript that acts similar to a header.
-    /// Enabled with `subtext` option.
+    /// **Block**. A line of subtext, beginning with `-#`.  Contains
+    /// **inlines**.  Enabled with `subtext` option.
     Subtext,
 
     /// **Block**. A container directive block which can be used for custom extensions.
