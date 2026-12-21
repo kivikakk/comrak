@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use comrak::adapters::{SyntaxHighlightMeta, SyntaxHighlighterAdapter};
 use comrak::cli::OptionArgs;
 use comrak::nodes::{NodeHtmlBlock, NodeValue};
@@ -50,6 +50,25 @@ pub struct Example {
     pub input: String,
     pub expected: String,
     expected_lines: Range<usize>,
+}
+
+#[derive(Parser)]
+struct ExampleArgs {
+    #[arg(short = 't', long = "to", value_enum, default_value_t = Format::Html)]
+    format: Format,
+
+    #[command(flatten)]
+    options: OptionArgs,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Format {
+    Html,
+
+    Xml,
+
+    #[value(name = "commonmark")]
+    CommonMark,
 }
 
 pub fn page_options() -> Options<'static> {
@@ -396,19 +415,28 @@ impl Example {
         format!("example-{}", self.number)
     }
 
-    pub fn options(&self) -> Result<Options<'static>, String> {
+    fn args(&self) -> Result<ExampleArgs, String> {
         let args = shell_words::split(&self.flags).map_err(|e| e.to_string())?;
-        let option_args = OptionArgs::try_parse_from(std::iter::once("comrak".into()).chain(args))
-            .map_err(|e| e.to_string())?;
-        Ok(option_args.to_options())
+        ExampleArgs::try_parse_from(std::iter::once("comrak".into()).chain(args))
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn options(&self) -> Result<Options<'static>, String> {
+        Ok(self.args()?.options.to_options())
     }
 
     pub fn render(&self) -> Result<String, String> {
-        let mut html = markdown_to_html_with_plugins(&self.input, &self.options()?, &plugins());
-        if !html.is_empty() && !html.ends_with('\n') {
-            html.push('\n');
+        let mut out = match self.args()?.format {
+            Format::Html => {
+                markdown_to_html_with_plugins(&self.input, &self.options()?, &plugins())
+            }
+            Format::Xml => self.formatted(format_xml),
+            Format::CommonMark => self.formatted(format_commonmark),
+        };
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
         }
-        Ok(html)
+        Ok(out)
     }
 
     fn formatted(&self, formatter: Formatter) -> String {
@@ -420,7 +448,7 @@ impl Example {
         out
     }
 
-    fn html(&self) -> String {
+    fn views(&self, invocation: &mut String) -> (String, String) {
         let views = [
             (
                 "rendered",
@@ -458,12 +486,6 @@ impl Example {
             ),
         ];
 
-        let mut invocation = String::from("$ comrak");
-        if !self.flags.is_empty() {
-            invocation.push(' ');
-            invocation.push_str(&self.flags);
-        }
-        let mut invocation = escape(&invocation);
         let mut tabs = String::new();
         let mut panes = String::new();
         for (i, (view, flag, body)) in views.iter().enumerate() {
@@ -482,13 +504,38 @@ impl Example {
             ));
         }
 
+        (
+            format!(r#"<div class="example-tabs" hidden>{tabs}</div>"#),
+            panes,
+        )
+    }
+
+    fn html(&self) -> String {
+        let mut invocation = String::from("$ comrak");
+        if !self.flags.is_empty() {
+            invocation.push(' ');
+            invocation.push_str(&self.flags);
+        }
+        let mut invocation = escape(&invocation);
+        let (tabs, panes) = match self.args().unwrap().format {
+            Format::Html => self.views(&mut invocation),
+            Format::Xml => (
+                String::new(),
+                pre(&highlight("xml", &visible_tabs(&self.expected))),
+            ),
+            Format::CommonMark => (
+                String::new(),
+                pre(&highlight("markdown", &visible_tabs(&self.expected))),
+            ),
+        };
+
         format!(
             r##"
             <div class="example" id="{id}">
                 <div class="example-header">
                     <a class="example-number" href="#{id}">Example {number}</a>
                     <pre class="example-invocation"><code>{invocation}</code></pre>
-                    <div class="example-tabs" hidden>{tabs}</div>
+                    {tabs}
                 </div>
 
                 <div class="example-panes">
