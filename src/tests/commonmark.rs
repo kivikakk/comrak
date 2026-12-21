@@ -387,6 +387,30 @@ fn dont_create_autolinks() {
 }
 
 #[test]
+fn minimize_keeps_escaped_char_spans() {
+    let input = "\\*a \\<b\\> \\\\ c\\_d\n";
+
+    let mut options = Options::default();
+    options.render.experimental_minimize_commonmark = true;
+    commonmark(input, "*a <b\\> \\ c_d\n", Some(&options));
+
+    options.render.escaped_char_spans = true;
+    commonmark(input, input, Some(&options));
+
+    options.render.escaped_char_spans = false;
+    options.parse.escaped_char_spans = true;
+    commonmark(input, input, Some(&options));
+}
+
+#[test]
+fn minimize_keeps_escaped_tags() {
+    let mut options = Options::default();
+    options.extension.subscript = true;
+    options.render.experimental_minimize_commonmark = true;
+    commonmark("\\~\\~a\\~\\~\n", "~~a~\\~\n", Some(&options));
+}
+
+#[test]
 fn dont_wrap_table_cell() {
     let input = r#"| option | description |
 | --- | --- |
