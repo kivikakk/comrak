@@ -1544,7 +1544,10 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                             && (c.can_open || o.can_close)
                             && ((o.length + c.length) % 3 == 0)
                             && !(o.length % 3 == 0 && c.length % 3 == 0);
-                        if !odd_match {
+                        let lone_pipe = c.delim_byte == b'|'
+                            && (o.inl.data().value.text().unwrap().len() < 2
+                                || c.inl.data().value.text().unwrap().len() < 2);
+                        if !odd_match && !lone_pipe {
                             opener_found = true;
                             break;
                         }
@@ -1735,11 +1738,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             } else if opener_byte == b'+' {
                 NodeValue::Insert
             } else if self.options.extension.spoiler && opener_byte == b'|' {
-                if use_delims == 2 {
-                    NodeValue::SpoileredText
-                } else {
-                    NodeValue::EscapedTag("|")
-                }
+                NodeValue::SpoileredText
             } else if self.options.extension.underline && opener_byte == b'_' && use_delims == 2 {
                 NodeValue::Underline
             } else if use_delims == 1 {
@@ -2363,8 +2362,8 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
                 || after_char.is_whitespace()
                 || after_char.is_cmark_punctuation());
 
-        if b == b'|' && numdelims >= 2 {
-            (numdelims, true, true)
+        if b == b'|' {
+            (numdelims, numdelims >= 2, numdelims >= 2)
         } else if b == b'_' {
             (
                 numdelims,

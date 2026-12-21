@@ -514,12 +514,10 @@ const SPOILERED_TEXT: TestCase = (
 after"#,
 );
 
-// NOTE: I've adjusted this from its original asserted sourcepos (2:1-2:8) while
-// fixing emphasis sourcepos. I am not even sure what it is, really.
 const ESCAPED_TAG: TestCase = (
-    &[sourcepos!((2:2-2:8))],
+    &[sourcepos!((2:1-2:9))],
     r#"before
-||hello|
+~~hello~~
 after"#,
 );
 
@@ -697,6 +695,7 @@ fn sourcepos() {
         case_options.extension.ofm_block_ids = matches!(kind, NodeValueDiscriminants::BlockId);
         case_options.extension.math_dollars_block =
             matches!(kind, NodeValueDiscriminants::MathBlock);
+        case_options.extension.strikethrough = !matches!(kind, NodeValueDiscriminants::EscapedTag);
 
         let arena = Arena::new();
         let root = parse_document(&arena, text, &case_options);

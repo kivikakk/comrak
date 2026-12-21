@@ -310,7 +310,9 @@ pub enum NodeValue {
     /// **Inline**.  Spoilered text.  Enabled with `spoiler` option.
     SpoileredText,
 
-    /// **Inline**. Text surrounded by escaped markup. Enabled with `spoiler` option.
+    /// **Inline**. Text surrounded by escaped markup. Produced when `subscript`
+    /// is enabled without `strikethrough`, for text wrapped by two tildes on
+    /// each side.
     /// The `&'static str` is the tag to be escaped.
     EscapedTag(
         #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_escaped_tag"))]
@@ -1787,8 +1789,8 @@ impl<'a> arena_tree::Node<'a, RefCell<Ast>> {
             | NodeValue::Subscript
             | NodeValue::Subtext
             // XXX: this is quite a hack: the EscapedTag _contains_ whatever was
-            // possibly going to fall into the spoiler. This should be fixed in
-            // inlines.
+            // possibly going to fall into the strikethrough. This should be
+            // fixed in inlines.
             | NodeValue::EscapedTag(_)
             => !child.block(),
             NodeValue::Table(..) => matches!(*child, NodeValue::TableRow(..)),
