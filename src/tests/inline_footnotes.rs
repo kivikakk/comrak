@@ -108,32 +108,80 @@ fn mixed_inline_and_regular_footnotes() {
 }
 
 #[test]
-fn empty_inline_footnote_not_parsed() {
+fn empty_inline_footnote() {
     html_opts!(
         [extension.footnotes, extension.inline_footnotes],
-        "Text^[] should not parse.\n",
-        "<p>Text^[] should not parse.</p>\n",
+        "Text^[] parses.\n",
+        &format!(
+            "{}{}",
+            "<p>Text<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup> parses.</p>\n",
+            concat!(
+                "<section class=\"footnotes\" data-footnotes>\n",
+                "<ol>\n",
+                "<li id=\"fn-__inline_1\">\n",
+                "<a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a>\n",
+                "</li>\n",
+                "</ol>\n",
+                "</section>\n",
+            )
+        ),
     );
 }
 
 #[test]
-fn whitespace_only_inline_footnote_not_parsed() {
+fn whitespace_only_inline_footnote_has_no_paragraph() {
     html_opts!(
         [extension.footnotes, extension.inline_footnotes],
         "Text^[\t\r]more.\n",
-        "<p>Text^[\n]more.</p>\n",
+        &format!(
+            "{}{}",
+            "<p>Text<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup>more.</p>\n",
+            concat!(
+                "<section class=\"footnotes\" data-footnotes>\n",
+                "<ol>\n",
+                "<li id=\"fn-__inline_1\">\n",
+                "<a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a>\n",
+                "</li>\n",
+                "</ol>\n",
+                "</section>\n",
+            )
+        ),
     );
 
     html_opts!(
         [extension.footnotes, extension.inline_footnotes],
         "Text^[   ]more.\n",
-        "<p>Text^[   ]more.</p>\n",
+        &format!(
+            "{}{}",
+            "<p>Text<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup>more.</p>\n",
+            concat!(
+                "<section class=\"footnotes\" data-footnotes>\n",
+                "<ol>\n",
+                "<li id=\"fn-__inline_1\">\n",
+                "<a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a>\n",
+                "</li>\n",
+                "</ol>\n",
+                "</section>\n",
+            )
+        ),
     );
 
     html_opts!(
         [extension.footnotes, extension.inline_footnotes],
         "Text^[\t\n]more.\n",
-        "<p>Text^[\n]more.</p>\n",
+        &format!(
+            "{}{}",
+            "<p>Text<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup>more.</p>\n",
+            concat!(
+                "<section class=\"footnotes\" data-footnotes>\n",
+                "<ol>\n",
+                "<li id=\"fn-__inline_1\">\n",
+                "<a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a>\n",
+                "</li>\n",
+                "</ol>\n",
+                "</section>\n",
+            )
+        ),
     );
 }
 
@@ -687,9 +735,8 @@ fn inline_footnote_sourcepos_closing_bracket_on_its_own_line() {
                 (text (2:2-2:3) " b")
             ])
             (footnote_definition (1:1-2:1) [
-                (paragraph (1:3-1:4) [
+                (paragraph (1:3-1:3) [
                     (text (1:3-1:3) "a")
-                    (softbreak (1:4-1:4))
                 ])
             ])
         ])
@@ -705,9 +752,8 @@ fn inline_footnote_sourcepos_closing_bracket_on_its_own_line() {
                 (text (2:2-2:3) " b")
             ])
             (footnote_definition (1:1-2:1) [
-                (paragraph (1:3-1:5) [
+                (paragraph (1:3-1:3) [
                     (text (1:3-1:3) "a")
-                    (softbreak (1:4-1:5))
                 ])
             ])
         ])
@@ -726,7 +772,6 @@ fn inline_footnote_sourcepos_leading_break() {
             ])
             (footnote_definition (1:1-2:2) [
                 (paragraph (1:3-2:1) [
-                    (softbreak (1:4-1:4))
                     (text (2:1-2:1) "a")
                 ])
             ])
@@ -872,5 +917,26 @@ fn inline_footnotes_nest_without_limit() {
             .filter(|node| node_matches!(node, NodeValue::FootnoteDefinition(..)))
             .count(),
         100
+    );
+}
+
+#[test]
+fn inline_footnote_content_trimmed_like_a_paragraph() {
+    html_opts!(
+        [extension.footnotes, extension.inline_footnotes],
+        "a^[ b\\\n] c^[\n *d* ] e\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup> c<sup class=\"footnote-ref\"><a href=\"#fn-__inline_2\" id=\"fnref-__inline_2\" data-footnote-ref>2</a></sup> e</p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p>b <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "<li id=\"fn-__inline_2\">\n",
+            "<p><em>d</em> <a href=\"#fnref-__inline_2\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"2\" aria-label=\"Back to reference 2\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
     );
 }

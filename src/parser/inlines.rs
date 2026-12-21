@@ -1958,18 +1958,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         self.dead_link_openers = last.dead_link_openers;
 
         let contents: Vec<_> = last.inl_text.following_siblings().skip(1).collect();
-        let blank = contents.iter().all(|node| match node.data().value {
-            NodeValue::Text(ref text) => text.trim().is_empty(),
-            NodeValue::SoftBreak | NodeValue::LineBreak => true,
-            _ => false,
-        });
-        if blank {
-            return Some(self.make_inline(
-                NodeValue::Text("]".into()),
-                initial_pos - 1,
-                initial_pos - 1,
-            ));
-        }
 
         let reference = self.make_inline(
             NodeValue::FootnoteReference(Box::new(NodeFootnoteReference {
@@ -2006,8 +1994,14 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         last.inl_text.detach();
         self.process_emphasis(last.position);
 
-        let end = paragraph.last_child().unwrap().data().sourcepos.end;
-        paragraph.data_mut().sourcepos = (start.column_add(2), end).into();
+        trim_inline_footnote(paragraph);
+        match paragraph.last_child() {
+            Some(last) => {
+                let end = last.data().sourcepos.end;
+                paragraph.data_mut().sourcepos = (start.column_add(2), end).into();
+            }
+            None => paragraph.detach(),
+        }
         self.footnote_defs.add_inline(order, reference, definition);
 
         None
@@ -2444,6 +2438,43 @@ impl RefMap {
             Some(&entry.reference)
         }
     }
+}
+
+fn trim_inline_footnote(paragraph: Node<'_>) {
+    while let Some(first) = paragraph.first_child() {
+        if !trim_inline_footnote_edge(first, |text| text.trim_start_matches([' ', '\t'])) {
+            break;
+        }
+    }
+    while let Some(last) = paragraph.last_child() {
+        if !trim_inline_footnote_edge(last, |text| text.trim_end_matches([' ', '\t'])) {
+            break;
+        }
+    }
+}
+
+fn trim_inline_footnote_edge(node: Node<'_>, trim: fn(&str) -> &str) -> bool {
+    let mut ast = node.data_mut();
+    match ast.value {
+        NodeValue::SoftBreak | NodeValue::LineBreak => (),
+        NodeValue::Text(ref mut text) => {
+            let trimmed = trim(text);
+            if !trimmed.is_empty() {
+                if trimmed.len() < text.len() {
+                    let start = trimmed.as_ptr() as usize - text.as_ptr() as usize;
+                    let end = text.len() - start - trimmed.len();
+                    *text = trimmed.to_string().into();
+                    ast.sourcepos.start.column += start;
+                    ast.sourcepos.end.column -= end;
+                }
+                return false;
+            }
+        }
+        _ => return false,
+    }
+    drop(ast);
+    node.detach();
+    true
 }
 
 fn read_char(c: char) -> char {

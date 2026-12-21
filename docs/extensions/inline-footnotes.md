@@ -116,5 +116,12 @@ Escaped: \^[not a note]. Real: ^[yes].
 ```````````````````````````````` example -e footnotes -e inline-footnotes
 Text^[] should not parse.
 .
-<p>Text^[] should not parse.</p>
+<p>Text<sup class="footnote-ref"><a href="#fn-__inline_1" id="fnref-__inline_1" data-footnote-ref>1</a></sup> should not parse.</p>
+<section class="footnotes" data-footnotes>
+<ol>
+<li id="fn-__inline_1">
+<a href="#fnref-__inline_1" class="footnote-backref" data-footnote-backref data-footnote-backref-idx="1" aria-label="Back to reference 1">↩</a>
+</li>
+</ol>
+</section>
 ````````````````````````````````
