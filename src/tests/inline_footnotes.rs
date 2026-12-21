@@ -858,3 +858,19 @@ fn link_in_inline_footnote_keeps_outer_link() {
         ),
     );
 }
+
+#[test]
+fn inline_footnotes_nest_without_limit() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.inline_footnotes = true;
+    let input = format!("{}a{}\n", "^[".repeat(100), "]".repeat(100));
+    let root = parse_document(&arena, &input, &options);
+    pretty_assertions::assert_eq!(
+        root.children()
+            .filter(|node| node_matches!(node, NodeValue::FootnoteDefinition(..)))
+            .count(),
+        100
+    );
+}

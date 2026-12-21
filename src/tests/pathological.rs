@@ -259,24 +259,26 @@ fn pathological_recursion() {
 fn pathological_recursion_inline_footnotes() {
     let n = 5_000;
     let input = format!("{}{}", "^[a ".repeat(n), " b]".repeat(n));
-    let exp = format!(
-        "{}{}{}{}",
-        concat!(
-            "<p><sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup></p>\n",
-            "<section class=\"footnotes\" data-footnotes>\n<ol>\n",
-            "<li id=\"fn-__inline_1\">\n<p>a <sup class=\"footnote-ref\"><a href=\"#fn-__inline_2\" id=\"fnref-__inline_2\" data-footnote-ref>2</a></sup> b <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n</li>\n",
-            "<li id=\"fn-__inline_2\">\n<p>a <sup class=\"footnote-ref\"><a href=\"#fn-__inline_3\" id=\"fnref-__inline_3\" data-footnote-ref>3</a></sup> b <a href=\"#fnref-__inline_2\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"2\" aria-label=\"Back to reference 2\">↩</a></p>\n</li>\n",
-            "<li id=\"fn-__inline_3\">\n<p>a <sup class=\"footnote-ref\"><a href=\"#fn-__inline_4\" id=\"fnref-__inline_4\" data-footnote-ref>4</a></sup> b <a href=\"#fnref-__inline_3\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"3\" aria-label=\"Back to reference 3\">↩</a></p>\n</li>\n",
-            "<li id=\"fn-__inline_4\">\n<p>a <sup class=\"footnote-ref\"><a href=\"#fn-__inline_5\" id=\"fnref-__inline_5\" data-footnote-ref>5</a></sup> b <a href=\"#fnref-__inline_4\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"4\" aria-label=\"Back to reference 4\">↩</a></p>\n</li>\n",
-            "<li id=\"fn-__inline_5\">\n<p>a ",
-        ),
-        "^[a ".repeat(4995),
-        " b]".repeat(4995),
-        concat!(
-            " b <a href=\"#fnref-__inline_5\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"5\" aria-label=\"Back to reference 5\">↩</a></p>\n</li>\n",
-            "</ol>\n</section>\n"
+    let reference = |i: usize| {
+        format!(
+            "<sup class=\"footnote-ref\"><a href=\"#fn-__inline_{i}\" id=\"fnref-__inline_{i}\" data-footnote-ref>{i}</a></sup>"
         )
+    };
+    let mut exp = format!(
+        "<p>{}</p>\n<section class=\"footnotes\" data-footnotes>\n<ol>\n",
+        reference(1)
     );
+    for i in 1..=n {
+        let inner = if i < n {
+            reference(i + 1)
+        } else {
+            String::new()
+        };
+        exp.push_str(&format!(
+            "<li id=\"fn-__inline_{i}\">\n<p>a {inner} b <a href=\"#fnref-__inline_{i}\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"{i}\" aria-label=\"Back to reference {i}\">↩</a></p>\n</li>\n"
+        ));
+    }
+    exp.push_str("</ol>\n</section>\n");
 
     html_opts!(
         [extension.footnotes, extension.inline_footnotes],

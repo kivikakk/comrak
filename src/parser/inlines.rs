@@ -37,7 +37,6 @@ use crate::strings::{self, Case, count_newlines, is_blank_to_line_end};
 const MAXBACKTICKS: usize = 80;
 const MAX_LINK_LABEL_LENGTH: usize = 1000;
 const MAX_MATH_DOLLARS: usize = 2;
-const MAX_INLINE_FOOTNOTE_DEPTH: usize = 5;
 
 pub(crate) struct ByteTables {
     pub(crate) special: MemchrN,
@@ -124,7 +123,6 @@ pub struct Subject<'a: 'd, 'r, 'o, 'd, 'c, 'p> {
     pub backticks: [usize; MAXBACKTICKS + 1],
     pub scanned_for_backticks: bool,
     dead_link_openers: usize,
-    open_inline_footnotes: usize,
     pub(crate) relaxed_autolink_dead_zone_end: usize,
     pub(crate) autolink_extent: Range<usize>,
     unclosed_latex_math: [Unclosed; 2],
@@ -179,7 +177,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             backticks: [0; MAXBACKTICKS + 1],
             scanned_for_backticks: false,
             dead_link_openers: 0,
-            open_inline_footnotes: 0,
             relaxed_autolink_dead_zone_end: 0,
             autolink_extent: 0..0,
             unclosed_latex_math: [Unclosed::default(); 2],
@@ -388,7 +385,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             b'^' => {
                 if self.options.extension.footnotes
                     && self.options.extension.inline_footnotes
-                    && self.open_inline_footnotes < MAX_INLINE_FOOTNOTE_DEPTH
                     && self.peek_byte_n(1) == Some(b'[')
                 {
                     self.scanner.pos += 2;
@@ -1688,9 +1684,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         if let Some(last) = self.brackets.last_mut() {
             last.bracket_after = true;
         }
-        if let BracketKind::InlineFootnote(_) = kind {
-            self.open_inline_footnotes += 1;
-        }
         self.brackets.push(Bracket {
             inl_text,
             position: self.scanner.pos,
@@ -1702,9 +1695,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
 
     fn pop_bracket(&mut self) -> Bracket<'a> {
         let bracket = self.brackets.pop().unwrap();
-        if let BracketKind::InlineFootnote(_) = bracket.kind {
-            self.open_inline_footnotes -= 1;
-        }
         self.dead_link_openers = self.dead_link_openers.min(self.brackets.len());
         bracket
     }
@@ -2026,7 +2016,6 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
     pub fn clear_brackets(&mut self) {
         self.brackets.clear();
         self.dead_link_openers = 0;
-        self.open_inline_footnotes = 0;
     }
 
     ////////////////////
