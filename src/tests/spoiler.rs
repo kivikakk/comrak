@@ -127,3 +127,35 @@ fn escaped_tag_renders_as_its_literal_text_would(tagged: &str, literal: &str) {
 fn single_pipes_are_text(input: &str, expected: &str) {
     html_opts!([extension.spoiler], input, expected);
 }
+
+#[test]
+fn spoiler_at_table_row_start() {
+    html_opts!(
+        [extension.table, extension.spoiler],
+        "||a|| | b\n--- | ---\n|| c | d |\n||| e | f |\n|||g|| | h |\n",
+        concat!(
+            "<table>\n",
+            "<thead>\n",
+            "<tr>\n",
+            "<th><span class=\"spoiler\">a</span></th>\n",
+            "<th>b</th>\n",
+            "</tr>\n",
+            "</thead>\n",
+            "<tbody>\n",
+            "<tr>\n",
+            "<td>|| c</td>\n",
+            "<td>d</td>\n",
+            "</tr>\n",
+            "<tr>\n",
+            "<td>|| e</td>\n",
+            "<td>f</td>\n",
+            "</tr>\n",
+            "<tr>\n",
+            "<td><span class=\"spoiler\">g</span></td>\n",
+            "<td>h</td>\n",
+            "</tr>\n",
+            "</tbody>\n",
+            "</table>\n"
+        ),
+    );
+}

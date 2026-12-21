@@ -260,7 +260,7 @@ fn row(string: &str, spoiler: bool) -> Option<Row<'_>> {
     let len = string.len();
     let mut cells: Vec<Cell> = vec![];
 
-    let mut offset = scanners::table_cell_end(string).unwrap_or(0);
+    let mut offset = leading_pipe(string, spoiler);
 
     let mut paragraph_offset = 0;
     let mut row_start = 0;
@@ -312,7 +312,7 @@ fn row(string: &str, spoiler: bool) -> Option<Row<'_>> {
                     .count();
             offset = row_start;
             cells.clear();
-            offset += scanners::table_cell_end(&string[offset..]).unwrap_or(0);
+            offset += leading_pipe(&string[offset..], spoiler);
         }
     }
 
@@ -325,6 +325,13 @@ fn row(string: &str, spoiler: bool) -> Option<Row<'_>> {
             cells,
         })
     }
+}
+
+fn leading_pipe(string: &str, spoiler: bool) -> usize {
+    if spoiler && string.bytes().take_while(|&b| b == b'|').count() % 2 == 0 {
+        return 0;
+    }
+    scanners::table_cell_end(string).unwrap_or(0)
 }
 
 fn rtrim_space_or_tab(cell: &mut Cow<'_, str>) {
