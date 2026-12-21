@@ -2532,11 +2532,17 @@ impl<'a> FootnoteDefs<'a> {
     pub fn take(&mut self) -> Vec<Node<'a>> {
         let mut inline = mem::take(&mut self.inline);
         inline.sort_unstable_by_key(|note| note.order);
+        let mut next = 0;
         inline
             .into_iter()
-            .enumerate()
-            .map(|(i, note)| {
-                let name = format!("__inline_{}", i + 1);
+            .map(|note| {
+                let name = loop {
+                    next += 1;
+                    let name = format!("__inline_{next}");
+                    if !self.is_defined(&name) {
+                        break name;
+                    }
+                };
                 if let NodeValue::FootnoteReference(ref mut nfr) = note.reference.data_mut().value {
                     nfr.name = name.clone();
                 }

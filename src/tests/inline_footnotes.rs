@@ -940,3 +940,27 @@ fn inline_footnote_content_trimmed_like_a_paragraph() {
         ),
     );
 }
+
+#[test]
+fn inline_footnote_names_skip_defined_labels() {
+    html_opts!(
+        [extension.footnotes, extension.inline_footnotes],
+        "a^[x] b[^__INLINE_1] c^[y]\n\n[^__inline_1]: explicit\n[^__inline_3]: three\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_2\" id=\"fnref-__inline_2\" data-footnote-ref>1</a></sup> b<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>2</a></sup> c<sup class=\"footnote-ref\"><a href=\"#fn-__inline_4\" id=\"fnref-__inline_4\" data-footnote-ref>3</a></sup></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_2\">\n",
+            "<p>x <a href=\"#fnref-__inline_2\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p>explicit <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"2\" aria-label=\"Back to reference 2\">↩</a></p>\n",
+            "</li>\n",
+            "<li id=\"fn-__inline_4\">\n",
+            "<p>y <a href=\"#fnref-__inline_4\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"3\" aria-label=\"Back to reference 3\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}
