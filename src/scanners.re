@@ -62,8 +62,6 @@
     /* https://github.com/phoenixframework/tree-sitter-heex/blob/6603380caf806b3e6c7f0bf61627bb47023d79f1/grammar.js */
     phoenix_function_component = [.][a-z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]*;
     phoenix_module_component = [A-Z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]* ([.][A-Z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]*)* ([.][a-z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]*)?;
-    phoenix_slot = [:][a-z]+ [^<>{}!"'/=\\ \t\r\n\v\f\xff]*;
-    phoenix_tag = phoenix_function_component | phoenix_module_component | phoenix_slot;
     phoenix_block_tag = phoenix_function_component | phoenix_module_component;
     phoenix_tag_name_end = [ \t\r\n\v\f/>\xff];
 */
