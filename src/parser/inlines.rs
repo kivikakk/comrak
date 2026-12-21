@@ -83,9 +83,6 @@ impl ByteTables {
             special.add(b':');
             colon_needs_slashes = false;
         }
-        if options.extension.underline {
-            special.add(b'_');
-        }
         if options.extension.spoiler {
             special.add(b'|');
         }
