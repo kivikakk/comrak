@@ -2262,13 +2262,13 @@ fn block_level_expression_with_string_concatenation() {
 fn sourcepos_unclosed_directive_with_partially_consumed_tab() {
     assert_ast_match!(
         [extension.phoenix_heex],
-        "><%\n"
+        ">a <%\n"
         ">\tx\n",
         (document (1:1-2:3) [
             (block_quote (1:1-2:3) [
                 (paragraph (1:2-2:3) [
-                    (text (1:2-1:3) "<%")
-                    (softbreak (1:4-1:4))
+                    (text (1:2-1:5) "a <%")
+                    (softbreak (1:6-1:6))
                     (text (2:3-2:3) "x")
                 ])
             ])
@@ -2277,13 +2277,13 @@ fn sourcepos_unclosed_directive_with_partially_consumed_tab() {
 
     assert_ast_match!(
         [extension.phoenix_heex],
-        "><%\n"
+        ">a <%\n"
         ">   x\n",
         (document (1:1-2:5) [
             (block_quote (1:1-2:5) [
                 (paragraph (1:2-2:5) [
-                    (text (1:2-1:3) "<%")
-                    (softbreak (1:4-1:4))
+                    (text (1:2-1:5) "a <%")
+                    (softbreak (1:6-1:6))
                     (text (2:5-2:5) "x")
                 ])
             ])
@@ -2523,5 +2523,48 @@ fn inline_bang_directive_requires_comment_opener() {
                 (text (1:1-1:11) "a <%!x --%>")
             ])
         ]),
+    );
+}
+
+#[test]
+fn directive_block_in_block_quote() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("> <%= if @x do\n", ">   @y\n", "> end %>\n", "> after\n"),
+        concat!(
+            "<blockquote>\n",
+            "<%= if @x do\n",
+            "  @y\n",
+            "end %>\n",
+            "<p>after</p>\n",
+            "</blockquote>\n",
+        ),
+    );
+}
+
+#[test]
+fn directive_block_opens_list_item() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("- <%= if @x do\n", "    @y\n", "  end %>\n", "- b\n"),
+        concat!(
+            "<ul>\n",
+            "<li>\n",
+            "<%= if @x do\n",
+            "  @y\n",
+            "end %>\n",
+            "</li>\n",
+            "<li>b</li>\n",
+            "</ul>\n",
+        ),
+    );
+}
+
+#[test]
+fn expression_block_in_block_quote() {
+    html_opts!(
+        [extension.phoenix_heex],
+        concat!("> {\n", ">   @x\n", "> }\n"),
+        concat!("<blockquote>\n", "{\n", "  @x\n", "}\n", "</blockquote>\n"),
     );
 }

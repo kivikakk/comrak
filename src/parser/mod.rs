@@ -1641,16 +1641,6 @@ where
             return false;
         }
 
-        if self.first_nonspace > 0 {
-            let before = &line.as_bytes()[..self.first_nonspace];
-            if before
-                .iter()
-                .any(|&b| !strings::is_space_or_tab(b) && !strings::is_line_end_byte(b))
-            {
-                return false;
-            }
-        }
-
         if scanners::phoenix_block_directive_start(&line[self.first_nonspace..]).is_none() {
             return false;
         }
@@ -1720,16 +1710,6 @@ where
 
         if node_matches!(container, NodeValue::HeexBlock(..)) {
             return false;
-        }
-
-        if self.first_nonspace > 0 {
-            let before = &line.as_bytes()[..self.first_nonspace];
-            if before
-                .iter()
-                .any(|&b| !strings::is_space_or_tab(b) && !strings::is_line_end_byte(b))
-            {
-                return false;
-            }
         }
 
         if scanners::phoenix_block_expression_start(&line[self.first_nonspace..]).is_none() {

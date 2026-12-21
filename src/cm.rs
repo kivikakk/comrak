@@ -1704,12 +1704,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if !entering {
             return Ok(());
         }
-        let tag = matches!(nhb.node, HeexNode::Tag(..));
-        if !tag && self.prefix.bytes().any(|b| !strings::is_space_or_tab(b)) {
-            self.output(nhb.literal.trim_end(), false, Escaping::Normal)?;
-            self.blankline();
-            return Ok(());
-        }
         if !self.begin_content {
             self.blankline();
         } else if self.analysis.blanks.follows_marker(node) && heex_block_leaves_marker(nhb) {
@@ -2146,11 +2140,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         let opens_block = if line_start.is_none() {
             false
         } else if first_line.starts_with('{') {
-            !(self.follows_marker_on_line()
-                || (in_paragraph && scanners::phoenix_block_expression_end(first_line)))
+            !(in_paragraph && scanners::phoenix_block_expression_end(first_line))
         } else if first_line.starts_with("<%") {
-            !(self.follows_marker_on_line()
-                || (in_paragraph && scanners::phoenix_block_directive_end(first_line)))
+            !(in_paragraph && scanners::phoenix_block_directive_end(first_line))
         } else {
             opens_tag_block(first_line).is_some_and(|name_len| {
                 first_line.len() < literal.len()
@@ -2160,17 +2152,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.tag_closes_on_line |=
             line_start.is_some() && !opens_block && opens_tag_block(first_line).is_some();
         self.write_inline_markup(node, literal, opens_block)
-    }
-
-    #[cfg(feature = "phoenix_heex")]
-    fn follows_marker_on_line(&self) -> bool {
-        if self.lazy_line {
-            return false;
-        }
-        if self.begin_line || self.need_cr > 0 {
-            return self.prefix.bytes().any(|b| b != b' ');
-        }
-        true
     }
 
     #[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
@@ -4388,7 +4369,7 @@ fn starts_after_blank_line(node: Node<'_>) -> bool {
 
 #[cfg(feature = "phoenix_heex")]
 fn heex_block_leaves_marker(nhb: &NodeHeexBlock) -> bool {
-    !matches!(nhb.node, HeexNode::Tag(..)) || nhb.literal.starts_with([' ', '\t'])
+    nhb.literal.starts_with([' ', '\t'])
 }
 
 fn encoded_autolink(node: Node<'_>, nl: &NodeLink) -> Option<String> {
