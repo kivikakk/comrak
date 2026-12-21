@@ -771,7 +771,7 @@ fn inline_footnote_sourcepos_leading_break() {
                 (footnote_reference (1:1-2:2))
             ])
             (footnote_definition (1:1-2:2) [
-                (paragraph (1:3-2:1) [
+                (paragraph (2:1-2:1) [
                     (text (2:1-2:1) "a")
                 ])
             ])

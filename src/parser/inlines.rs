@@ -1995,12 +1995,13 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         self.process_emphasis(last.position);
 
         trim_inline_footnote(paragraph);
-        match paragraph.last_child() {
-            Some(last) => {
+        match (paragraph.first_child(), paragraph.last_child()) {
+            (Some(first), Some(last)) => {
+                let start = first.data().sourcepos.start;
                 let end = last.data().sourcepos.end;
-                paragraph.data_mut().sourcepos = (start.column_add(2), end).into();
+                paragraph.data_mut().sourcepos = (start, end).into();
             }
-            None => paragraph.detach(),
+            _ => paragraph.detach(),
         }
         self.footnote_defs.add_inline(order, reference, definition);
 
