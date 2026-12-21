@@ -15,7 +15,7 @@ use crate::arena_tree::NodeEdge;
 use crate::ctype::{isalpha, isdigit, ispunct, ispunct_char, isspace};
 use crate::entity;
 use crate::nodes::{
-    AstNode, CalloutFold, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective,
+    Ast, AstNode, CalloutFold, ListDelimType, ListType, Node, NodeAlert, NodeBlockDirective,
     NodeCallout, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink, NodeLinkReferenceDefinition,
     NodeList, NodeMath, NodeMathBlock, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
@@ -3778,12 +3778,8 @@ fn table_escape(node: Node<'_>, c: char) -> bool {
 const MINIMIZE_BUDGET: usize = 1 << 22;
 
 fn minimize_commonmark(text: &mut String, original_options: &Options) {
-    let mut options_without = original_options.clone();
-    options_without.render.experimental_minimize_commonmark = false;
-    if options_without.render.hardbreaks {
-        options_without.render.hardbreaks = false;
-        options_without.render.width = 0;
-    }
+    let mut options = original_options.clone();
+    options.render.experimental_minimize_commonmark = false;
 
     let ixs: Vec<usize> = text
         .as_bytes()
@@ -3794,25 +3790,50 @@ fn minimize_commonmark(text: &mut String, original_options: &Options) {
     if ixs.len().saturating_mul(text.len()) > MINIMIZE_BUDGET {
         return;
     }
-    let original = text.clone();
+
+    let original_arena = Arena::new();
+    let original = crate::parse_document(&original_arena, text, &options);
 
     let mut adjust = 0;
     for ix in ixs {
         text.remove(ix - adjust);
 
         let arena = Arena::new();
-        let root = crate::parse_document(&arena, text, &options_without);
+        let root = crate::parse_document(&arena, text, &options);
 
-        let mut out = String::new();
-        format_document(root, &options_without, &mut out).unwrap();
-
-        if original == out {
-            // Removed character is guaranteed to be 1 byte wide, since it's
-            // always '\\'.
+        if same_document(original, root) {
             adjust += 1;
         } else {
             text.insert(ix - adjust, '\\');
         }
+    }
+}
+
+fn same_document(a: Node<'_>, b: Node<'_>) -> bool {
+    let mut a = a.traverse();
+    let mut b = b.traverse();
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return true,
+            (Some(NodeEdge::Start(x)), Some(NodeEdge::Start(y)))
+            | (Some(NodeEdge::End(x)), Some(NodeEdge::End(y))) => {
+                if !same_node(&x.data(), &y.data()) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+}
+
+fn same_node(x: &Ast, y: &Ast) -> bool {
+    #[cfg(feature = "attributes")]
+    if x.attrs != y.attrs {
+        return false;
+    }
+    match (&x.value, &y.value) {
+        (NodeValue::TaskItem(t), NodeValue::TaskItem(u)) => t.symbol == u.symbol,
+        (v, w) => v == w,
     }
 }
 

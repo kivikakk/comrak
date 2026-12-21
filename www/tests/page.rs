@@ -67,6 +67,23 @@ fn examples_are_numbered_and_show_tabs() {
 }
 
 #[test]
+fn examples_can_expect_commonmark() {
+    let fence = "`".repeat(32);
+    let doc = load(
+        "to-commonmark.md",
+        &format!("{fence} example -t commonmark\n*a\n.\n{fence}\n"),
+    );
+
+    assert_eq!(doc.examples[0].render().unwrap(), "\\*a\n");
+    assert!(doc.snap().contains("*a\n.\n\\*a\n"));
+
+    let html = doc.render_page();
+    assert!(html.contains("$ comrak -t commonmark</code>"));
+    assert!(!html.contains("example-tabs"));
+    assert!(!html.contains("example-view"));
+}
+
+#[test]
 fn snapping_writes_tabs_as_arrows() {
     let fence = "`".repeat(32);
     let doc = load("snap.md", &format!("{fence} example\na→b\n.\n{fence}\n"));
