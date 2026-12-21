@@ -118,15 +118,15 @@ Likewise, [`--attributes`](attributes.html) writes parsed attributes when `--uns
 
 With [`--compact`](compact.html), the newline between an HTML block and a paragraph next to it in a tight list item remains, so their text doesn't run together ([example 12 on that page](compact.html#example-12)).
 
-With [Phoenix HEEx](../extensions/phoenix-heex.html), HEEx blocks and inline HEEx aren't raw HTML, and are written as-is with or without the option.  Raw HTML next to them is escaped:
+With [Phoenix HEEx](../extensions/phoenix-heex.html), HEEx blocks and inline HEEx are treated like raw HTML, and are escaped too:
 
 ```````````````````````````````` example -e phoenix-heex --escape
 <.button>Save</.button>
 
 a <.icon name="x" /> <b>b</b>
 .
-<.button>Save</.button>
-<p>a <.icon name="x" /> &lt;b&gt;b&lt;/b&gt;</p>
+&lt;.button&gt;Save&lt;/.button&gt;
+<p>a &lt;.icon name=&quot;x&quot; /&gt; &lt;b&gt;b&lt;/b&gt;</p>
 ````````````````````````````````
 
 An HTML block is escaped as a whole, including any HEEx in it:

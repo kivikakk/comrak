@@ -26,9 +26,8 @@ use crate::ctype::isspace;
 use crate::nodes::NodeShortCode;
 use crate::nodes::{
     CalloutFold, ListType, Node, NodeAlert, NodeBlockDirective, NodeCallout, NodeCode,
-    NodeCodeBlock, NodeFootnoteDefinition, NodeFootnoteReference, NodeHeading, NodeHtmlBlock,
-    NodeLink, NodeList, NodeMath, NodeMathBlock, NodeTableRow, NodeTaskItem, NodeValue,
-    NodeWikiLink, TableAlignment,
+    NodeCodeBlock, NodeFootnoteDefinition, NodeFootnoteReference, NodeHeading, NodeLink, NodeList,
+    NodeMath, NodeMathBlock, NodeTableRow, NodeTaskItem, NodeValue, NodeWikiLink, TableAlignment,
 };
 use crate::parser::options::{AlertStyleType, Options, Plugins};
 use crate::{node_matches, scanners, strings};
@@ -387,12 +386,12 @@ pub fn format_node_default<T>(
         NodeValue::Document => Ok(ChildRendering::HTML),
         NodeValue::Emph(..) => render_emph(context, node, entering),
         NodeValue::Heading(ref nh) => render_heading(context, node, entering, nh),
-        NodeValue::HtmlBlock(ref nhb) => render_html_block(context, node, entering, nhb),
+        NodeValue::HtmlBlock(ref nhb) => render_html_block(context, node, entering, &nhb.literal),
         #[cfg(feature = "phoenix_heex")]
-        NodeValue::HeexBlock(ref nhb) => render_heex_block(context, node, entering, nhb),
+        NodeValue::HeexBlock(ref nhb) => render_html_block(context, node, entering, &nhb.literal),
         NodeValue::HtmlInline(ref literal) => render_html_inline(context, entering, literal),
         #[cfg(feature = "phoenix_heex")]
-        NodeValue::HeexInline(ref literal) => render_heex_inline(context, entering, literal),
+        NodeValue::HeexInline(ref literal) => render_html_inline(context, entering, literal),
         NodeValue::Image(ref nl) => render_image(context, node, entering, nl),
         NodeValue::Item(_) => render_item(context, node, entering),
         NodeValue::LineBreak => render_line_break(context, node, entering),
@@ -908,12 +907,11 @@ fn render_html_block<T>(
     context: &mut Context<T>,
     node: Node<'_>,
     entering: bool,
-    nhb: &NodeHtmlBlock,
+    literal: &str,
 ) -> Result<ChildRendering, fmt::Error> {
     // No sourcepos.
     if entering {
         cr_beside(context, node.preceding_siblings().skip(1))?;
-        let literal = &nhb.literal;
         if context.options.render.escape {
             context.escape(literal)?;
         } else if !context.options.render.r#unsafe {
@@ -958,35 +956,6 @@ fn is_tight_paragraph(node: Node<'_>) -> bool {
             .parent()
             .is_some_and(|n| node_matches!(n, NodeValue::DescriptionTerm))
         || is_sole_grid_table_cell_child(node)
-}
-
-#[cfg(feature = "phoenix_heex")]
-fn render_heex_block<T>(
-    context: &mut Context<T>,
-    node: Node<'_>,
-    entering: bool,
-    nhb: &crate::nodes::NodeHeexBlock,
-) -> Result<ChildRendering, fmt::Error> {
-    if entering {
-        cr_beside(context, node.preceding_siblings().skip(1))?;
-        context.write_str(&nhb.literal)?;
-        cr_beside(context, node.following_siblings().skip(1))?;
-    }
-
-    Ok(ChildRendering::HTML)
-}
-
-#[cfg(feature = "phoenix_heex")]
-fn render_heex_inline<T>(
-    context: &mut Context<T>,
-    entering: bool,
-    literal: &str,
-) -> Result<ChildRendering, fmt::Error> {
-    if entering {
-        context.write_str(literal)?;
-    }
-
-    Ok(ChildRendering::HTML)
 }
 
 fn render_html_inline<T>(

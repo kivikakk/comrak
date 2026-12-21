@@ -60,11 +60,10 @@
 
     /* Phoenix Tags */
     /* https://github.com/phoenixframework/tree-sitter-heex/blob/6603380caf806b3e6c7f0bf61627bb47023d79f1/grammar.js */
-    phoenix_function_component = [.][a-z] [^-<>{}!"'/= \t\r\n\v\f.\xff]*;
-    phoenix_module_component = [A-Z] [^-<>{}!"'/= \t\r\n\v\f.\xff]* ([.][A-Z] [^-<>{}!"'/= \t\r\n\v\f.\xff]*)* ([.][a-z] [^-<>{}!"'/= \t\r\n\v\f.\xff]*)?;
-    phoenix_slot = [:][a-z]+ [^<>{}!"'/= \t\r\n\v\f\xff]*;
-    phoenix_tag = phoenix_function_component | phoenix_module_component | phoenix_slot;
+    phoenix_function_component = [.][a-z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]*;
+    phoenix_module_component = [A-Z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]* ([.][A-Z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]*)* ([.][a-z] [^-<>{}!"'/=\\ \t\r\n\v\f.\xff]*)?;
     phoenix_block_tag = phoenix_function_component | phoenix_module_component;
+    phoenix_tag_name_end = [ \t\r\n\v\f/>\xff];
 */
 
 pub fn open_block_directive_fence(s: &str) -> Option<usize> {
@@ -516,7 +515,7 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
     let mut marker = 0;
     let len = s.len();
 /*!re2c
-    [<] phoenix_block_tag { return Some(cursor - 1); }
+    [<] phoenix_block_tag phoenix_tag_name_end { return Some(cursor - 2); }
     * { return None; }
 */
 }
@@ -538,170 +537,99 @@ pub fn phoenix_closing_tag(s: &str) -> Option<usize> {
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_closing_tag_end(s: &str, tag_name: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    let mut i = 0;
-    while i + 3 < len {
-        if bytes[i] == b'<'
-            && bytes[i + 1] == b'/'
-            && let Some(tag_name_len) = phoenix_block_closing_tag(&s[i..])
-            && &s[i + 2..i + 2 + tag_name_len] == tag_name
-        {
-            return Some(i + 2 + tag_name_len + 1);
-        }
-        i += 1;
-    }
-    None
-}
-
-#[cfg(feature = "phoenix_heex")]
-pub fn phoenix_self_closing_tag_end(s: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 4 || bytes[0] != b'<' {
-        return None;
-    }
-
-    let mut i = 1;
-    while i + 1 < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
-            }
-            b'/' if bytes[i + 1] == b'>' => {
-                return Some(i + 2);
-            }
-            b'>' => {
-                return None;
-            }
-            _ => i += 1,
-        }
-    }
-    None
-}
-
-#[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_directive_start(s: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    if bytes.len() >= 2 && bytes[0] == b'<' && bytes[1] == b'%' {
-        Some(2)
-    } else {
-        None
+pub fn phoenix_directive_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let len = s.len();
+    'scan: loop {
+/*!re2c
+    "%>" { return Some(cursor); }
+    [\xff] { return None; }
+    * { continue 'scan; }
+*/
     }
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_expression_start(s: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    if !bytes.is_empty() && bytes[0] == b'{' {
-        Some(1)
-    } else {
-        None
+pub fn phoenix_multiline_comment_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+    'scan: loop {
+/*!re2c
+    "--%>" { return Some(cursor); }
+    [\xff] { return None; }
+    * { continue 'scan; }
+*/
     }
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_directive_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 2 {
-        return false;
+pub fn phoenix_expression_brace(s: &str) -> Option<(usize, bool)> {
+    let mut cursor = 0;
+    let len = s.len();
+    'scan: loop {
+/*!re2c
+    [\\][{}] { continue 'scan; }
+    [{] { return Some((cursor, true)); }
+    [}] { return Some((cursor, false)); }
+    [\xff] { return None; }
+    * { continue 'scan; }
+*/
     }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
-            }
-            b'-' if i + 3 < len && bytes[i + 1] == b'-' && bytes[i + 2] == b'%' && bytes[i + 3] == b'>' => {
-                return true;
-            }
-            b'%' if i + 1 < len && bytes[i + 1] == b'>' => {
-                return true;
-            }
-            _ => i += 1,
-        }
-    }
-
-    false
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_comment_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 2 {
-        return false;
+pub fn phoenix_tag_token(s: &str) -> Option<(usize, u8)> {
+    let mut cursor = 0;
+    let len = s.len();
+    'scan: loop {
+/*!re2c
+    [\\][{}] { continue 'scan; }
+    [>] { return Some((cursor, b'>')); }
+    "/>" { return Some((cursor, b'/')); }
+    ["] { return Some((cursor, b'"')); }
+    ['] { return Some((cursor, b'\'')); }
+    [{] { return Some((cursor, b'{')); }
+    [\xff] { return None; }
+    * { continue 'scan; }
+*/
     }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
-            }
-            b'%' if i + 1 < len && bytes[i + 1] == b'>' => {
-                return true;
-            }
-            _ => i += 1,
-        }
-    }
-
-    false
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_multiline_comment_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 4 {
-        return false;
-    }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
-            }
-            b'-' if i + 3 < len && bytes[i + 1] == b'-' && bytes[i + 2] == b'%' && bytes[i + 3] == b'>' => {
-                return true;
-            }
-            _ => i += 1,
-        }
-    }
-
-    false
+pub fn phoenix_double_quote_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+/*!re2c
+    [^"\xff]* ["] { return Some(cursor); }
+    * { return None; }
+*/
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_expression_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
+pub fn phoenix_single_quote_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+/*!re2c
+    [^'\xff]* ['] { return Some(cursor); }
+    * { return None; }
+*/
+}
 
-    if len < 1 {
-        return false;
+#[cfg(feature = "phoenix_heex")]
+pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, bool)> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+    'scan: loop {
+        let start = cursor;
+/*!re2c
+    [<] phoenix_block_tag phoenix_tag_name_end { return Some((start + 1..cursor - 1, cursor - 1, true)); }
+    [<][/] phoenix_block_tag [>] { return Some((start + 2..cursor - 1, cursor, false)); }
+    [\xff] { return None; }
+    * { continue 'scan; }
+*/
     }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
-            }
-            b'}' => {
-                return true;
-            }
-            _ => i += 1,
-        }
-    }
-
-    false
 }

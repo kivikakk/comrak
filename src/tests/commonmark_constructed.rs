@@ -3392,7 +3392,7 @@ fn text_brace_escaped_with_heex() {
 }
 
 #[cfg(feature = "phoenix_heex")]
-#[test_case("<K\n", "<K\n</K>\n\nb\n")]
+#[test_case("<K\n", "<K\n/>\n\nb\n")]
 #[test_case("<K>\n<K>\n", "<K>\n<K>\n</K>\n</K>\n\nb\n")]
 #[test_case("<K>\n</K>\n", "<K>\n</K>\n\nb\n")]
 #[test_case("{x\n", "{x\n}\n\nb\n")]
@@ -3499,10 +3499,10 @@ fn heex_inline<'a>(arena: &'a Arena<'a>, literal: &str) -> Node<'a> {
 }
 
 #[cfg(feature = "phoenix_heex")]
-#[test_case("<K>", "\\<K\\>b\n")]
-#[test_case("{x}", "\\{x}b\n")]
-#[test_case("<%= x %>", "\\<%= x %\\>b\n")]
-fn heex_inline_opening_paragraph_stays_out_of_block(literal: &str, cm: &str) {
+#[test_case("<K>", "\\<K\\>b\n", "text")]
+#[test_case("{x}", "{x}b\n", "heex_inline,text")]
+#[test_case("<%= x %>", "\\<%= x %\\>b\n", "text")]
+fn heex_inline_opening_paragraph_stays_out_of_block(literal: &str, cm: &str, kinds: &str) {
     let arena = Arena::new();
     let mut options = Options::default();
     options.extension.phoenix_heex = true;
@@ -3514,7 +3514,7 @@ fn heex_inline_opening_paragraph_stays_out_of_block(literal: &str, cm: &str) {
     let reparsed = reparse(&arena, root, &options, cm);
 
     assert_kinds(reparsed, &[], &["paragraph"]);
-    assert_kinds(reparsed, &[0], &["text"]);
+    assert_kinds(reparsed, &[0], &kinds.split(',').collect::<Vec<_>>());
 }
 
 #[cfg(feature = "phoenix_heex")]

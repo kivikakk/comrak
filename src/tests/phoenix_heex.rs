@@ -11,7 +11,7 @@ use super::*;
 #[test]
 fn plain_text() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Hello World!\n",
         "<p>Hello World!</p>\n",
     );
@@ -24,16 +24,16 @@ fn plain_text() {
 #[test]
 fn comments() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "I am some text!\n",
             "<%# Look a comment! %>\n",
             "I am more some text!\n",
         ),
         concat!(
-            "<p>I am some text!\n",
+            "<p>I am some text!</p>\n",
             "<%# Look a comment! %>\n",
-            "I am more some text!</p>\n",
+            "<p>I am more some text!</p>\n",
         ),
     );
 }
@@ -41,12 +41,12 @@ fn comments() {
 #[test]
 fn empty_comments() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("I am some text!\n", "<%#  %>\n", "I am more some text!\n",),
         concat!(
-            "<p>I am some text!\n",
+            "<p>I am some text!</p>\n",
             "<%#  %>\n",
-            "I am more some text!</p>\n",
+            "<p>I am more some text!</p>\n",
         ),
     );
 }
@@ -54,7 +54,7 @@ fn empty_comments() {
 #[test]
 fn multi_line_comments() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<%# I\n",
             "    AM\n",
@@ -77,7 +77,7 @@ fn multi_line_comments() {
 #[test]
 fn elixir_comments() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<%= foo\n", "    # |> bar()\n", "    |> baz() %>\n",),
         concat!("<%= foo\n", "    # |> bar()\n", "    |> baz() %>\n",),
     );
@@ -128,7 +128,7 @@ fn empty_html_comments() {
 #[test]
 fn new_style_multi_line_comments() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<%!--\n",
             "  Where'd the directive go?\n",
@@ -146,7 +146,11 @@ fn new_style_multi_line_comments() {
 
 #[test]
 fn empty_new_style_multi_line_comments() {
-    html_opts!([extension.phoenix_heex], "<%!-- --%>\n", "<%!-- --%>\n",);
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<%!-- --%>\n",
+        "<%!-- --%>\n",
+    );
 }
 
 // ============================================================================
@@ -250,7 +254,7 @@ fn interpolation_inside_body() {
 #[test]
 fn if_expression_spread_between_multiple_directives() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<%= if true do %>\n", "  <%= @x %>\n", "<% end %>\n",),
         concat!("<%= if true do %>\n", "  <%= @x %>\n", "<% end %>\n",),
     );
@@ -259,7 +263,7 @@ fn if_expression_spread_between_multiple_directives() {
 #[test]
 fn case_expression_spread_between_multiple_directives() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<%= case @x do %>\n",
             "  <%= ^x -> %>X, <%= x %>\n",
@@ -282,7 +286,7 @@ fn case_expression_spread_between_multiple_directives() {
 #[test]
 fn component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<Root.render>\n", "</Root.render>\n",),
         concat!("<Root.render>\n", "</Root.render>\n",),
     );
@@ -291,7 +295,7 @@ fn component() {
 #[test]
 fn self_closing_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<MyApp.Components.Root.render/>\n",
         "<MyApp.Components.Root.render/>\n",
     );
@@ -300,7 +304,7 @@ fn self_closing_component() {
 #[test]
 fn nested_components() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<Root.render>\n",
             "  <Grid>\n",
@@ -321,7 +325,7 @@ fn nested_components() {
 #[test]
 fn function_with_module_remote_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<MyComponent.btn text=\"Save\" />\n",
         "<MyComponent.btn text=\"Save\" />\n",
     );
@@ -330,7 +334,7 @@ fn function_with_module_remote_component() {
 #[test]
 fn function_without_remote_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.btn text=\"Save\" />\n",
         "<.btn text=\"Save\" />\n",
     );
@@ -366,7 +370,7 @@ fn simple_example() {
 #[test]
 fn named_slots() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.modal>\n",
             "  <:header>\n",
@@ -389,7 +393,7 @@ fn named_slots() {
 #[test]
 fn named_slots_with_attributes() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.modal>\n",
             "  <:header key={@value}>\n",
@@ -408,7 +412,7 @@ fn named_slots_with_attributes() {
 #[test]
 fn self_closing_slot_does_not_error() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.modal>\n", "  <:header />\n", "</.modal>\n",),
         concat!("<.modal>\n", "  <:header />\n", "</.modal>\n",),
     );
@@ -421,7 +425,7 @@ fn self_closing_slot_does_not_error() {
 #[test]
 fn component_special_attribute_let() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.form :let={f}>\n",
             "    <%= text_input f, :text %>\n",
@@ -440,7 +444,7 @@ fn component_special_attribute_let() {
 #[test]
 fn slot_special_attribute_let() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.func>\n",
             "  <:slot :let={foo}>\n",
@@ -508,7 +512,7 @@ fn self_closing_tag_special_attribute_for_no_space() {
 #[test]
 fn component_special_attribute_for() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component :for={item <- @items}>\n",
             "  <%= item %>\n",
@@ -525,7 +529,7 @@ fn component_special_attribute_for() {
 #[test]
 fn self_closing_component_special_attribute_for() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.component :for={item <- @items}/>\n",
         "<.component :for={item <- @items}/>\n",
     );
@@ -534,7 +538,7 @@ fn self_closing_component_special_attribute_for() {
 #[test]
 fn slot_special_attribute_for() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component>\n",
             "  <:slot :for={item <- @items}>\n",
@@ -555,7 +559,7 @@ fn slot_special_attribute_for() {
 #[test]
 fn self_closing_slot_special_attribute_for() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component>\n",
             "  <:slot :for={item <- @items} />\n",
@@ -619,7 +623,7 @@ fn self_closing_tag_special_attribute_if() {
 #[test]
 fn component_special_attribute_if() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component :if={@expression}>\n",
             "  <%= @expression %>\n",
@@ -636,7 +640,7 @@ fn component_special_attribute_if() {
 #[test]
 fn self_closing_component_special_attribute_if() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.component :if={@expression} />\n",
         "<.component :if={@expression} />\n",
     );
@@ -645,7 +649,7 @@ fn self_closing_component_special_attribute_if() {
 #[test]
 fn slot_special_attribute_if() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component>\n",
             "  <:slot :if={@expression}>\n",
@@ -666,7 +670,7 @@ fn slot_special_attribute_if() {
 #[test]
 fn self_closing_slot_special_attribute_if() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component>\n",
             "  <:slot :if={@expression} />\n",
@@ -778,7 +782,7 @@ fn tag_name_with_hyphen() {
 #[test]
 fn unquoted_attribute() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<Root.render key=value />\n",
         "<Root.render key=value />\n",
     );
@@ -787,7 +791,7 @@ fn unquoted_attribute() {
 #[test]
 fn boolean_attribute() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<Root.render hidden />\n",
         "<Root.render hidden />\n",
     );
@@ -796,7 +800,7 @@ fn boolean_attribute() {
 #[test]
 fn single_quoted_attribute() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<Root.render key='value' />\n",
         "<Root.render key='value' />\n",
     );
@@ -805,7 +809,7 @@ fn single_quoted_attribute() {
 #[test]
 fn double_quoted_attribute() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<Root.render key=\"value\" />\n",
         "<Root.render key=\"value\" />\n",
     );
@@ -814,7 +818,7 @@ fn double_quoted_attribute() {
 #[test]
 fn expression_attribute() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<Root.render key={value} />\n",
         "<Root.render key={value} />\n",
     );
@@ -823,7 +827,7 @@ fn expression_attribute() {
 #[test]
 fn single_character_attribute() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<Root.render a=\"a\" />\n",
         "<Root.render a=\"a\" />\n",
     );
@@ -880,7 +884,7 @@ fn alpine_attribute() {
 #[test]
 fn markdown_mixed_heading_and_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("# Contact Form\n", "\n", "<.form>\n", "</.form>\n",),
         concat!("<h1>Contact Form</h1>\n", "<.form>\n", "</.form>\n",),
     );
@@ -889,7 +893,7 @@ fn markdown_mixed_heading_and_component() {
 #[test]
 fn markdown_mixed_complex_form() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "# Contact Form\n",
             "\n",
@@ -921,7 +925,7 @@ fn markdown_mixed_complex_form() {
 #[test]
 fn markdown_mixed_inline_expression_and_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "# Posts from {Date.utc_today().year}\n",
             "\n",
@@ -941,7 +945,7 @@ fn markdown_mixed_inline_expression_and_component() {
 #[test]
 fn inline_function_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Click <.button>here</.button> to continue\n",
         "<p>Click <.button>here</.button> to continue</p>\n",
     );
@@ -950,7 +954,7 @@ fn inline_function_component() {
 #[test]
 fn markdown_after_inline_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.component>first</.component> **second**\n",
         "<p><.component>first</.component> <strong>second</strong></p>\n",
     );
@@ -959,7 +963,7 @@ fn markdown_after_inline_component() {
 #[test]
 fn inline_nested_components() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.outer><.inner>text</.inner></.outer>\n",
         "<.outer><.inner>text</.inner></.outer>\n",
     );
@@ -968,7 +972,7 @@ fn inline_nested_components() {
 #[test]
 fn markdown_after_inline_nested_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.outer><.inner>text</.inner></.outer> **after**\n",
         "<p><.outer><.inner>text</.inner></.outer> <strong>after</strong></p>\n",
     );
@@ -977,7 +981,7 @@ fn markdown_after_inline_nested_component() {
 #[test]
 fn markdown_after_multiple_inline_components() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.a>x</.a><.b>y</.b> **after**\n",
         "<p><.a>x</.a><.b>y</.b> <strong>after</strong></p>\n",
     );
@@ -986,7 +990,7 @@ fn markdown_after_multiple_inline_components() {
 #[test]
 fn markdown_after_self_closing_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.icon name=\"star\" /> **label**\n",
         "<p><.icon name=\"star\" /> <strong>label</strong></p>\n",
     );
@@ -995,7 +999,7 @@ fn markdown_after_self_closing_component() {
 #[test]
 fn markdown_after_component_with_attributes() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.link href=\"/\">click</.link> **bold**\n",
         "<p><.link href=\"/\">click</.link> <strong>bold</strong></p>\n",
     );
@@ -1004,7 +1008,7 @@ fn markdown_after_component_with_attributes() {
 #[test]
 fn markdown_after_empty_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.spacer></.spacer> **after**\n",
         "<p><.spacer></.spacer> <strong>after</strong></p>\n",
     );
@@ -1013,7 +1017,7 @@ fn markdown_after_empty_component() {
 #[test]
 fn code_blocks_mixed_with_components() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "# Hello World\n",
             "\n",
@@ -1050,7 +1054,7 @@ fn inline_slot() {
     // Slots are invalid inline (they only appear inside components)
     // so they should be HTML-escaped
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Header: <:title>My Title</:title>\n",
         "<p>Header: &lt;:title&gt;My Title&lt;/:title&gt;</p>\n",
     );
@@ -1063,7 +1067,7 @@ fn inline_slot() {
 #[test]
 fn inline_expression_simple() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "The year is {Date.utc_today().year}\n",
         "<p>The year is {Date.utc_today().year}</p>\n",
     );
@@ -1072,7 +1076,7 @@ fn inline_expression_simple() {
 #[test]
 fn inline_expression_in_heading() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "# Posts from {Date.utc_today().year}\n",
         "<h1>Posts from {Date.utc_today().year}</h1>\n",
     );
@@ -1081,7 +1085,7 @@ fn inline_expression_in_heading() {
 #[test]
 fn inline_expression_nested_braces() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Value: {%{key: \"value\"}}\n",
         "<p>Value: {%{key: \"value\"}}</p>\n",
     );
@@ -1090,7 +1094,7 @@ fn inline_expression_nested_braces() {
 #[test]
 fn inline_expression_with_function_call() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Count: {length(items)}\n",
         "<p>Count: {length(items)}</p>\n",
     );
@@ -1099,7 +1103,7 @@ fn inline_expression_with_function_call() {
 #[test]
 fn inline_expression_multiple() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "User {user.name} has {user.age} items\n",
         "<p>User {user.name} has {user.age} items</p>\n",
     );
@@ -1108,7 +1112,7 @@ fn inline_expression_multiple() {
 #[test]
 fn inline_expression_with_string_literal() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Text: {\"hello {world}\"}\n",
         "<p>Text: {\"hello {world}\"}</p>\n",
     );
@@ -1121,7 +1125,7 @@ fn inline_expression_with_string_literal() {
 #[test]
 fn directive_simple() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "The year is <% Date.utc_today().year %>\n",
         "<p>The year is <% Date.utc_today().year %></p>\n",
     );
@@ -1130,7 +1134,7 @@ fn directive_simple() {
 #[test]
 fn directive_output() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "The year is <%= Date.utc_today().year %>\n",
         "<p>The year is <%= Date.utc_today().year %></p>\n",
     );
@@ -1139,7 +1143,7 @@ fn directive_output() {
 #[test]
 fn directive_escaped() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Code: <%% IO.inspect(user) %>\n",
         "<p>Code: <%% IO.inspect(user) %></p>\n",
     );
@@ -1148,25 +1152,25 @@ fn directive_escaped() {
 #[test]
 fn directive_escaped_output() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Code: <%%= IO.inspect(user) %>\n",
         "<p>Code: <%%= IO.inspect(user) %></p>\n",
     );
 }
 
 #[test]
-fn directive_with_string() {
+fn directive_ends_at_first_closer_in_string() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Text: <%= \"hello %> world\" %>\n",
-        "<p>Text: <%= \"hello %> world\" %></p>\n",
+        "<p>Text: <%= \"hello %> world&quot; %&gt;</p>\n",
     );
 }
 
 #[test]
 fn directive_in_heading() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "# Posts from <%= @year %>\n",
         "<h1>Posts from <%= @year %></h1>\n",
     );
@@ -1175,7 +1179,7 @@ fn directive_in_heading() {
 #[test]
 fn directive_multiple() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "User <%= @user.name %> has <%= @user.age %> years\n",
         "<p>User <%= @user.name %> has <%= @user.age %> years</p>\n",
     );
@@ -1184,7 +1188,7 @@ fn directive_multiple() {
 #[test]
 fn directive_multiline() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "Result: <%=\n",
             "  user.name\n",
@@ -1203,7 +1207,7 @@ fn directive_multiline() {
 #[test]
 fn directive_mixed_with_expressions() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "Value: {user.name} or <%= @user.name %>\n",
         "<p>Value: {user.name} or <%= @user.name %></p>\n",
     );
@@ -1258,7 +1262,7 @@ fn special_attributes_if_with_html_tag() {
 #[test]
 fn special_attributes_let_with_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.form :let={f} for={@changeset}>\n",
             "  <.input field={f[:email]} />\n",
@@ -1296,7 +1300,7 @@ fn special_attributes_stream_with_html_tag() {
 #[test]
 fn special_attributes_slot_with_let() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.table rows={@users}>\n",
             "  <:col :let={user} label=\"Name\">\n",
@@ -1405,11 +1409,11 @@ fn root_attributes_multiple() {
 // ============================================================================
 
 #[test]
-fn escaped_braces_in_string() {
+fn expression_skips_escaped_braces() {
     html_opts!(
-        [extension.phoenix_heex],
-        "Value: {\"\\{escaped}\"}\n",
-        "<p>Value: {\"\\{escaped}\"}</p>\n",
+        [extension.phoenix_heex, render.r#unsafe],
+        "Value: {\"\\{\"} and {\"\\}\"}\n",
+        "<p>Value: {\"\\{\"} and {\"\\}\"}</p>\n",
     );
 }
 
@@ -1420,7 +1424,7 @@ fn escaped_braces_in_string() {
 #[test]
 fn boolean_attributes_phoenix_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.input field={@form[:email]} required />\n",
         "<.input field={@form[:email]} required />\n",
     );
@@ -1429,7 +1433,7 @@ fn boolean_attributes_phoenix_component() {
 #[test]
 fn attributes_with_expressions_and_spaces() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component\n",
             "  class = {get_class()}\n",
@@ -1450,7 +1454,7 @@ fn attributes_with_expressions_and_spaces() {
 #[test]
 fn complex_expressions_in_attributes() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.component\n",
             "  value={user.name}\n",
@@ -1475,7 +1479,7 @@ fn complex_expressions_in_attributes() {
 #[test]
 fn function_component_with_attributes() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.form\n",
             "  for={@form}\n",
@@ -1496,7 +1500,7 @@ fn function_component_with_attributes() {
 #[test]
 fn function_component_nested() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.form\n",
             "  for={@form}\n",
@@ -1523,7 +1527,7 @@ fn function_component_nested() {
 #[test]
 fn slot_tags() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<Component>\n",
             "  <:subtitle>\n",
@@ -1712,7 +1716,7 @@ fn directive_inside_blockquote_sourcepos() {
 #[test]
 fn block_with_blank_lines_inside() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.foo>\n", "\n", "\n", "\n", "</.foo>\n",),
         concat!("<.foo>\n", "\n", "\n", "\n", "</.foo>\n",),
     );
@@ -1721,7 +1725,7 @@ fn block_with_blank_lines_inside() {
 #[test]
 fn module_component_with_blank_lines() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<MyComponent>\n",
             "\n",
@@ -1742,7 +1746,7 @@ fn module_component_with_blank_lines() {
 #[test]
 fn nested_components_with_blank_lines() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.outer>\n",
             "\n",
@@ -1767,7 +1771,7 @@ fn nested_components_with_blank_lines() {
 #[test]
 fn block_ends_on_closing_tag() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "Content\n", "</.form>\n", "\n", "After\n",),
         concat!("<.form>\n", "Content\n", "</.form>\n", "<p>After</p>\n",),
     );
@@ -1776,7 +1780,7 @@ fn block_ends_on_closing_tag() {
 #[test]
 fn block_with_multiple_consecutive_empty_lines() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<Foo>\n", "\n", "\n", "</Foo>\n",),
         concat!("<Foo>\n", "\n", "\n", "</Foo>\n",),
     );
@@ -1785,7 +1789,7 @@ fn block_with_multiple_consecutive_empty_lines() {
 #[test]
 fn self_closing_followed_by_content() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.btn />\n", "\n", "After\n"),
         concat!("<.btn />\n", "<p>After</p>\n"),
     );
@@ -1794,7 +1798,7 @@ fn self_closing_followed_by_content() {
 #[test]
 fn self_closing_component_followed_by_content() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<Component.render />\n", "\n", "After\n"),
         concat!("<Component.render />\n", "<p>After</p>\n"),
     );
@@ -1850,7 +1854,7 @@ fn commonmark_output() {
 #[test]
 fn malformed_closing_tag_incomplete() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "content\n", "</\n", "</.form>\n",),
         concat!("<.form>\n", "content\n", "</\n", "</.form>\n",),
     );
@@ -1859,7 +1863,7 @@ fn malformed_closing_tag_incomplete() {
 #[test]
 fn malformed_closing_tag_no_name() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "</>  \n", "</.form>\n",),
         concat!("<.form>\n", "</>  \n", "</.form>\n",),
     );
@@ -1867,7 +1871,11 @@ fn malformed_closing_tag_no_name() {
 
 #[test]
 fn empty_component_tag_name() {
-    html_opts!([extension.phoenix_heex], "<. />\n", "<p>&lt;. /&gt;</p>\n",);
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<. />\n",
+        "<p>&lt;. /&gt;</p>\n",
+    );
 }
 
 #[test]
@@ -1876,7 +1884,7 @@ fn very_long_tag_name() {
     let input = format!("<{}>\n</{}>\n", long_name, long_name);
     let expected = format!("<{}>\n</{}>\n", long_name, long_name);
 
-    html_opts!([extension.phoenix_heex], &input, &expected,);
+    html_opts!([extension.phoenix_heex, render.r#unsafe], &input, &expected,);
 }
 
 // ============================================================================
@@ -1886,7 +1894,7 @@ fn very_long_tag_name() {
 #[test]
 fn unclosed_component_at_eof() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<.form>\n  content\n",
         "<.form>\n  content\n",
     );
@@ -1895,7 +1903,7 @@ fn unclosed_component_at_eof() {
 #[test]
 fn unclosed_directive_at_eof() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<%= foo\n  bar\n",
         "<%= foo\n  bar\n",
     );
@@ -1904,7 +1912,7 @@ fn unclosed_directive_at_eof() {
 #[test]
 fn unclosed_comment_at_eof() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<%# this is a comment\n  that never closes\n",
         "<%# this is a comment\n  that never closes\n",
     );
@@ -1917,7 +1925,7 @@ fn unclosed_comment_at_eof() {
 #[test]
 fn mismatched_component_tags() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "  content\n", "</.button>\n",),
         concat!("<.form>\n", "  content\n", "</.button>\n",),
     );
@@ -1926,7 +1934,7 @@ fn mismatched_component_tags() {
 #[test]
 fn mismatched_module_component_tags() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<MyApp.Form>\n", "  content\n", "</MyApp.Button>\n",),
         concat!("<MyApp.Form>\n", "  content\n", "</MyApp.Button>\n",),
     );
@@ -1935,7 +1943,7 @@ fn mismatched_module_component_tags() {
 #[test]
 fn case_sensitive_matching() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "  content\n", "</.Form>\n",),
         concat!("<.form>\n", "  content\n", "</.Form>\n",),
     );
@@ -1944,7 +1952,7 @@ fn case_sensitive_matching() {
 #[test]
 fn closing_tag_with_whitespace() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "  content\n", "</  .form>\n",),
         concat!("<.form>\n", "  content\n", "</  .form>\n",),
     );
@@ -1958,7 +1966,7 @@ fn closing_tag_with_whitespace() {
 fn nested_same_name_module_component() {
     // https://github.com/leandrocp/mdex/issues/298
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<MyApp.List.list>\n",
             "  <MyApp.List.li>\n",
@@ -1985,7 +1993,7 @@ fn nested_same_name_module_component() {
 #[test]
 fn nested_same_name_function_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.list>\n",
             "  <.li>\n",
@@ -2012,7 +2020,7 @@ fn nested_same_name_function_component() {
 #[test]
 fn self_closing_same_name_inside_block() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<MyApp.List.list>\n",
             "  <MyApp.List.list />\n",
@@ -2029,7 +2037,7 @@ fn self_closing_same_name_inside_block() {
 #[test]
 fn inline_open_close_same_name_inside_block() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.list>\n", "  <.list>inner</.list>\n", "</.list>\n"),
         concat!("<.list>\n", "  <.list>inner</.list>\n", "</.list>\n")
     );
@@ -2038,7 +2046,7 @@ fn inline_open_close_same_name_inside_block() {
 #[test]
 fn nested_directives_in_component() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!(
             "<.form>\n",
             "  <%= if true do %>\n",
@@ -2063,7 +2071,7 @@ fn nested_directives_in_component() {
 #[test]
 fn multiple_directives_on_same_line() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<%= foo %> text <%= bar %>\n",
         "<%= foo %> text <%= bar %>\n",
     );
@@ -2072,7 +2080,7 @@ fn multiple_directives_on_same_line() {
 #[test]
 fn directive_with_text_after() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<%= foo %>text after\n",
         "<%= foo %>text after\n",
     );
@@ -2081,7 +2089,7 @@ fn directive_with_text_after() {
 #[test]
 fn back_to_back_directives() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<% foo %><% bar %><% baz %>\n",
         "<% foo %><% bar %><% baz %>\n",
     );
@@ -2090,7 +2098,7 @@ fn back_to_back_directives() {
 #[test]
 fn directive_incomplete_on_line() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("text <%= foo\n", "  bar %> after\n",),
         concat!("<p>text <%= foo\n", "  bar %> after</p>\n",),
     );
@@ -2103,7 +2111,7 @@ fn directive_incomplete_on_line() {
 #[test]
 fn empty_component_block() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "</.form>\n",),
         concat!("<.form>\n", "</.form>\n",),
     );
@@ -2112,7 +2120,7 @@ fn empty_component_block() {
 #[test]
 fn component_with_only_whitespace() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.form>\n", "   \n", "  \n", "</.form>\n",),
         concat!("<.form>\n", "   \n", "  \n", "</.form>\n",),
     );
@@ -2120,7 +2128,11 @@ fn component_with_only_whitespace() {
 
 #[test]
 fn empty_directive() {
-    html_opts!([extension.phoenix_heex], "<%%>\n", "<%%>\n",);
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<%%>\n",
+        "<%%>\n",
+    );
 }
 
 // ============================================================================
@@ -2130,7 +2142,7 @@ fn empty_directive() {
 #[test]
 fn component_in_list() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("- <.button>\n", "    text\n", "  </.button>\n",),
         concat!(
             "<ul>\n",
@@ -2208,7 +2220,7 @@ fn directive_with_footnote() {
 #[test]
 fn directive_with_escaped_percent() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<%= \"100%% complete\" %>\n",
         "<%= \"100%% complete\" %>\n",
     );
@@ -2217,7 +2229,7 @@ fn directive_with_escaped_percent() {
 #[test]
 fn directive_with_angle_brackets_in_string() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         "<%= \"<tag>\" %>\n",
         "<%= \"<tag>\" %>\n",
     );
@@ -2226,7 +2238,7 @@ fn directive_with_angle_brackets_in_string() {
 #[test]
 fn component_with_special_chars_in_attributes() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("<.button data-key=\"<>&\\\"\">\n", "</.button>\n",),
         concat!("<.button data-key=\"<>&\\\"\">\n", "</.button>\n",),
     );
@@ -2242,7 +2254,7 @@ fn large_component_content() {
     let input = format!("<.wrapper>\n{}</.wrapper>\n", content);
     let expected = format!("<.wrapper>\n{}</.wrapper>\n", content);
 
-    html_opts!([extension.phoenix_heex], &input, &expected,);
+    html_opts!([extension.phoenix_heex, render.r#unsafe], &input, &expected,);
 }
 
 // ============================================================================
@@ -2252,7 +2264,7 @@ fn large_component_content() {
 #[test]
 fn block_level_expression_with_string_concatenation() {
     html_opts!(
-        [extension.phoenix_heex],
+        [extension.phoenix_heex, render.r#unsafe],
         concat!("{\n", "  \"a\"\n", "  <>\n", "  \"b\"\n", "}\n",),
         concat!("{\n", "  \"a\"\n", "  <>\n", "  \"b\"\n", "}\n",),
     );
@@ -2262,13 +2274,13 @@ fn block_level_expression_with_string_concatenation() {
 fn sourcepos_unclosed_directive_with_partially_consumed_tab() {
     assert_ast_match!(
         [extension.phoenix_heex],
-        "><%\n"
+        ">a <%\n"
         ">\tx\n",
         (document (1:1-2:3) [
             (block_quote (1:1-2:3) [
                 (paragraph (1:2-2:3) [
-                    (text (1:2-1:3) "<%")
-                    (softbreak (1:4-1:4))
+                    (text (1:2-1:5) "a <%")
+                    (softbreak (1:6-1:6))
                     (text (2:3-2:3) "x")
                 ])
             ])
@@ -2277,13 +2289,13 @@ fn sourcepos_unclosed_directive_with_partially_consumed_tab() {
 
     assert_ast_match!(
         [extension.phoenix_heex],
-        "><%\n"
+        ">a <%\n"
         ">   x\n",
         (document (1:1-2:5) [
             (block_quote (1:1-2:5) [
                 (paragraph (1:2-2:5) [
-                    (text (1:2-1:3) "<%")
-                    (softbreak (1:4-1:4))
+                    (text (1:2-1:5) "a <%")
+                    (softbreak (1:6-1:6))
                     (text (2:5-2:5) "x")
                 ])
             ])
@@ -2359,7 +2371,7 @@ fn paragraph_after_reference_with_unclosed_directive_sourcepos() {
 }
 
 #[test]
-fn inline_expression_inside_unclosed_string_of_unclosed_expression() {
+fn inline_unclosed_expression_leaves_nested_expression() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a { \" { }\n",
@@ -2387,42 +2399,43 @@ fn inline_tag_inside_unclosed_string_of_unclosed_tag() {
 }
 
 #[test]
-fn inline_directive_inside_unclosed_string_of_unclosed_directive() {
+fn inline_directive_ignores_quotes() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <% \" <% %>\n",
         (document (1:1-1:12) [
             (paragraph (1:1-1:12) [
-                (text (1:1-1:7) "a <% \" ")
-                (heex_inline (1:8-1:12) "<% %>")
-            ])
-        ]),
-    );
-}
-
-#[test]
-fn inline_expression_string_ends_after_escaped_backslash() {
-    assert_ast_match!(
-        [extension.phoenix_heex],
-        "a {\"\\\\\"}\n",
-        (document (1:1-1:8) [
-            (paragraph (1:1-1:8) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:8) "{\"\\\\\"}")
+                (heex_inline (1:3-1:12) "<% \" <% %>")
             ])
         ]),
     );
 }
 
 #[test]
-fn inline_expression_string_opens_at_escaped_quote() {
+fn inline_expression_backslash_skips_brace_without_parity() {
     assert_ast_match!(
         [extension.phoenix_heex],
-        "a {\\\"} \"}\n",
+        "a {\\\\} b}\n",
         (document (1:1-1:9) [
             (paragraph (1:1-1:9) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:9) "{\\\"} \"}")
+                (heex_inline (1:3-1:9) "{\\\\} b}")
+            ])
+        ]),
+    );
+}
+
+#[test]
+fn inline_expression_ignores_quotes() {
+    assert_ast_match!(
+        [extension.phoenix_heex],
+        "a {\"} \"}\n",
+        (document (1:1-1:8) [
+            (paragraph (1:1-1:8) [
+                (text (1:1-1:2) "a ")
+                (heex_inline (1:3-1:5) "{\"}")
+                (text (1:6-1:8) " \"}")
             ])
         ]),
     );
@@ -2443,43 +2456,45 @@ fn inline_tag_ignores_closers_in_strings_and_expressions() {
 }
 
 #[test]
-fn inline_directive_ignores_closer_in_string() {
+fn inline_directive_ends_at_first_closer_in_string() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%= \"%>\" %> %>\n",
         (document (1:1-1:16) [
             (paragraph (1:1-1:16) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:13) "<%= \"%>\" %>")
-                (text (1:14-1:16) " %>")
+                (heex_inline (1:3-1:9) "<%= \"%>")
+                (text (1:10-1:16) "\" %> %>")
             ])
         ]),
     );
 }
 
 #[test]
-fn inline_comment_skips_escaped_percent() {
+fn inline_comment_ends_at_first_closer() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%# %%> %>\n",
         (document (1:1-1:12) [
             (paragraph (1:1-1:12) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:12) "<%# %%> %>")
+                (heex_inline (1:3-1:9) "<%# %%>")
+                (text (1:10-1:12) " %>")
             ])
         ]),
     );
 }
 
 #[test]
-fn inline_multiline_comment_skips_triple_hyphen() {
+fn inline_multiline_comment_ends_inside_hyphen_run() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%!-- ---%> --%>\n",
         (document (1:1-1:18) [
             (paragraph (1:1-1:18) [
                 (text (1:1-1:2) "a ")
-                (heex_inline (1:3-1:18) "<%!-- ---%> --%>")
+                (heex_inline (1:3-1:13) "<%!-- ---%>")
+                (text (1:14-1:18) " --%>")
             ])
         ]),
     );
@@ -2514,14 +2529,279 @@ fn inline_short_bang_directive() {
 }
 
 #[test]
-fn inline_bang_directive_requires_comment_opener() {
+fn inline_bang_directive() {
     assert_ast_match!(
         [extension.phoenix_heex],
         "a <%!x --%>\n",
         (document (1:1-1:11) [
             (paragraph (1:1-1:11) [
-                (text (1:1-1:11) "a <%!x --%>")
+                (text (1:1-1:2) "a ")
+                (heex_inline (1:3-1:11) "<%!x --%>")
             ])
         ]),
+    );
+}
+
+#[test]
+fn directive_block_in_block_quote() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("> <%= if @x do\n", ">   @y\n", "> end %>\n", "> after\n"),
+        concat!(
+            "<blockquote>\n",
+            "<%= if @x do\n",
+            "  @y\n",
+            "end %>\n",
+            "<p>after</p>\n",
+            "</blockquote>\n",
+        ),
+    );
+}
+
+#[test]
+fn directive_block_opens_list_item() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("- <%= if @x do\n", "    @y\n", "  end %>\n", "- b\n"),
+        concat!(
+            "<ul>\n",
+            "<li>\n",
+            "<%= if @x do\n",
+            "  @y\n",
+            "end %>\n",
+            "</li>\n",
+            "<li>b</li>\n",
+            "</ul>\n",
+        ),
+    );
+}
+
+#[test]
+fn expression_block_in_block_quote() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("> {\n", ">   @x\n", "> }\n"),
+        concat!("<blockquote>\n", "{\n", "  @x\n", "}\n", "</blockquote>\n"),
+    );
+}
+
+#[test]
+fn multi_line_self_closing_tag_ends_block() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!(
+            "<.input\n",
+            "  field={@form[:email]}\n",
+            "/>\n",
+            "*after*\n"
+        ),
+        concat!(
+            "<.input\n",
+            "  field={@form[:email]}\n",
+            "/>\n",
+            "<p><em>after</em></p>\n"
+        ),
+    );
+}
+
+#[test]
+fn quotes_in_comments_and_directives_dont_hide_closer() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!(
+            "<%# it's %>\n",
+            "<%!-- it's --%>\n",
+            "<% # don't %>\n",
+            "after *para*\n"
+        ),
+        concat!(
+            "<%# it's %>\n",
+            "<%!-- it's --%>\n",
+            "<% # don't %>\n",
+            "<p>after <em>para</em></p>\n"
+        ),
+    );
+}
+
+#[test]
+fn expression_block_balances_braces_across_lines() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("{\n", "  %{a: {1, 2}}\n", "}\n", "after\n"),
+        concat!("{\n", "  %{a: {1, 2}}\n", "}\n", "<p>after</p>\n"),
+    );
+}
+
+#[test]
+fn tag_block_counts_same_name_tags_anywhere_on_a_line() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("<.a>\n", "x <.a>\n", "</.a>\n", "</.a>\n", "after\n"),
+        concat!("<.a>\n", "x <.a>\n", "</.a>\n", "</.a>\n", "<p>after</p>\n"),
+    );
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("<.a>\n", "<.a>\n", "</.a></.a>\n", "after\n"),
+        concat!("<.a>\n", "<.a>\n", "</.a></.a>\n", "<p>after</p>\n"),
+    );
+}
+
+#[test]
+fn tag_block_ignores_closers_in_attributes() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("<.a title=\"/>\n", "\" x={\n", "1 > 2} />\n", "after\n"),
+        concat!(
+            "<.a title=\"/>\n",
+            "\" x={\n",
+            "1 > 2} />\n",
+            "<p>after</p>\n"
+        ),
+    );
+}
+
+#[test]
+fn expression_line_with_text_after_is_paragraph() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "{@count} *items*\n",
+        "<p>{@count} <em>items</em></p>\n",
+    );
+}
+
+#[test]
+fn closed_expression_doesnt_interrupt_paragraph() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("a\n", "{@x}\n"),
+        concat!("<p>a\n", "{@x}</p>\n"),
+    );
+}
+
+#[test]
+fn directive_line_interrupts_paragraph() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        concat!("<%= if @x do %>\n", "Hi\n", "<% end %>\n"),
+        concat!("<%= if @x do %>\n", "<p>Hi</p>\n", "<% end %>\n"),
+    );
+}
+
+fn agreement_cases(f: &mut dyn FnMut(&str)) {
+    let openers = ["{", "<%", "<%#", "<%!--", "<.a", "<A"];
+    let alphabet = [
+        '{', '}', '"', '\'', '>', '%', '-', '\\', '\n', '/', '<', 'a', ' ',
+    ];
+    let mut body = String::new();
+    fn all(body: &mut String, alphabet: &[char], depth: usize, f: &mut dyn FnMut(&str)) {
+        f(body);
+        if depth == 0 {
+            return;
+        }
+        for &c in alphabet {
+            body.push(c);
+            all(body, alphabet, depth - 1, f);
+            body.pop();
+        }
+    }
+    for opener in openers {
+        all(&mut body, &alphabet, 4, &mut |body| {
+            f(&format!("{opener}{body}"))
+        });
+    }
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let mut next = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % n as u64) as usize
+    };
+    for _ in 0..20_000 {
+        let mut s = String::from(openers[next(openers.len())]);
+        for _ in 0..next(16) {
+            s.push(alphabet[next(alphabet.len())]);
+        }
+        f(&s);
+    }
+}
+
+#[test]
+fn block_and_inline_ends_agree() {
+    use crate::parser::phoenix_heex::{HeexNode, InlineEnds, Scan, Tag};
+
+    agreement_cases(&mut |s| {
+        let inline = InlineEnds::default().end(s, 0);
+        let Some((node, mut scan)) = Scan::open(s) else {
+            std::assert_eq!(inline, None, "{s:?}");
+            return;
+        };
+        let mut offset = 0;
+        let mut block = None;
+        if let HeexNode::Tag(ref name) = node {
+            let mut tag = Tag::Attributes;
+            let mut skip = 1 + name.len();
+            for line in s.split_inclusive('\n') {
+                if let Some((end, _)) = tag.feed(&line[skip..]) {
+                    block = Some(offset + skip + end);
+                    break;
+                }
+                skip = 0;
+                offset += line.len();
+            }
+        } else {
+            for line in s.split_inclusive('\n') {
+                if let Some(end) = scan.feed(line) {
+                    block = Some(offset + end);
+                    break;
+                }
+                offset += line.len();
+            }
+        }
+        std::assert_eq!(block, inline, "{s:?}");
+    });
+}
+
+#[test]
+fn safe_mode_omits_heex() {
+    html_opts!(
+        [extension.phoenix_heex],
+        "a <Img src=x onerror=alert(1) /> {@b}\n\n<Script>\nalert(1)\n</Script>\n",
+        "<p>a <!-- raw HTML omitted --> <!-- raw HTML omitted --></p>\n<!-- raw HTML omitted -->\n",
+    );
+}
+
+#[test]
+fn escape_escapes_heex() {
+    html_opts!(
+        [extension.phoenix_heex, render.escape],
+        "a <.b c=\"d\" /> {@e}\n\n<%= f %>\n",
+        "<p>a &lt;.b c=&quot;d&quot; /&gt; {@e}</p>\n&lt;%= f %&gt;\n",
+    );
+}
+
+#[test]
+fn tag_name_must_end_at_whitespace_slash_or_gt() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<.a.b>x</.a.b>\n\nafter <.c-d> <.e{f}> <.g\\h>\n",
+        "<p>&lt;.a.b&gt;x&lt;/.a.b&gt;</p>\n<p>after &lt;.c-d&gt; &lt;.e{f}&gt; &lt;.g\\h&gt;</p>\n",
+    );
+}
+
+#[test]
+fn tag_name_may_end_at_line_end() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<.a\n  b=\"c\"\n/>\nafter <.d\ne=\"f\" /> g\n",
+        "<.a\n  b=\"c\"\n/>\n<p>after <.d\ne=\"f\" /> g</p>\n",
+    );
+}
+
+#[test]
+fn nested_tag_needs_name_end_to_count() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<.a>\n<.a.b>\n</.a>\nafter\n",
+        "<.a>\n<.a.b>\n</.a>\n<p>after</p>\n",
     );
 }

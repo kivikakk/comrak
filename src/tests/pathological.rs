@@ -792,7 +792,7 @@ fn pathological_heex_block_long_tag_name() {
     let n = 1_000_000;
     let input = format!("<{}>\n{}", "A".repeat(n), "\n".repeat(n));
 
-    html_opts!([extension.phoenix_heex], &input, &input);
+    html_opts!([extension.phoenix_heex, render.r#unsafe], &input, &input);
 }
 
 #[cfg(feature = "phoenix_heex")]

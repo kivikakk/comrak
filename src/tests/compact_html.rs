@@ -127,7 +127,7 @@ fn compact_tight_description_beside_html_block() {
 #[cfg(feature = "phoenix_heex")]
 fn compact_tight_text_beside_heex_block() {
     html_opts!(
-        [render.compact_html, extension.phoenix_heex],
+        [render.compact_html, render.r#unsafe, extension.phoenix_heex],
         "- a\n  <.form>\n  </.form>\n  b\n",
         "<ul><li>a\n<.form>\n</.form>\nb</li></ul>",
     );

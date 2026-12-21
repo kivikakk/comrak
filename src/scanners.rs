@@ -18890,7 +18890,6 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
     {
         #[allow(unused_assignments)]
         let mut yych: u8 = 0;
-        let mut yyaccept: usize = 0;
         let mut yystate: usize = 0;
         'yyl: loop {
             match yystate {
@@ -18922,7 +18921,6 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                     return None;
                 }
                 3 => {
-                    yyaccept = 0;
                     marker = cursor;
                     yych = unsafe {
                         if cursor < len {
@@ -18959,7 +18957,7 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                     match yych {
                         0x61..=0x7A => {
                             cursor += 1;
-                            yystate = 8;
+                            yystate = 7;
                             continue 'yyl;
                         }
                         _ => {
@@ -18970,17 +18968,10 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                 }
                 5 => {
                     cursor = marker;
-                    if yyaccept == 0 {
-                        yystate = 2;
-                        continue 'yyl;
-                    } else {
-                        yystate = 7;
-                        continue 'yyl;
-                    }
+                    yystate = 2;
+                    continue 'yyl;
                 }
                 6 => {
-                    yyaccept = 1;
-                    marker = cursor;
                     yych = unsafe {
                         if cursor < len {
                             *s.as_bytes().get_unchecked(cursor)
@@ -18994,11 +18985,16 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                         | 0x23..=0x26
                         | 0x28..=0x2C
                         | 0x30..=0x3B
-                        | 0x3F..=0x7A
+                        | 0x3F..=0x5B
+                        | 0x5D..=0x7A
                         | 0x7C
                         | 0x7E..=0xFE => {
                             cursor += 1;
                             yystate = 6;
+                            continue 'yyl;
+                        }
+                        0x21..=0x22 | 0x27 | 0x2D | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                            yystate = 5;
                             continue 'yyl;
                         }
                         0x2E => {
@@ -19007,15 +19003,13 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 7;
+                            cursor += 1;
+                            yystate = 8;
                             continue 'yyl;
                         }
                     }
                 }
                 7 => {
-                    return Some(cursor - 1);
-                }
-                8 => {
                     yych = unsafe {
                         if cursor < len {
                             *s.as_bytes().get_unchecked(cursor)
@@ -19029,18 +19023,27 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                         | 0x23..=0x26
                         | 0x28..=0x2C
                         | 0x30..=0x3B
-                        | 0x3F..=0x7A
+                        | 0x3F..=0x5B
+                        | 0x5D..=0x7A
                         | 0x7C
                         | 0x7E..=0xFE => {
+                            cursor += 1;
+                            yystate = 7;
+                            continue 'yyl;
+                        }
+                        0x21..=0x22 | 0x27 | 0x2D..=0x2E | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                            yystate = 5;
+                            continue 'yyl;
+                        }
+                        _ => {
                             cursor += 1;
                             yystate = 8;
                             continue 'yyl;
                         }
-                        _ => {
-                            yystate = 7;
-                            continue 'yyl;
-                        }
                     }
+                }
+                8 => {
+                    return Some(cursor - 2);
                 }
                 9 => {
                     yych = unsafe {
@@ -19058,7 +19061,7 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                         }
                         0x61..=0x7A => {
                             cursor += 1;
-                            yystate = 8;
+                            yystate = 7;
                             continue 'yyl;
                         }
                         _ => {
@@ -19197,7 +19200,8 @@ pub fn phoenix_block_closing_tag(s: &str) -> Option<usize> {
                         | 0x23..=0x26
                         | 0x28..=0x2C
                         | 0x30..=0x3B
-                        | 0x3F..=0x7A
+                        | 0x3F..=0x5B
+                        | 0x5D..=0x7A
                         | 0x7C
                         | 0x7E..=0xFE => {
                             cursor += 1;
@@ -19234,7 +19238,8 @@ pub fn phoenix_block_closing_tag(s: &str) -> Option<usize> {
                         | 0x23..=0x26
                         | 0x28..=0x2C
                         | 0x30..=0x3B
-                        | 0x3F..=0x7A
+                        | 0x3F..=0x5B
+                        | 0x5D..=0x7A
                         | 0x7C
                         | 0x7E..=0xFE => {
                             cursor += 1;
@@ -19292,178 +19297,977 @@ pub fn phoenix_closing_tag(s: &str) -> Option<usize> {
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_closing_tag_end(s: &str, tag_name: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    let mut i = 0;
-    while i + 3 < len {
-        if bytes[i] == b'<'
-            && bytes[i + 1] == b'/'
-            && let Some(tag_name_len) = phoenix_block_closing_tag(&s[i..])
-            && &s[i + 2..i + 2 + tag_name_len] == tag_name
+pub fn phoenix_directive_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let len = s.len();
+    'scan: loop {
         {
-            return Some(i + 2 + tag_name_len + 1);
-        }
-        i += 1;
-    }
-    None
-}
-
-#[cfg(feature = "phoenix_heex")]
-pub fn phoenix_self_closing_tag_end(s: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 4 || bytes[0] != b'<' {
-        return None;
-    }
-
-    let mut i = 1;
-    while i + 1 < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
+            #[allow(unused_assignments)]
+            let mut yych: u8 = 0;
+            let mut yystate: usize = 0;
+            'yyl: loop {
+                match yystate {
+                    0 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        cursor += 1;
+                        match yych {
+                            0x00..=0x24 | 0x26..=0xFE => {
+                                yystate = 1;
+                                continue 'yyl;
+                            }
+                            0x25 => {
+                                yystate = 3;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 4;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    1 => {
+                        yystate = 2;
+                        continue 'yyl;
+                    }
+                    2 => {
+                        continue 'scan;
+                    }
+                    3 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x3E => {
+                                cursor += 1;
+                                yystate = 5;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 2;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    4 => {
+                        return None;
+                    }
+                    5 => {
+                        return Some(cursor);
+                    }
+                    _ => panic!("internal lexer error"),
+                }
             }
-            b'/' if bytes[i + 1] == b'>' => {
-                return Some(i + 2);
-            }
-            b'>' => {
-                return None;
-            }
-            _ => i += 1,
-        }
-    }
-    None
-}
-
-#[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_directive_start(s: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    if bytes.len() >= 2 && bytes[0] == b'<' && bytes[1] == b'%' {
-        Some(2)
-    } else {
-        None
-    }
-}
-
-#[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_expression_start(s: &str) -> Option<usize> {
-    let bytes = s.as_bytes();
-    if !bytes.is_empty() && bytes[0] == b'{' {
-        Some(1)
-    } else {
-        None
-    }
-}
-
-#[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_directive_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 2 {
-        return false;
-    }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
-            }
-            b'-' if i + 3 < len
-                && bytes[i + 1] == b'-'
-                && bytes[i + 2] == b'%'
-                && bytes[i + 3] == b'>' =>
-            {
-                return true;
-            }
-            b'%' if i + 1 < len && bytes[i + 1] == b'>' => {
-                return true;
-            }
-            _ => i += 1,
         }
     }
-
-    false
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_comment_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 2 {
-        return false;
-    }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
+pub fn phoenix_multiline_comment_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+    'scan: loop {
+        {
+            #[allow(unused_assignments)]
+            let mut yych: u8 = 0;
+            let mut yystate: usize = 0;
+            'yyl: loop {
+                match yystate {
+                    0 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        cursor += 1;
+                        match yych {
+                            0x00..=0x2C | 0x2E..=0xFE => {
+                                yystate = 1;
+                                continue 'yyl;
+                            }
+                            0x2D => {
+                                yystate = 3;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 4;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    1 => {
+                        yystate = 2;
+                        continue 'yyl;
+                    }
+                    2 => {
+                        continue 'scan;
+                    }
+                    3 => {
+                        marker = cursor;
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x2D => {
+                                cursor += 1;
+                                yystate = 5;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 2;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    4 => {
+                        return None;
+                    }
+                    5 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x25 => {
+                                cursor += 1;
+                                yystate = 7;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    6 => {
+                        cursor = marker;
+                        yystate = 2;
+                        continue 'yyl;
+                    }
+                    7 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x3E => {
+                                cursor += 1;
+                                yystate = 8;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    8 => {
+                        return Some(cursor);
+                    }
+                    _ => panic!("internal lexer error"),
+                }
             }
-            b'%' if i + 1 < len && bytes[i + 1] == b'>' => {
-                return true;
-            }
-            _ => i += 1,
         }
     }
-
-    false
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_multiline_comment_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 4 {
-        return false;
-    }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
+pub fn phoenix_expression_brace(s: &str) -> Option<(usize, bool)> {
+    let mut cursor = 0;
+    let len = s.len();
+    'scan: loop {
+        {
+            #[allow(unused_assignments)]
+            let mut yych: u8 = 0;
+            let mut yystate: usize = 0;
+            'yyl: loop {
+                match yystate {
+                    0 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        cursor += 1;
+                        match yych {
+                            0x00..=0x5B | 0x5D..=0x7A | 0x7C | 0x7E..=0xFE => {
+                                yystate = 1;
+                                continue 'yyl;
+                            }
+                            0x5C => {
+                                yystate = 3;
+                                continue 'yyl;
+                            }
+                            0x7B => {
+                                yystate = 4;
+                                continue 'yyl;
+                            }
+                            0x7D => {
+                                yystate = 5;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    1 => {
+                        yystate = 2;
+                        continue 'yyl;
+                    }
+                    2 => {
+                        continue 'scan;
+                    }
+                    3 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x7B | 0x7D => {
+                                cursor += 1;
+                                yystate = 7;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 2;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    4 => {
+                        return Some((cursor, true));
+                    }
+                    5 => {
+                        return Some((cursor, false));
+                    }
+                    6 => {
+                        return None;
+                    }
+                    7 => {
+                        continue 'scan;
+                    }
+                    _ => panic!("internal lexer error"),
+                }
             }
-            b'-' if i + 3 < len
-                && bytes[i + 1] == b'-'
-                && bytes[i + 2] == b'%'
-                && bytes[i + 3] == b'>' =>
-            {
-                return true;
-            }
-            _ => i += 1,
         }
     }
-
-    false
 }
 
 #[cfg(feature = "phoenix_heex")]
-pub fn phoenix_block_expression_end(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let len = bytes.len();
-
-    if len < 1 {
-        return false;
-    }
-
-    let mut i = 0;
-    while i < len {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = crate::strings::skip_quoted_string(s, i + 1, bytes[i]);
+pub fn phoenix_tag_token(s: &str) -> Option<(usize, u8)> {
+    let mut cursor = 0;
+    let len = s.len();
+    'scan: loop {
+        {
+            #[allow(unused_assignments)]
+            let mut yych: u8 = 0;
+            let mut yystate: usize = 0;
+            'yyl: loop {
+                match yystate {
+                    0 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        cursor += 1;
+                        match yych {
+                            0x00..=0x21
+                            | 0x23..=0x26
+                            | 0x28..=0x2E
+                            | 0x30..=0x3D
+                            | 0x3F..=0x5B
+                            | 0x5D..=0x7A
+                            | 0x7C..=0xFE => {
+                                yystate = 1;
+                                continue 'yyl;
+                            }
+                            0x22 => {
+                                yystate = 3;
+                                continue 'yyl;
+                            }
+                            0x27 => {
+                                yystate = 4;
+                                continue 'yyl;
+                            }
+                            0x2F => {
+                                yystate = 5;
+                                continue 'yyl;
+                            }
+                            0x3E => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                            0x5C => {
+                                yystate = 7;
+                                continue 'yyl;
+                            }
+                            0x7B => {
+                                yystate = 8;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 9;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    1 => {
+                        yystate = 2;
+                        continue 'yyl;
+                    }
+                    2 => {
+                        continue 'scan;
+                    }
+                    3 => {
+                        return Some((cursor, b'"'));
+                    }
+                    4 => {
+                        return Some((cursor, b'\''));
+                    }
+                    5 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x3E => {
+                                cursor += 1;
+                                yystate = 10;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 2;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    6 => {
+                        return Some((cursor, b'>'));
+                    }
+                    7 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x7B | 0x7D => {
+                                cursor += 1;
+                                yystate = 11;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 2;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    8 => {
+                        return Some((cursor, b'{'));
+                    }
+                    9 => {
+                        return None;
+                    }
+                    10 => {
+                        return Some((cursor, b'/'));
+                    }
+                    11 => {
+                        continue 'scan;
+                    }
+                    _ => panic!("internal lexer error"),
+                }
             }
-            b'}' => {
-                return true;
-            }
-            _ => i += 1,
         }
     }
+}
 
-    false
+#[cfg(feature = "phoenix_heex")]
+pub fn phoenix_double_quote_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+
+    {
+        #[allow(unused_assignments)]
+        let mut yych: u8 = 0;
+        let mut yystate: usize = 0;
+        'yyl: loop {
+            match yystate {
+                0 => {
+                    yych = unsafe {
+                        if cursor < len {
+                            *s.as_bytes().get_unchecked(cursor)
+                        } else {
+                            255
+                        }
+                    };
+                    cursor += 1;
+                    match yych {
+                        0x00..=0x21 | 0x23..=0xFE => {
+                            yystate = 1;
+                            continue 'yyl;
+                        }
+                        0x22 => {
+                            yystate = 3;
+                            continue 'yyl;
+                        }
+                        _ => {
+                            yystate = 4;
+                            continue 'yyl;
+                        }
+                    }
+                }
+                1 => {
+                    marker = cursor;
+                    yych = unsafe {
+                        if cursor < len {
+                            *s.as_bytes().get_unchecked(cursor)
+                        } else {
+                            255
+                        }
+                    };
+                    if yych <= 0xFE {
+                        yystate = 6;
+                        continue 'yyl;
+                    }
+                    yystate = 2;
+                    continue 'yyl;
+                }
+                2 => {
+                    return None;
+                }
+                3 => {
+                    return Some(cursor);
+                }
+                4 => {
+                    yystate = 2;
+                    continue 'yyl;
+                }
+                5 => {
+                    yych = unsafe {
+                        if cursor < len {
+                            *s.as_bytes().get_unchecked(cursor)
+                        } else {
+                            255
+                        }
+                    };
+                    yystate = 6;
+                    continue 'yyl;
+                }
+                6 => match yych {
+                    0x00..=0x21 | 0x23..=0xFE => {
+                        cursor += 1;
+                        yystate = 5;
+                        continue 'yyl;
+                    }
+                    0x22 => {
+                        cursor += 1;
+                        yystate = 3;
+                        continue 'yyl;
+                    }
+                    _ => {
+                        yystate = 7;
+                        continue 'yyl;
+                    }
+                },
+                7 => {
+                    cursor = marker;
+                    yystate = 2;
+                    continue 'yyl;
+                }
+                _ => panic!("internal lexer error"),
+            }
+        }
+    }
+}
+
+#[cfg(feature = "phoenix_heex")]
+pub fn phoenix_single_quote_end(s: &str) -> Option<usize> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+
+    {
+        #[allow(unused_assignments)]
+        let mut yych: u8 = 0;
+        let mut yystate: usize = 0;
+        'yyl: loop {
+            match yystate {
+                0 => {
+                    yych = unsafe {
+                        if cursor < len {
+                            *s.as_bytes().get_unchecked(cursor)
+                        } else {
+                            255
+                        }
+                    };
+                    cursor += 1;
+                    match yych {
+                        0x00..=0x26 | 0x28..=0xFE => {
+                            yystate = 1;
+                            continue 'yyl;
+                        }
+                        0x27 => {
+                            yystate = 3;
+                            continue 'yyl;
+                        }
+                        _ => {
+                            yystate = 4;
+                            continue 'yyl;
+                        }
+                    }
+                }
+                1 => {
+                    marker = cursor;
+                    yych = unsafe {
+                        if cursor < len {
+                            *s.as_bytes().get_unchecked(cursor)
+                        } else {
+                            255
+                        }
+                    };
+                    if yych <= 0xFE {
+                        yystate = 6;
+                        continue 'yyl;
+                    }
+                    yystate = 2;
+                    continue 'yyl;
+                }
+                2 => {
+                    return None;
+                }
+                3 => {
+                    return Some(cursor);
+                }
+                4 => {
+                    yystate = 2;
+                    continue 'yyl;
+                }
+                5 => {
+                    yych = unsafe {
+                        if cursor < len {
+                            *s.as_bytes().get_unchecked(cursor)
+                        } else {
+                            255
+                        }
+                    };
+                    yystate = 6;
+                    continue 'yyl;
+                }
+                6 => match yych {
+                    0x00..=0x26 | 0x28..=0xFE => {
+                        cursor += 1;
+                        yystate = 5;
+                        continue 'yyl;
+                    }
+                    0x27 => {
+                        cursor += 1;
+                        yystate = 3;
+                        continue 'yyl;
+                    }
+                    _ => {
+                        yystate = 7;
+                        continue 'yyl;
+                    }
+                },
+                7 => {
+                    cursor = marker;
+                    yystate = 2;
+                    continue 'yyl;
+                }
+                _ => panic!("internal lexer error"),
+            }
+        }
+    }
+}
+
+#[cfg(feature = "phoenix_heex")]
+pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, bool)> {
+    let mut cursor = 0;
+    let mut marker = 0;
+    let len = s.len();
+    'scan: loop {
+        let start = cursor;
+
+        {
+            #[allow(unused_assignments)]
+            let mut yych: u8 = 0;
+            let mut yystate: usize = 0;
+            'yyl: loop {
+                match yystate {
+                    0 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        cursor += 1;
+                        match yych {
+                            0x00..=0x3B | 0x3D..=0xFE => {
+                                yystate = 1;
+                                continue 'yyl;
+                            }
+                            0x3C => {
+                                yystate = 3;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 4;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    1 => {
+                        yystate = 2;
+                        continue 'yyl;
+                    }
+                    2 => {
+                        continue 'scan;
+                    }
+                    3 => {
+                        marker = cursor;
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x2E => {
+                                cursor += 1;
+                                yystate = 5;
+                                continue 'yyl;
+                            }
+                            0x2F => {
+                                cursor += 1;
+                                yystate = 7;
+                                continue 'yyl;
+                            }
+                            0x41..=0x5A => {
+                                cursor += 1;
+                                yystate = 8;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 2;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    4 => {
+                        return None;
+                    }
+                    5 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x61..=0x7A => {
+                                cursor += 1;
+                                yystate = 9;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    6 => {
+                        cursor = marker;
+                        yystate = 2;
+                        continue 'yyl;
+                    }
+                    7 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x2E => {
+                                cursor += 1;
+                                yystate = 10;
+                                continue 'yyl;
+                            }
+                            0x41..=0x5A => {
+                                cursor += 1;
+                                yystate = 11;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    8 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x00..=0x08
+                            | 0x0E..=0x1F
+                            | 0x23..=0x26
+                            | 0x28..=0x2C
+                            | 0x30..=0x3B
+                            | 0x3F..=0x5B
+                            | 0x5D..=0x7A
+                            | 0x7C
+                            | 0x7E..=0xFE => {
+                                cursor += 1;
+                                yystate = 8;
+                                continue 'yyl;
+                            }
+                            0x21..=0x22 | 0x27 | 0x2D | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                            0x2E => {
+                                cursor += 1;
+                                yystate = 13;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                cursor += 1;
+                                yystate = 12;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    9 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x00..=0x08
+                            | 0x0E..=0x1F
+                            | 0x23..=0x26
+                            | 0x28..=0x2C
+                            | 0x30..=0x3B
+                            | 0x3F..=0x5B
+                            | 0x5D..=0x7A
+                            | 0x7C
+                            | 0x7E..=0xFE => {
+                                cursor += 1;
+                                yystate = 9;
+                                continue 'yyl;
+                            }
+                            0x21..=0x22 | 0x27 | 0x2D..=0x2E | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                cursor += 1;
+                                yystate = 12;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    10 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x61..=0x7A => {
+                                cursor += 1;
+                                yystate = 14;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    11 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x00..=0x08
+                            | 0x0E..=0x1F
+                            | 0x23..=0x26
+                            | 0x28..=0x2C
+                            | 0x30..=0x3B
+                            | 0x3F..=0x5B
+                            | 0x5D..=0x7A
+                            | 0x7C
+                            | 0x7E..=0xFE => {
+                                cursor += 1;
+                                yystate = 11;
+                                continue 'yyl;
+                            }
+                            0x2E => {
+                                cursor += 1;
+                                yystate = 15;
+                                continue 'yyl;
+                            }
+                            0x3E => {
+                                cursor += 1;
+                                yystate = 16;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    12 => {
+                        return Some((start + 1..cursor - 1, cursor - 1, true));
+                    }
+                    13 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x41..=0x5A => {
+                                cursor += 1;
+                                yystate = 8;
+                                continue 'yyl;
+                            }
+                            0x61..=0x7A => {
+                                cursor += 1;
+                                yystate = 9;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    14 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x00..=0x08
+                            | 0x0E..=0x1F
+                            | 0x23..=0x26
+                            | 0x28..=0x2C
+                            | 0x30..=0x3B
+                            | 0x3F..=0x5B
+                            | 0x5D..=0x7A
+                            | 0x7C
+                            | 0x7E..=0xFE => {
+                                cursor += 1;
+                                yystate = 14;
+                                continue 'yyl;
+                            }
+                            0x3E => {
+                                cursor += 1;
+                                yystate = 16;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    15 => {
+                        yych = unsafe {
+                            if cursor < len {
+                                *s.as_bytes().get_unchecked(cursor)
+                            } else {
+                                255
+                            }
+                        };
+                        match yych {
+                            0x41..=0x5A => {
+                                cursor += 1;
+                                yystate = 11;
+                                continue 'yyl;
+                            }
+                            0x61..=0x7A => {
+                                cursor += 1;
+                                yystate = 14;
+                                continue 'yyl;
+                            }
+                            _ => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
+                        }
+                    }
+                    16 => {
+                        return Some((start + 2..cursor - 1, cursor, false));
+                    }
+                    _ => panic!("internal lexer error"),
+                }
+            }
+        }
+    }
 }
