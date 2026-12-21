@@ -892,7 +892,7 @@ fn commonmark_footnote_after_open_heex_block_reads_back_alike(input: &str, cm: &
 #[test_case("a\n\t{x\ny}\n", "a\n    {x\ny}\n")]
 #[test_case("a\n\t<L b={>c\n", "a\n    <L b={>c\n")]
 #[test_case("<K/>{\n}\n", "<K/>{\n}\n")]
-#[test_case("<N</N><\n", "<N</N><\n")]
+#[test_case("<N </N><\n", "<N </N><\n")]
 #[test_case("<I/>\\\nb\n", "<I/>\\\nb\n")]
 #[test_case("<K {a/>b\nc}>\n", "<K {a/>b\nc}>\n")]
 #[test_case("<K {a</K>b\nc}>\n", "<K {a</K>b\nc}>\n")]
@@ -1070,8 +1070,8 @@ fn commonmark_heex_block_in_container_reads_back_alike(input: &str, cm: &str) {
 #[test_case("a http://b\n", "a <http://b>\n")]
 #[test_case("a <%@b.c>\n", "a [%\\@b.c](mailto:%@b.c)\n")]
 #[test_case("a\n\t<%@b.c>\n", "a\n[%\\@b.c](mailto:%@b.c)\n")]
-#[test_case("[<PP:{>]()\n", "\\[[PP:\\{](PP:{)\\]()\n")]
-#[test_case("a\n\t<PP:{>\n", "a\n[PP:\\{](PP:{)\n")]
+#[test_case("[<PP:/{>]()\n", "\\[[PP\\:/\\{](PP:/{)\\]()\n")]
+#[test_case("a\n\t<PP:/{>\n", "a\n[PP\\:/\\{](PP:/{)\n")]
 #[test_case("-HTTP://Q\"^\"\n", "\\-[HTTP\\://Q\"^](HTTP://Q\"^)\"\n")]
 fn commonmark_autolink_reading_as_heex_tag_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();

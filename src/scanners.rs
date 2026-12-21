@@ -18890,7 +18890,6 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
     {
         #[allow(unused_assignments)]
         let mut yych: u8 = 0;
-        let mut yyaccept: usize = 0;
         let mut yystate: usize = 0;
         'yyl: loop {
             match yystate {
@@ -18922,7 +18921,6 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                     return None;
                 }
                 3 => {
-                    yyaccept = 0;
                     marker = cursor;
                     yych = unsafe {
                         if cursor < len {
@@ -18959,7 +18957,7 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                     match yych {
                         0x61..=0x7A => {
                             cursor += 1;
-                            yystate = 8;
+                            yystate = 7;
                             continue 'yyl;
                         }
                         _ => {
@@ -18970,17 +18968,10 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                 }
                 5 => {
                     cursor = marker;
-                    if yyaccept == 0 {
-                        yystate = 2;
-                        continue 'yyl;
-                    } else {
-                        yystate = 7;
-                        continue 'yyl;
-                    }
+                    yystate = 2;
+                    continue 'yyl;
                 }
                 6 => {
-                    yyaccept = 1;
-                    marker = cursor;
                     yych = unsafe {
                         if cursor < len {
                             *s.as_bytes().get_unchecked(cursor)
@@ -19002,21 +18993,23 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                             yystate = 6;
                             continue 'yyl;
                         }
+                        0x21..=0x22 | 0x27 | 0x2D | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                            yystate = 5;
+                            continue 'yyl;
+                        }
                         0x2E => {
                             cursor += 1;
                             yystate = 9;
                             continue 'yyl;
                         }
                         _ => {
-                            yystate = 7;
+                            cursor += 1;
+                            yystate = 8;
                             continue 'yyl;
                         }
                     }
                 }
                 7 => {
-                    return Some(cursor - 1);
-                }
-                8 => {
                     yych = unsafe {
                         if cursor < len {
                             *s.as_bytes().get_unchecked(cursor)
@@ -19035,14 +19028,22 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                         | 0x7C
                         | 0x7E..=0xFE => {
                             cursor += 1;
-                            yystate = 8;
-                            continue 'yyl;
-                        }
-                        _ => {
                             yystate = 7;
                             continue 'yyl;
                         }
+                        0x21..=0x22 | 0x27 | 0x2D..=0x2E | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                            yystate = 5;
+                            continue 'yyl;
+                        }
+                        _ => {
+                            cursor += 1;
+                            yystate = 8;
+                            continue 'yyl;
+                        }
                     }
+                }
+                8 => {
+                    return Some(cursor - 2);
                 }
                 9 => {
                     yych = unsafe {
@@ -19060,7 +19061,7 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
                         }
                         0x61..=0x7A => {
                             cursor += 1;
-                            yystate = 8;
+                            yystate = 7;
                             continue 'yyl;
                         }
                         _ => {
@@ -19928,7 +19929,6 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
         {
             #[allow(unused_assignments)]
             let mut yych: u8 = 0;
-            let mut yyaccept: usize = 0;
             let mut yystate: usize = 0;
             'yyl: loop {
                 match yystate {
@@ -19964,7 +19964,6 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                         continue 'scan;
                     }
                     3 => {
-                        yyaccept = 0;
                         marker = cursor;
                         yych = unsafe {
                             if cursor < len {
@@ -20009,7 +20008,7 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                         match yych {
                             0x61..=0x7A => {
                                 cursor += 1;
-                                yystate = 10;
+                                yystate = 9;
                                 continue 'yyl;
                             }
                             _ => {
@@ -20020,13 +20019,8 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                     }
                     6 => {
                         cursor = marker;
-                        if yyaccept == 0 {
-                            yystate = 2;
-                            continue 'yyl;
-                        } else {
-                            yystate = 9;
-                            continue 'yyl;
-                        }
+                        yystate = 2;
+                        continue 'yyl;
                     }
                     7 => {
                         yych = unsafe {
@@ -20039,12 +20033,12 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                         match yych {
                             0x2E => {
                                 cursor += 1;
-                                yystate = 11;
+                                yystate = 10;
                                 continue 'yyl;
                             }
                             0x41..=0x5A => {
                                 cursor += 1;
-                                yystate = 12;
+                                yystate = 11;
                                 continue 'yyl;
                             }
                             _ => {
@@ -20054,8 +20048,6 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                         }
                     }
                     8 => {
-                        yyaccept = 1;
-                        marker = cursor;
                         yych = unsafe {
                             if cursor < len {
                                 *s.as_bytes().get_unchecked(cursor)
@@ -20077,21 +20069,23 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                                 yystate = 8;
                                 continue 'yyl;
                             }
+                            0x21..=0x22 | 0x27 | 0x2D | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                                yystate = 6;
+                                continue 'yyl;
+                            }
                             0x2E => {
                                 cursor += 1;
                                 yystate = 13;
                                 continue 'yyl;
                             }
                             _ => {
-                                yystate = 9;
+                                cursor += 1;
+                                yystate = 12;
                                 continue 'yyl;
                             }
                         }
                     }
                     9 => {
-                        return Some((start + 1..cursor, cursor, true));
-                    }
-                    10 => {
                         yych = unsafe {
                             if cursor < len {
                                 *s.as_bytes().get_unchecked(cursor)
@@ -20110,16 +20104,21 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                             | 0x7C
                             | 0x7E..=0xFE => {
                                 cursor += 1;
-                                yystate = 10;
+                                yystate = 9;
+                                continue 'yyl;
+                            }
+                            0x21..=0x22 | 0x27 | 0x2D..=0x2E | 0x3C..=0x3D | 0x5C | 0x7B | 0x7D => {
+                                yystate = 6;
                                 continue 'yyl;
                             }
                             _ => {
-                                yystate = 9;
+                                cursor += 1;
+                                yystate = 12;
                                 continue 'yyl;
                             }
                         }
                     }
-                    11 => {
+                    10 => {
                         yych = unsafe {
                             if cursor < len {
                                 *s.as_bytes().get_unchecked(cursor)
@@ -20139,7 +20138,7 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                             }
                         }
                     }
-                    12 => {
+                    11 => {
                         yych = unsafe {
                             if cursor < len {
                                 *s.as_bytes().get_unchecked(cursor)
@@ -20158,7 +20157,7 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                             | 0x7C
                             | 0x7E..=0xFE => {
                                 cursor += 1;
-                                yystate = 12;
+                                yystate = 11;
                                 continue 'yyl;
                             }
                             0x2E => {
@@ -20177,6 +20176,9 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                             }
                         }
                     }
+                    12 => {
+                        return Some((start + 1..cursor - 1, cursor - 1, true));
+                    }
                     13 => {
                         yych = unsafe {
                             if cursor < len {
@@ -20193,7 +20195,7 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                             }
                             0x61..=0x7A => {
                                 cursor += 1;
-                                yystate = 10;
+                                yystate = 9;
                                 continue 'yyl;
                             }
                             _ => {
@@ -20246,7 +20248,7 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
                         match yych {
                             0x41..=0x5A => {
                                 cursor += 1;
-                                yystate = 12;
+                                yystate = 11;
                                 continue 'yyl;
                             }
                             0x61..=0x7A => {

@@ -41,7 +41,7 @@ A [name character](@) is any character other than whitespace, `.`, `-`, `<`, `>`
 * a [module component name](@) is one or more [module names][module name] separated by `.`, optionally followed by a [function component name]; and,
 * a [component name](@) is either a [function component name] or a [module component name].
 
-An [opening tag](@) is a `<` followed by a [component name], any attributes, and a `>` or `/>`.  A `>` or `/>` inside a quoted attribute value (`"…"` or `'…'`) or an [expression] doesn't end the tag.  An opening tag that ends with `/>` is [self-closing](@).
+An [opening tag](@) is a `<` followed by a [component name], any attributes, and a `>` or `/>`.  The component name must be followed by whitespace, `/` or `>`.  A `>` or `/>` inside a quoted attribute value (`"…"` or `'…'`) or an [expression] doesn't end the tag.  An opening tag that ends with `/>` is [self-closing](@).
 
 A [closing tag](@) is `</`, followed by a [component name] and `>`, with nothing between them.
 
@@ -290,6 +290,17 @@ Function component names begin with a lowercase letter, and module component nam
 .
 <p>&lt;.Card&gt;a&lt;/.Card&gt;</p>
 <p>&lt;card.item&gt;b&lt;/card.item&gt;</p>
+````````````````````````````````
+
+A component name must be followed by whitespace, `/` or `>`, so neither of these is an [element] either:
+
+```````````````````````````````` example -e phoenix-heex --unsafe
+<.card-item>a</.card-item>
+
+<.card.item>b</.card.item>
+.
+<p>&lt;.card-item&gt;a&lt;/.card-item&gt;</p>
+<p>&lt;.card.item&gt;b&lt;/.card.item&gt;</p>
 ````````````````````````````````
 
 Module component names may have several parts, and may end with a [function component name]:

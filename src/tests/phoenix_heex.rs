@@ -2730,8 +2730,11 @@ fn block_and_inline_ends_agree() {
     use crate::parser::phoenix_heex::{HeexNode, InlineEnds, Scan, Tag};
 
     agreement_cases(&mut |s| {
-        let (node, mut scan) = Scan::open(s).unwrap();
         let inline = InlineEnds::default().end(s, 0);
+        let Some((node, mut scan)) = Scan::open(s) else {
+            std::assert_eq!(inline, None, "{s:?}");
+            return;
+        };
         let mut offset = 0;
         let mut block = None;
         if let HeexNode::Tag(ref name) = node {
@@ -2773,5 +2776,32 @@ fn escape_escapes_heex() {
         [extension.phoenix_heex, render.escape],
         "a <.b c=\"d\" /> {@e}\n\n<%= f %>\n",
         "<p>a &lt;.b c=&quot;d&quot; /&gt; {@e}</p>\n&lt;%= f %&gt;\n",
+    );
+}
+
+#[test]
+fn tag_name_must_end_at_whitespace_slash_or_gt() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<.a.b>x</.a.b>\n\nafter <.c-d> <.e{f}> <.g\\h>\n",
+        "<p>&lt;.a.b&gt;x&lt;/.a.b&gt;</p>\n<p>after &lt;.c-d&gt; &lt;.e{f}&gt; &lt;.g\\h&gt;</p>\n",
+    );
+}
+
+#[test]
+fn tag_name_may_end_at_line_end() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<.a\n  b=\"c\"\n/>\nafter <.d\ne=\"f\" /> g\n",
+        "<.a\n  b=\"c\"\n/>\n<p>after <.d\ne=\"f\" /> g</p>\n",
+    );
+}
+
+#[test]
+fn nested_tag_needs_name_end_to_count() {
+    html_opts!(
+        [extension.phoenix_heex, render.r#unsafe],
+        "<.a>\n<.a.b>\n</.a>\nafter\n",
+        "<.a>\n<.a.b>\n</.a>\n<p>after</p>\n",
     );
 }

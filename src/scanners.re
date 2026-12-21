@@ -65,6 +65,7 @@
     phoenix_slot = [:][a-z]+ [^<>{}!"'/=\\ \t\r\n\v\f\xff]*;
     phoenix_tag = phoenix_function_component | phoenix_module_component | phoenix_slot;
     phoenix_block_tag = phoenix_function_component | phoenix_module_component;
+    phoenix_tag_name_end = [ \t\r\n\v\f/>\xff];
 */
 
 pub fn open_block_directive_fence(s: &str) -> Option<usize> {
@@ -516,7 +517,7 @@ pub fn phoenix_opening_tag(s: &str) -> Option<usize> {
     let mut marker = 0;
     let len = s.len();
 /*!re2c
-    [<] phoenix_block_tag { return Some(cursor - 1); }
+    [<] phoenix_block_tag phoenix_tag_name_end { return Some(cursor - 2); }
     * { return None; }
 */
 }
@@ -627,7 +628,7 @@ pub fn phoenix_element_token(s: &str) -> Option<(std::ops::Range<usize>, usize, 
     'scan: loop {
         let start = cursor;
 /*!re2c
-    [<] phoenix_block_tag { return Some((start + 1..cursor, cursor, true)); }
+    [<] phoenix_block_tag phoenix_tag_name_end { return Some((start + 1..cursor - 1, cursor - 1, true)); }
     [<][/] phoenix_block_tag [>] { return Some((start + 2..cursor - 1, cursor, false)); }
     [\xff] { return None; }
     * { continue 'scan; }
