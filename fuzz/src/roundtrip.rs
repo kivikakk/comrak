@@ -63,7 +63,7 @@ pub fn options() -> Options<'static> {
 
 type Variant = fn(&mut Options<'static>);
 
-const VARIANTS: [Variant; 13] = [
+const VARIANTS: [Variant; 15] = [
     |options| options.render.hardbreaks = true,
     |options| options.render.escape = true,
     |options| options.parse.ignore_setext = true,
@@ -83,6 +83,8 @@ const VARIANTS: [Variant; 13] = [
     |options| options.render.experimental_minimize_commonmark = true,
     |options| options.render.width = 20,
     |options| options.extension.strikethrough = false,
+    |options| options.extension.math_dollars_block = false,
+    |options| options.extension.math_latex_block = false,
 ];
 
 pub fn variant(selector: u16) -> Options<'static> {
