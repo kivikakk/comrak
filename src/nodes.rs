@@ -979,11 +979,15 @@ pub struct NodeMultilineBlockQuote {
 #[non_exhaustive]
 pub struct NodeMath {
     /// Whether this is dollar math (`$` or `$$`).
-    /// `false` indicates it is code math
+    /// `false` indicates it is code math.
     pub dollar_math: bool,
 
-    /// Whether this is display math (using `$$`)
+    /// Whether this is display math (using `$$`).
     pub display_math: bool,
+
+    /// Whether this is LaTeX-style match (using `\(...\)`, `\[...\]`).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub latex: bool,
 
     /// The literal contents of the math span.
     /// As the contents are not interpreted as Markdown at all,
@@ -998,6 +1002,7 @@ impl NodeMath {
         NodeMath {
             dollar_math: true,
             display_math,
+            latex: false,
             literal: literal.into(),
         }
     }
