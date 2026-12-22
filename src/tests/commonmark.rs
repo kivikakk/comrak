@@ -2,6 +2,7 @@ use ntest::test_case;
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{Ast, LineColumn, ListType, NodeList};
+use crate::options::ListStyleType;
 
 use super::*;
 
@@ -1732,6 +1733,32 @@ fn commonmark_wikilink_label_keeps_its_edge_whitespace(input: &str) {
     cm::format_document(root, &options, &mut written).unwrap();
     assert_eq!(
         markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
+#[test_case("*", "", "-     * * *\n", "* ```\n  * * *\n  ```\n")]
+#[test_case("*", "rust", "-     * * *\n", "-     * * *\n")]
+#[test_case("-", "rust", "*     - -\n", "*     - -\n")]
+#[test_case("-", "rust", "*     -\n", "-     -\n")]
+#[test_case("+", "rust", "*     + + +\n", "+     + + +\n")]
+fn commonmark_list_style_changes_only_for_thematic_break(
+    bullet: &str,
+    default_info_string: &str,
+    input: &str,
+    expected: &str,
+) {
+    let mut options = Options::default();
+    options.render.list_style = match bullet {
+        "-" => ListStyleType::Dash,
+        "+" => ListStyleType::Plus,
+        _ => ListStyleType::Star,
+    };
+    options.parse.default_info_string =
+        (!default_info_string.is_empty()).then(|| default_info_string.to_string());
+    commonmark(input, expected, Some(&options));
+    assert_eq!(
+        markdown_to_html(expected, &options),
         markdown_to_html(input, &options)
     );
 }

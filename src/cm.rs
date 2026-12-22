@@ -250,7 +250,7 @@ impl<'a> Analysis<'a> {
             options.render.ignore_empty_links,
             unwrapped,
         );
-        let rebulleted_lists = rebulleted_lists(root, options.render.list_style as u8, &blanks);
+        let rebulleted_lists = rebulleted_lists(root, options, &blanks);
         Analysis {
             #[cfg(feature = "grid_table")]
             root,
@@ -1627,12 +1627,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn writes_indented_code(&self, node: Node<'a>, ncb: &NodeCodeBlock) -> bool {
         let info = ncb.info.as_bytes();
         let literal = ncb.literal.as_bytes();
-        let indentable = !(ncb.fenced || strings::is_blank_to_line_end(&ncb.literal));
-        let keeps_default_off = indentable
-            && info.is_empty()
-            && self.options.parse.default_info().is_some()
-            && !self.options.render.prefer_fenced
-            && !(self.fenced_code_attributes() && has_attributes(node));
+        let keeps_default_off = keeps_default_info_off(node, ncb, self.options);
         #[allow(clippy::len_zero)]
         let fenced = info.len() > 0
             || literal.len() <= 2
@@ -2968,10 +2963,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn fenced_code_attributes(&self) -> bool {
-        #[cfg(feature = "attributes")]
-        return self.options.extension.fenced_code_attributes;
-        #[cfg(not(feature = "attributes"))]
-        return false;
+        fenced_code_attributes(self.options)
     }
 
     fn inline_code_attributes(&self) -> bool {
@@ -4299,12 +4291,16 @@ fn writes_bracket(node: Node<'_>) -> bool {
 
 fn rebulleted_lists<'a>(
     root: Node<'a>,
-    bullet: u8,
+    options: &Options,
     blanks: &Blanks<'a>,
 ) -> HashSet<*const AstNode<'a>> {
+    let bullet = options.render.list_style as u8;
     root.descendants()
         .filter(|&node| match node.data().value {
-            NodeValue::CodeBlock(ref ncb) => !ncb.fenced && continues_bullets(&ncb.literal, bullet),
+            NodeValue::CodeBlock(ref ncb) => {
+                keeps_default_info_off(node, ncb, options)
+                    && continues_thematic_break(&ncb.literal, bullet)
+            }
             _ => false,
         })
         .filter_map(|code| blanks.marked_item(code)?.parent())
@@ -4313,16 +4309,32 @@ fn rebulleted_lists<'a>(
         .collect()
 }
 
-fn continues_bullets(literal: &str, bullet: u8) -> bool {
+fn continues_thematic_break(literal: &str, bullet: u8) -> bool {
     let line = literal
         .split(['\r', '\n'])
         .next()
         .unwrap_or_default()
         .as_bytes();
-    line.contains(&bullet)
+    matches!(bullet, b'-' | b'*')
+        && line.iter().filter(|&&b| b == bullet).count() >= 2
         && line
             .iter()
             .all(|&b| b == bullet || matches!(b, b' ' | b'\t'))
+}
+
+fn keeps_default_info_off(node: Node<'_>, ncb: &NodeCodeBlock, options: &Options) -> bool {
+    !(ncb.fenced || strings::is_blank_to_line_end(&ncb.literal))
+        && ncb.info.is_empty()
+        && options.parse.default_info().is_some()
+        && !options.render.prefer_fenced
+        && !(fenced_code_attributes(options) && has_attributes(node))
+}
+
+fn fenced_code_attributes(options: &Options) -> bool {
+    #[cfg(feature = "attributes")]
+    return options.extension.fenced_code_attributes;
+    #[cfg(not(feature = "attributes"))]
+    return false;
 }
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
