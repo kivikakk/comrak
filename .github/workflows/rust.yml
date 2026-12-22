@@ -4,7 +4,7 @@ on: [push, pull_request]
 
 env:
   MSRV: "1.89"
-  # Keep in sync with publicApiToolchain in flake.nix.
+  # Keep in sync with apiNightlyToolchain in flake.nix.
   API_NIGHTLY: nightly-2026-01-16
 
 jobs:

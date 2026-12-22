@@ -40,7 +40,7 @@
 
       # Keep in sync with API_NIGHTLY in .github/workflows/rust.yml.  When bumping
       # the date, set sha256 to "" and take the correct hash from the error.
-      publicApiToolchain =
+      apiNightlyToolchain =
         system:
         fenix.packages.${system}.toolchainOf {
           channel = "nightly";
@@ -141,11 +141,12 @@
             toolchain = msrvToolchain system;
           };
 
-          public-api = pkgs.mkShell {
-            name = "comrak-public-api";
+          api-nightly = pkgs.mkShell {
+            name = "comrak-api-nightly";
             packages = [
-              (publicApiToolchain system).minimalToolchain
+              (apiNightlyToolchain system).minimalToolchain
               pkgs.cargo-public-api
+              pkgs.cargo-semver-checks
             ];
           };
         }
