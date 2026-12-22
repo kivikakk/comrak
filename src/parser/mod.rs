@@ -919,7 +919,12 @@ where
         };
 
         let bytes = line.as_bytes();
-        if self.indent <= 3 && is_math_block_fence(&line[self.first_nonspace..], nmb.fences().1) {
+        if self.indent <= 3
+            && is_math_block_fence(
+                &line[self.first_nonspace..],
+                NodeMathBlock::fences(nmb.latex).1,
+            )
+        {
             nmb.closed = true;
             ast.sourcepos.end = (self.line_number, self.curline_end_col).into();
             self.current = self.finalize_borrowed(container, ast).unwrap();

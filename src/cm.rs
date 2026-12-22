@@ -3284,12 +3284,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             math.fence_offset
         };
-        if !self.math_block_holds(math, fence_offset) {
+        let Some(latex) = [math.latex, !math.latex]
+            .into_iter()
+            .find(|&latex| self.math_block_holds(&math.literal, latex, fence_offset))
+        else {
             let ncb = NodeCodeBlock::fenced("math", math.literal.clone());
             return self.format_code_block(node, &ncb, entering);
-        }
+        };
 
-        let (open, close) = math.fences();
+        let (open, close) = NodeMathBlock::fences(latex);
         if self.callout_title_depth > 0 {
             return self.write_str(open);
         }
@@ -3317,16 +3320,17 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn math_block_holds(&self, math: &NodeMathBlock, fence_offset: usize) -> bool {
+    fn math_block_holds(&self, literal: &str, latex: bool, fence_offset: usize) -> bool {
         let extension = &self.options.extension;
-        let enabled = if math.latex {
+        let close = NodeMathBlock::fences(latex).1;
+        let enabled = if latex {
             extension.math_latex && extension.math_latex_block
         } else {
             extension.math_dollars && extension.math_dollars_block
         };
         enabled
             && fence_offset <= 3
-            && !math.literal.split(['\r', '\n']).any(|line| {
+            && !literal.split(['\r', '\n']).any(|line| {
                 let content = line.trim_start_matches([' ', '\t']);
                 let start = self.prefix.len() + fence_offset;
                 let end =
@@ -3336,7 +3340,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                             b'\t' => column + TAB_STOP - column % TAB_STOP,
                             _ => column + 1,
                         });
-                fence_offset + end - start <= 3 && is_math_block_fence(content, math.fences().1)
+                fence_offset + end - start <= 3 && is_math_block_fence(content, close)
             })
     }
 
