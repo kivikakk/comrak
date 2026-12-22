@@ -247,7 +247,7 @@ impl<'a> Analysis<'a> {
         let blanks = Blanks::new(
             root,
             options.extension.ofm_comments,
-            options.render.ignore_empty_links,
+            options.ignores_empty_links(),
             unwrapped,
         );
         let rebulleted_lists = rebulleted_lists(root, options, &blanks);
@@ -2784,7 +2784,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn ignored_as_empty(&self, node: Node<'a>) -> bool {
-        self.options.render.ignore_empty_links
+        self.options.ignores_empty_links()
             && node_matches!(node, NodeValue::Link(..))
             && node.children().all(|child| match child.data().value {
                 NodeValue::Text(ref text) => strings::is_blank(text),

@@ -1724,7 +1724,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         }
 
         // Ensure there was text if this was a link and not an image link
-        if self.options.render.ignore_empty_links && !is_image {
+        if self.options.ignores_empty_links() && !is_image {
             let mut non_blank_found = false;
             let mut itm = last.inl_text.next_sibling();
             while let Some(it) = itm {

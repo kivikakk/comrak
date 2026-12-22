@@ -1166,11 +1166,36 @@ pub struct Parse<'c> {
     /// ```
     #[cfg_attr(feature = "bon", builder(default))]
     pub sourcepos_chars: bool,
+
+    /// Ignore empty links in input.
+    ///
+    /// ```rust
+    /// # use comrak::{markdown_to_html, Options};
+    /// let mut options = Options::default();
+    /// let input = "[]()";
+    ///
+    /// assert_eq!(markdown_to_html(input, &options),
+    ///            "<p><a href=\"\"></a></p>\n");
+    ///
+    /// options.parse.ignore_empty_links = true;
+    /// assert_eq!(markdown_to_html(input, &options), "<p>[]()</p>\n");
+    /// ```
+    ///
+    /// This option was previously available as `render.ignore_empty_links`,
+    /// which is deprecated and will be removed in 2.0; setting either field
+    /// enables the option.
+    #[cfg_attr(feature = "bon", builder(default))]
+    pub ignore_empty_links: bool,
 }
 
 impl Options<'_> {
     pub(crate) fn keeps_escaped(&self) -> bool {
         self.parse.escaped_char_spans || self.render.escaped_char_spans
+    }
+
+    #[allow(deprecated)]
+    pub(crate) fn ignores_empty_links(&self) -> bool {
+        self.parse.ignore_empty_links || self.render.ignore_empty_links
     }
 }
 
@@ -1443,18 +1468,11 @@ pub struct Render {
 
     /// Ignore empty links in input.
     ///
-    /// ```rust
-    /// # use comrak::{markdown_to_html, Options};
-    /// let mut options = Options::default();
-    /// let input = "[]()";
-    ///
-    /// assert_eq!(markdown_to_html(input, &options),
-    ///            "<p><a href=\"\"></a></p>\n");
-    ///
-    /// options.render.ignore_empty_links = true;
-    /// assert_eq!(markdown_to_html(input, &options), "<p>[]()</p>\n");
-    /// ```
+    /// Deprecated: use [`parse.ignore_empty_links`](Parse::ignore_empty_links)
+    /// instead; this field will be removed in 2.0.  Setting this field still
+    /// has the same effect as setting `parse.ignore_empty_links`.
     #[cfg_attr(feature = "bon", builder(default))]
+    #[deprecated(note = "use `parse.ignore_empty_links` instead; will be removed in 2.0")]
     pub ignore_empty_links: bool,
 
     /// Enables GFM quirks in HTML output which break CommonMark compatibility.

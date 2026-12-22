@@ -4790,7 +4790,7 @@ fn empty_link_writes_no_markup_from_its_address_when_ignored(
 ) {
     let arena = Arena::new();
     let mut options = Options::default();
-    options.render.ignore_empty_links = true;
+    options.parse.ignore_empty_links = true;
     let root = document_paragraph(
         &arena,
         vec![text(&arena, "a"), link(&arena, url, title, label)],
@@ -4809,7 +4809,7 @@ fn empty_link_writes_no_markup_from_its_address_when_ignored(
 fn ignored_empty_link_after_spaces_keeps_soft_break() {
     let arena = Arena::new();
     let mut options = Options::default();
-    options.render.ignore_empty_links = true;
+    options.parse.ignore_empty_links = true;
     let root = document_paragraph(
         &arena,
         vec![
@@ -4833,7 +4833,7 @@ fn link_of_a_line_break_at_a_paragraph_edge_writes_no_markup_when_empty_links_ar
 ) {
     let arena = Arena::new();
     let mut options = Options::default();
-    options.render.ignore_empty_links = true;
+    options.parse.ignore_empty_links = true;
     let held = tree(
         &arena,
         NodeValue::Link(Box::new(NodeLink::new("b", ""))),
@@ -4855,7 +4855,7 @@ fn link_of_a_line_break_at_a_paragraph_edge_writes_no_markup_when_empty_links_ar
 fn link_of_text_past_a_line_ending_stays_link_when_empty_links_are_ignored() {
     let arena = Arena::new();
     let mut options = Options::default();
-    options.render.ignore_empty_links = true;
+    options.parse.ignore_empty_links = true;
     let root = document_paragraph(&arena, vec![link(&arena, "b", "", "\na")]);
 
     let reparsed = reparse(&arena, root, &options, "[&#10;a](b)\n");
@@ -4978,7 +4978,7 @@ fn heading_ending_in_heex_expression_before_line_break_takes_no_attributes() {
 fn ignored_empty_link_of_indentation_stays_in_paragraph() {
     let arena = Arena::new();
     let mut options = Options::default();
-    options.render.ignore_empty_links = true;
+    options.parse.ignore_empty_links = true;
     let root = document_paragraph(
         &arena,
         vec![link(&arena, "b", "", "    "), text(&arena, "a")],

@@ -297,6 +297,7 @@ impl OptionArgs {
             .ignore_setext(self.ignore_setext)
             .leave_link_reference_definitions(self.leave_link_reference_definitions)
             .sourcepos_chars(self.sourcepos_chars)
+            .ignore_empty_links(self.ignore_empty_links)
             .build();
 
         let render = options::Render::builder()
@@ -313,7 +314,6 @@ impl OptionArgs {
             .experimental_minimize_commonmark(self.experimental_minimize_commonmark)
             .compact_html(self.compact)
             .escaped_char_spans(self.escaped_char_spans)
-            .ignore_empty_links(self.ignore_empty_links)
             .gfm_quirks(self.gfm_quirks || self.gfm)
             .tasklist_classes(self.tasklist_classes)
             .grid_table_widths(self.grid_table_widths)
