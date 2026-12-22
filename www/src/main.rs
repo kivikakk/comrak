@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use comrak::markdown_to_html_with_plugins;
-use comrak_www::{Doc, SNAP, escape, page_options, plugins, render_with_slots};
+use comrak_www::{DOC_HEAD, Doc, SNAP, escape, page_options, plugins, render_with_slots};
 use syntect::highlighting::ThemeSet;
 use syntect::html::{ClassStyle, css_for_theme_with_class_style};
 
@@ -16,12 +16,6 @@ const ASSETS: &[&str] = &[
     "comrak.png",
     "favicon.png",
 ];
-const DOC_HEAD: &str = r#"
-    <link rel="stylesheet" href="/katex/katex.min.css">
-    <script defer src="/katex/katex.min.js"></script>
-    <script defer src="/examples.js"></script>
-    <noscript><style>.example-view[hidden] { display: block; }</style></noscript>
-"#;
 const INDEX_DESCRIPTION: &str = "Homepage of Comrak, a CommonMark and GitHub Flavored Markdown parser and renderer. Standalone tool and Rust library.";
 const DOCS_DESCRIPTION: &str = "Documentation for Comrak's extensions and options.";
 

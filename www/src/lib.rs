@@ -18,6 +18,13 @@ use yaml_rust::YamlLoader;
 
 pub const SNAP: &str = "COMRAK_SNAP";
 
+pub const DOC_HEAD: &str = r#"
+    <link rel="stylesheet" href="/katex/katex.min.css">
+    <script defer src="/katex/katex.min.js"></script>
+    <script defer src="/examples.js"></script>
+    <noscript><style>.example-view[hidden] { display: block; }</style></noscript>
+"#;
+
 const GROUPS: [&str; 3] = ["extensions", "options", "combinations"];
 
 static HIGHLIGHTER: LazyLock<SyntectAdapter> = LazyLock::new(|| SyntectAdapter::new(None));
