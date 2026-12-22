@@ -282,33 +282,74 @@ impl Doc {
     }
 }
 
-pub fn render_with_slots(source: &str, slots: &[(&str, &str)]) -> String {
+pub fn render_with_slots(source: &str, slots: &[(&str, Option<&str>)]) -> String {
     let mut options = page_options();
     options.render.r#unsafe = true;
 
     let arena = Arena::new();
     let document = parse_document(&arena, source, &options);
 
-    let mut filled: Vec<(Node<'_>, &str)> = vec![];
-    for &(name, html) in slots {
-        let marker = format!("{{{{{name}}}}}");
-        let paragraphs: Vec<_> = document
+    let marker_paragraphs = |marker: &str| -> Vec<Node<'_>> {
+        document
             .descendants()
             .filter(|node| {
                 matches!(node.data().value, NodeValue::Paragraph) && node.collect_text() == marker
             })
-            .collect();
-        let [paragraph] = paragraphs[..] else {
+            .collect()
+    };
+
+    for &(name, html) in slots {
+        let marker = format!("{{{{{name}}}}}");
+        let [paragraph] = marker_paragraphs(&marker)[..] else {
             panic!("`{marker}` must be its own paragraph exactly once");
         };
-        filled.push((paragraph, html));
-    }
 
-    for (paragraph, html) in filled {
-        let mut nhb = NodeHtmlBlock::new(html.to_string());
-        nhb.block_type = 6;
-        paragraph.insert_after(arena.alloc(NodeValue::HtmlBlock(nhb).into()));
-        paragraph.detach();
+        let open_marker = format!("{{{{#{name}}}}}");
+        let close_marker = format!("{{{{/{name}}}}}");
+        let section = match (
+            &marker_paragraphs(&open_marker)[..],
+            &marker_paragraphs(&close_marker)[..],
+        ) {
+            ([], []) => None,
+            (&[open], &[close]) => Some((open, close)),
+            _ => panic!(
+                "`{open_marker}` and `{close_marker}` must each be their own paragraph exactly once"
+            ),
+        };
+
+        match (html, section) {
+            (Some(html), section) => {
+                let mut nhb = NodeHtmlBlock::new(html.to_string());
+                nhb.block_type = 6;
+                paragraph.insert_after(arena.alloc(NodeValue::HtmlBlock(nhb).into()));
+                paragraph.detach();
+                if let Some((open, close)) = section {
+                    open.detach();
+                    close.detach();
+                }
+            }
+            (None, Some((open, close))) => {
+                let body: Vec<_> = open.following_siblings().collect();
+                let end = body
+                    .iter()
+                    .position(|&node| std::ptr::eq(node, close))
+                    .unwrap_or_else(|| {
+                        panic!("`{close_marker}` must follow `{open_marker}` as a sibling")
+                    });
+                assert!(
+                    body[..end]
+                        .iter()
+                        .any(|&node| std::ptr::eq(node, paragraph)),
+                    "`{marker}` must be within `{open_marker}` and `{close_marker}`"
+                );
+                for node in &body[..=end] {
+                    node.detach();
+                }
+            }
+            (None, None) => {
+                panic!("empty `{marker}` must be within `{open_marker}` and `{close_marker}`")
+            }
+        }
     }
 
     let mut html = String::new();

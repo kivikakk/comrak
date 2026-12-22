@@ -164,7 +164,7 @@ fn draft_is_boolean() {
 fn slots_fill_their_paragraphs() {
     let html = render_with_slots(
         "Before.\n\n{{a}}\n\nBetween.\n\n{{b}}\n\nAfter.\n",
-        &[("a", "<nav>A</nav>\n"), ("b", "<nav>B</nav>\n")],
+        &[("a", Some("<nav>A</nav>\n")), ("b", Some("<nav>B</nav>\n"))],
     );
 
     assert_eq!(
@@ -176,11 +176,46 @@ fn slots_fill_their_paragraphs() {
 #[test]
 #[should_panic(expected = "`{{a}}` must be its own paragraph exactly once")]
 fn slots_are_filled_once() {
-    render_with_slots("{{a}}\n\n{{a}}\n", &[("a", "")]);
+    render_with_slots("{{a}}\n\n{{a}}\n", &[("a", Some(""))]);
 }
 
 #[test]
 #[should_panic(expected = "`{{a}}` must be its own paragraph exactly once")]
 fn slots_are_whole_paragraphs() {
-    render_with_slots("See {{a}}.\n", &[("a", "")]);
+    render_with_slots("See {{a}}.\n", &[("a", Some(""))]);
+}
+
+#[test]
+fn filled_slots_keep_their_sections() {
+    let html = render_with_slots(
+        "Before.\n\n{{#a}}\n\nIntro.\n\n{{a}}\n\n{{/a}}\n\nAfter.\n",
+        &[("a", Some("<nav>A</nav>\n"))],
+    );
+
+    assert_eq!(
+        html,
+        "<p>Before.</p>\n<p>Intro.</p>\n<nav>A</nav>\n<p>After.</p>\n"
+    );
+}
+
+#[test]
+fn empty_slots_drop_their_sections() {
+    let html = render_with_slots(
+        "Before.\n\n{{#a}}\n\nIntro.\n\n{{a}}\n\n{{/a}}\n\nAfter.\n",
+        &[("a", None)],
+    );
+
+    assert_eq!(html, "<p>Before.</p>\n<p>After.</p>\n");
+}
+
+#[test]
+#[should_panic(expected = "empty `{{a}}` must be within `{{#a}}` and `{{/a}}`")]
+fn empty_slots_need_sections() {
+    render_with_slots("{{a}}\n", &[("a", None)]);
+}
+
+#[test]
+#[should_panic(expected = "`{{a}}` must be within `{{#a}}` and `{{/a}}`")]
+fn empty_slots_are_within_their_sections() {
+    render_with_slots("{{#a}}\n\n{{/a}}\n\n{{a}}\n", &[("a", None)]);
 }

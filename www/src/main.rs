@@ -109,8 +109,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         render_with_slots(
             &landing,
             &[
-                ("docs", &docs_nav(&finished, None)?),
-                ("drafts", &docs_nav(&drafts, None)?),
+                ("docs", Some(&docs_nav(&finished, None)?)),
+                (
+                    "drafts",
+                    (!drafts.is_empty())
+                        .then(|| docs_nav(&drafts, None))
+                        .transpose()?
+                        .as_deref(),
+                ),
             ],
         ),
     );
