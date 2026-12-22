@@ -271,7 +271,9 @@ pub enum NodeValue {
     Math(NodeMath),
 
     /// **Block**. Display math delimited by standalone `$$` or `\[` and `\]`
-    /// lines. The contents are HTML escaped but not parsed as Markdown.
+    /// lines.  Enabled with the `math_dollars` and `math_dollars_block` options, or the
+    /// `math_latex` and `math_latex_block` options.  The contents are HTML escaped but
+    /// not parsed as Markdown.
     MathBlock(Box<NodeMathBlock>),
 
     /// **Block**. A [multiline block quote](https://spec.commonmark.org/0.31.2/#block-quotes).  Spans multiple
