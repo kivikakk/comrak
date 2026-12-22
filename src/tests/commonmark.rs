@@ -2,6 +2,7 @@ use ntest::test_case;
 use pretty_assertions::assert_eq;
 
 use crate::nodes::{Ast, LineColumn, ListType, NodeList};
+use crate::options::ListStyleType;
 
 use super::*;
 
@@ -1537,7 +1538,7 @@ fn commonmark_table_opening_a_list_item_keeps_its_lists_tight(input: &str) {
 
 #[test_case("[a]: /b\n\n[\n][a]\n")]
 #[test_case("[a]: /b\n\ncccc dddd [ \n ][a] eeee ffff\n")]
-fn commonmark_wrapping_keeps_link_of_only_a_soft_break(input: &str) {
+fn commonmark_wrapping_keeps_links_when_empty_links_are_ignored(input: &str) {
     let mut options = Options::default();
     options.render.ignore_empty_links = true;
     options.render.width = 10;
@@ -1591,6 +1592,16 @@ fn commonmark_wrapping_starts_no_block(input: &str) {
         kinds(root)
     );
     assert!(written.trim_end().contains('\n'));
+}
+
+#[test_case("é é é é é é é é\n", "é é é é é\né é é\n")]
+#[test_case("日本 語の テキ スト です\n", "日本 語の テキ\nスト です\n")]
+#[test_case("> é é é é é é\n", "> é é é é\n> é é\n")]
+#[test_case("a\0 a\0 a\0 a\0\n", "a\u{fffd} a\u{fffd} a\u{fffd}\na\u{fffd}\n")]
+fn commonmark_wrapping_counts_code_points(input: &str, expected: &str) {
+    let mut options = Options::default();
+    options.render.width = 10;
+    commonmark(input, expected, Some(&options));
 }
 
 #[cfg(feature = "phoenix_heex")]
@@ -1722,6 +1733,32 @@ fn commonmark_wikilink_label_keeps_its_edge_whitespace(input: &str) {
     cm::format_document(root, &options, &mut written).unwrap();
     assert_eq!(
         markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
+#[test_case("*", "", "-     * * *\n", "* ```\n  * * *\n  ```\n")]
+#[test_case("*", "rust", "-     * * *\n", "-     * * *\n")]
+#[test_case("-", "rust", "*     - -\n", "*     - -\n")]
+#[test_case("-", "rust", "*     -\n", "-     -\n")]
+#[test_case("+", "rust", "*     + + +\n", "+     + + +\n")]
+fn commonmark_list_style_changes_only_for_thematic_break(
+    bullet: &str,
+    default_info_string: &str,
+    input: &str,
+    expected: &str,
+) {
+    let mut options = Options::default();
+    options.render.list_style = match bullet {
+        "-" => ListStyleType::Dash,
+        "+" => ListStyleType::Plus,
+        _ => ListStyleType::Star,
+    };
+    options.parse.default_info_string =
+        (!default_info_string.is_empty()).then(|| default_info_string.to_string());
+    commonmark(input, expected, Some(&options));
+    assert_eq!(
+        markdown_to_html(expected, &options),
         markdown_to_html(input, &options)
     );
 }

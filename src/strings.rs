@@ -137,6 +137,10 @@ fn is_space_or_tab_char(ch: char) -> bool {
     matches!(ch, '\t' | ' ')
 }
 
+pub fn is_blank(s: &str) -> bool {
+    s.bytes().all(|b| is_space_or_tab(b) || is_line_end_byte(b))
+}
+
 pub fn is_blank_to_line_end(s: &str) -> bool {
     for c in s.bytes() {
         match c {

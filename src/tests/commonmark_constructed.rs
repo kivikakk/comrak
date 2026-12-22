@@ -4825,9 +4825,9 @@ fn ignored_empty_link_after_spaces_keeps_soft_break() {
     assert_kinds(reparsed, &[0], &["text", "softbreak", "text"]);
 }
 
-#[test_case(true, "[\n](b)a\n")]
-#[test_case(false, "a[\n](b)\n")]
-fn link_of_a_line_break_at_a_paragraph_edge_stays_link_when_empty_links_are_ignored(
+#[test_case(true, "a\n")]
+#[test_case(false, "a\n")]
+fn link_of_a_line_break_at_a_paragraph_edge_writes_no_markup_when_empty_links_are_ignored(
     leads: bool,
     commonmark: &str,
 ) {
@@ -4848,9 +4848,7 @@ fn link_of_a_line_break_at_a_paragraph_edge_stays_link_when_empty_links_are_igno
 
     let reparsed = reparse(&arena, root, &options, commonmark);
 
-    let link = at(reparsed, &[0, if leads { 0 } else { 1 }]);
-    assert!(node_matches!(link, NodeValue::Link(..)));
-    assert_kinds(link, &[], &["softbreak"]);
+    assert_kinds(reparsed, &[0], &["text"]);
 }
 
 #[test]

@@ -250,7 +250,7 @@ impl<'a> Analysis<'a> {
             options.render.ignore_empty_links,
             unwrapped,
         );
-        let rebulleted_lists = rebulleted_lists(root, options.render.list_style as u8, &blanks);
+        let rebulleted_lists = rebulleted_lists(root, options, &blanks);
         Analysis {
             #[cfg(feature = "grid_table")]
             root,
@@ -434,13 +434,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 last_crs_consume -= 1;
                 if self.need_cr > 1 {
                     self.write_prefix()?;
-                    self.column = self.prefix.len();
+                    self.column = self.prefix.chars().count();
                 }
             } else {
                 self.write("\n")?;
                 if self.need_cr > 1 {
                     self.write_prefix()?;
-                    self.column = self.prefix.len();
+                    self.column = self.prefix.chars().count();
                 }
             }
             self.need_cr -= 1;
@@ -463,10 +463,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     } else {
                         self.wrap_buffer.push_str(&indent);
                     }
-                    self.column = indent.len();
+                    self.column = indent.chars().count();
                 } else {
                     self.write_prefix()?;
-                    self.column = self.prefix.len();
+                    self.column = self.prefix.chars().count();
                 }
             }
             self.lazy_line = false;
@@ -506,7 +506,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 } else {
                     let cs = char::to_string(&c);
                     self.write(&cs)?;
-                    self.column += cs.len();
+                    self.column += cs.chars().count();
                     self.begin_line = false;
                     self.begin_content = self.begin_content && isdigit(bytes[i]);
                 }
@@ -534,7 +534,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 } else {
                     self.wrap_buffer.insert_str(0, &self.prefix);
                 }
-                self.column = self.wrap_buffer.len();
+                self.column = self.wrap_buffer.chars().count();
                 self.last_breakable = 0;
                 self.begin_line = false;
                 self.begin_content = false;
@@ -672,15 +672,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 format!("&#{};", c as u8)
             };
             self.write(&out)?;
-            self.column += out.len();
+            self.column += out.chars().count();
         } else if c == '\u{feff}' && escaping == Escaping::Normal && self.window.is_empty() {
             let out = "&#65279;";
             self.write(out)?;
-            self.column += out.len();
+            self.column += out.chars().count();
         } else {
             let cs = char::to_string(&c);
             self.write(&cs)?;
-            self.column += cs.len();
+            self.column += cs.chars().count();
         }
 
         Ok(())
@@ -1627,12 +1627,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     fn writes_indented_code(&self, node: Node<'a>, ncb: &NodeCodeBlock) -> bool {
         let info = ncb.info.as_bytes();
         let literal = ncb.literal.as_bytes();
-        let indentable = !(ncb.fenced || strings::is_blank_to_line_end(&ncb.literal));
-        let keeps_default_off = indentable
-            && info.is_empty()
-            && self.options.parse.default_info().is_some()
-            && !self.options.render.prefer_fenced
-            && !(self.fenced_code_attributes() && has_attributes(node));
+        let keeps_default_off = keeps_default_info_off(node, ncb, self.options);
         #[allow(clippy::len_zero)]
         let fenced = info.len() > 0
             || literal.len() <= 2
@@ -1963,7 +1958,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             if self.writes_entity(self.node) {
                 write!(self, "&#10;")?;
-            } else if !self.no_linebreaks && (self.width == 0 || self.keeps_link(self.node)) {
+            } else if !self.no_linebreaks && self.width == 0 {
                 self.cr();
                 self.lazy_line = self.lazy_prefix();
             } else {
@@ -1971,20 +1966,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         Ok(())
-    }
-
-    fn keeps_link(&self, soft_break: Node<'a>) -> bool {
-        let breaks =
-            |node: Node<'a>| node_matches!(node, NodeValue::SoftBreak | NodeValue::LineBreak);
-        self.options.render.ignore_empty_links
-            && soft_break.parent().is_some_and(|link| {
-                node_matches!(link, NodeValue::Link(..))
-                    && !soft_break.preceding_siblings().skip(1).any(breaks)
-                    && link.children().all(|child| match child.data().value {
-                        NodeValue::Text(ref text) => strings::is_blank_to_line_end(text),
-                        _ => breaks(child) || self.analysis.blanks.is_empty(child),
-                    })
-            })
     }
 
     fn write_code_span(&mut self, literal: &str) -> fmt::Result {
@@ -2806,10 +2787,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.options.render.ignore_empty_links
             && node_matches!(node, NodeValue::Link(..))
             && node.children().all(|child| match child.data().value {
-                NodeValue::Text(ref text) => text
-                    .bytes()
-                    .all(|b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b)),
-                _ => self.analysis.blanks.is_empty(child),
+                NodeValue::Text(ref text) => strings::is_blank(text),
+                _ => self.analysis.blanks.breaks(child).is_some(),
             })
     }
 
@@ -2984,10 +2963,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn fenced_code_attributes(&self) -> bool {
-        #[cfg(feature = "attributes")]
-        return self.options.extension.fenced_code_attributes;
-        #[cfg(not(feature = "attributes"))]
-        return false;
+        fenced_code_attributes(self.options)
     }
 
     fn inline_code_attributes(&self) -> bool {
@@ -4315,12 +4291,16 @@ fn writes_bracket(node: Node<'_>) -> bool {
 
 fn rebulleted_lists<'a>(
     root: Node<'a>,
-    bullet: u8,
+    options: &Options,
     blanks: &Blanks<'a>,
 ) -> HashSet<*const AstNode<'a>> {
+    let bullet = options.render.list_style as u8;
     root.descendants()
         .filter(|&node| match node.data().value {
-            NodeValue::CodeBlock(ref ncb) => !ncb.fenced && continues_bullets(&ncb.literal, bullet),
+            NodeValue::CodeBlock(ref ncb) => {
+                keeps_default_info_off(node, ncb, options)
+                    && continues_thematic_break(&ncb.literal, bullet)
+            }
             _ => false,
         })
         .filter_map(|code| blanks.marked_item(code)?.parent())
@@ -4329,16 +4309,32 @@ fn rebulleted_lists<'a>(
         .collect()
 }
 
-fn continues_bullets(literal: &str, bullet: u8) -> bool {
+fn continues_thematic_break(literal: &str, bullet: u8) -> bool {
     let line = literal
         .split(['\r', '\n'])
         .next()
         .unwrap_or_default()
         .as_bytes();
-    line.contains(&bullet)
+    matches!(bullet, b'-' | b'*')
+        && line.iter().filter(|&&b| b == bullet).count() >= 2
         && line
             .iter()
             .all(|&b| b == bullet || matches!(b, b' ' | b'\t'))
+}
+
+fn keeps_default_info_off(node: Node<'_>, ncb: &NodeCodeBlock, options: &Options) -> bool {
+    !(ncb.fenced || strings::is_blank_to_line_end(&ncb.literal))
+        && ncb.info.is_empty()
+        && options.parse.default_info().is_some()
+        && !options.render.prefer_fenced
+        && !(fenced_code_attributes(options) && has_attributes(node))
+}
+
+fn fenced_code_attributes(options: &Options) -> bool {
+    #[cfg(feature = "attributes")]
+    return options.extension.fenced_code_attributes;
+    #[cfg(not(feature = "attributes"))]
+    return false;
 }
 
 fn starts_after_blank_line(node: Node<'_>) -> bool {
@@ -4456,13 +4452,8 @@ impl<'a> Blanks<'a> {
             };
             let container = node_matches!(node, NodeValue::Paragraph)
                 || is_emphasis_delimiter_node(&node.data().value)
-                || node_matches!(node, NodeValue::Escaped);
-            let empty_link = blanks.empty_links
-                && node_matches!(node, NodeValue::Link(..))
-                && node.children().all(|child| blanks.is_empty(child));
-            if empty_link {
-                blanks.containers.insert(ptr::from_ref(node), false);
-            }
+                || node_matches!(node, NodeValue::Escaped)
+                || (blanks.empty_links && node_matches!(node, NodeValue::Link(..)));
             if !container {
                 continue;
             }
