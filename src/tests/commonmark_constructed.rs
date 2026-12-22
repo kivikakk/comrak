@@ -3798,6 +3798,57 @@ fn math_block_becomes_math_code_block_when_disabled() {
     assert_block_literal(reparsed, &[0], "<img src=x onerror=alert(1)>\n");
 }
 
+#[test_case(false, true, true, "x\n", "$$\nx\n$$\n", false)]
+#[test_case(true, true, true, "x\n", "\\[\nx\n\\]\n", true)]
+#[test_case(false, false, true, "x\n", "\\[\nx\n\\]\n", true)]
+#[test_case(true, true, false, "x\n", "$$\nx\n$$\n", false)]
+#[test_case(false, true, true, "$$\nx\n", "\\[\n$$\nx\n\\]\n", true)]
+#[test_case(true, true, true, "\\]\nx\n", "$$\n\\]\nx\n$$\n", false)]
+fn math_block_falls_back_to_other_fence(
+    latex: bool,
+    dollars_block: bool,
+    latex_block: bool,
+    literal: &str,
+    cm: &str,
+    reparsed_latex: bool,
+) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.math_dollars = dollars_block;
+    options.extension.math_dollars_block = dollars_block;
+    options.extension.math_latex = latex_block;
+    options.extension.math_latex_block = latex_block;
+    let mut math = NodeMathBlock::new(literal);
+    math.latex = latex;
+    let root = math_block_document(&arena, math);
+
+    let reparsed = reparse(&arena, root, &options, cm);
+
+    assert_node_eq(
+        reparsed,
+        &[0],
+        &NodeValue::MathBlock(Box::new(NodeMathBlock {
+            latex: reparsed_latex,
+            ..NodeMathBlock::new(literal)
+        })),
+    );
+}
+
+#[test]
+fn math_block_becomes_math_code_block_when_both_fences_would_close() {
+    let arena = Arena::new();
+    let mut options = math_blocks_options();
+    options.extension.math_latex = true;
+    options.extension.math_latex_block = true;
+    let literal = "$$\n\\]\n<img src=x onerror=alert(1)>\n";
+    let root = math_block_document(&arena, NodeMathBlock::new(literal));
+
+    let reparsed = reparse(&arena, root, &options, &format!("```math\n{literal}```\n"));
+
+    assert_kinds(reparsed, &[], &["code_block"]);
+    assert_block_literal(reparsed, &[0], literal);
+}
+
 fn titled_callout_document<'a>(arena: &'a Arena<'a>, title: Vec<Node<'a>>) -> Node<'a> {
     tree(
         arena,

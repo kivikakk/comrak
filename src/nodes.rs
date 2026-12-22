@@ -1023,12 +1023,8 @@ pub struct NodeMathBlock {
 }
 
 impl NodeMathBlock {
-    pub(crate) fn fences(&self) -> (&'static str, &'static str) {
-        if self.latex {
-            (r"\[", r"\]")
-        } else {
-            ("$$", "$$")
-        }
+    pub(crate) fn fences(latex: bool) -> (&'static str, &'static str) {
+        if latex { (r"\[", r"\]") } else { ("$$", "$$") }
     }
 
     /// Create a new `NodeMathBlock` with the given literal content.
