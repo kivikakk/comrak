@@ -1963,7 +1963,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if entering {
             if self.writes_entity(self.node) {
                 write!(self, "&#10;")?;
-            } else if !self.no_linebreaks && (self.width == 0 || self.keeps_link(self.node)) {
+            } else if !self.no_linebreaks && self.width == 0 {
                 self.cr();
                 self.lazy_line = self.lazy_prefix();
             } else {
@@ -1971,20 +1971,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
         }
         Ok(())
-    }
-
-    fn keeps_link(&self, soft_break: Node<'a>) -> bool {
-        let breaks =
-            |node: Node<'a>| node_matches!(node, NodeValue::SoftBreak | NodeValue::LineBreak);
-        self.options.render.ignore_empty_links
-            && soft_break.parent().is_some_and(|link| {
-                node_matches!(link, NodeValue::Link(..))
-                    && !soft_break.preceding_siblings().skip(1).any(breaks)
-                    && link.children().all(|child| match child.data().value {
-                        NodeValue::Text(ref text) => strings::is_blank_to_line_end(text),
-                        _ => breaks(child) || self.analysis.blanks.is_empty(child),
-                    })
-            })
     }
 
     fn write_code_span(&mut self, literal: &str) -> fmt::Result {
@@ -2806,10 +2792,8 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.options.render.ignore_empty_links
             && node_matches!(node, NodeValue::Link(..))
             && node.children().all(|child| match child.data().value {
-                NodeValue::Text(ref text) => text
-                    .bytes()
-                    .all(|b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b)),
-                _ => self.analysis.blanks.is_empty(child),
+                NodeValue::Text(ref text) => strings::is_blank(text),
+                _ => self.analysis.blanks.breaks(child).is_some(),
             })
     }
 
@@ -4456,13 +4440,8 @@ impl<'a> Blanks<'a> {
             };
             let container = node_matches!(node, NodeValue::Paragraph)
                 || is_emphasis_delimiter_node(&node.data().value)
-                || node_matches!(node, NodeValue::Escaped);
-            let empty_link = blanks.empty_links
-                && node_matches!(node, NodeValue::Link(..))
-                && node.children().all(|child| blanks.is_empty(child));
-            if empty_link {
-                blanks.containers.insert(ptr::from_ref(node), false);
-            }
+                || node_matches!(node, NodeValue::Escaped)
+                || (blanks.empty_links && node_matches!(node, NodeValue::Link(..)));
             if !container {
                 continue;
             }

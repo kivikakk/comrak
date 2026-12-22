@@ -32,7 +32,7 @@ use crate::parser::phoenix_heex;
 use crate::parser::shortcodes::{self, NodeShortCode};
 use crate::parser::{AutolinkType, Cancellation, Options, ResolvedReference, autolink};
 use crate::scanners;
-use crate::strings::{self, Case, count_newlines, is_blank_to_line_end};
+use crate::strings::{self, Case, count_newlines};
 
 const MAXBACKTICKS: usize = 80;
 const MAX_LINK_LABEL_LENGTH: usize = 1000;
@@ -1729,7 +1729,8 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             let mut itm = last.inl_text.next_sibling();
             while let Some(it) = itm {
                 match it.data().value {
-                    NodeValue::Text(ref s) if is_blank_to_line_end(s) => (),
+                    NodeValue::Text(ref s) if strings::is_blank(s) => (),
+                    NodeValue::SoftBreak | NodeValue::LineBreak => (),
                     _ => {
                         non_blank_found = true;
                         break;

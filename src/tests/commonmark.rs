@@ -1537,7 +1537,7 @@ fn commonmark_table_opening_a_list_item_keeps_its_lists_tight(input: &str) {
 
 #[test_case("[a]: /b\n\n[\n][a]\n")]
 #[test_case("[a]: /b\n\ncccc dddd [ \n ][a] eeee ffff\n")]
-fn commonmark_wrapping_keeps_link_of_only_a_soft_break(input: &str) {
+fn commonmark_wrapping_keeps_links_when_empty_links_are_ignored(input: &str) {
     let mut options = Options::default();
     options.render.ignore_empty_links = true;
     options.render.width = 10;
