@@ -1,11 +1,10 @@
 ---
 title: OFM callouts
-draft: true
 ---
 
 An OFM callout is a block quote that calls out its content as a note, a warning, or another kind of information.  A marker on the callout's first line gives its type, and the callout can have a custom title, metadata, and an initial fold state.
 
-OFM callouts originate in [Obsidian Flavored Markdown](https://help.obsidian.md/callouts).  They resemble [GFM alerts](alerts.html), but allow arbitrary types, Markdown titles, metadata, fold markers, and a lazy first body line.  This document describes Comrak's OFM callouts, which can differ from Obsidian's.
+OFM callouts originate in [Obsidian Flavored Markdown](https://help.obsidian.md/callouts).  They resemble [alerts](alerts.html), but allow arbitrary types, Markdown titles, metadata, fold markers, and a lazy first body line.  This document describes Comrak's OFM callouts, which can differ from Obsidian's.
 
 To enable OFM callouts, pass `-e ofm-callouts` on the command line, or set `extension.ofm_callouts` in the options struct.
 
@@ -293,7 +292,7 @@ Without either marker, the callout isn't foldable.  HTML output represents these
 
 ### Titles
 
-If the header has no title, Comrak derives one from the normalised type: it replaces hyphens with spaces and uppercases the first character.  The examples above use this default title.
+If the header line doesn't have a title, Comrak derives one from the normalised type: it replaces hyphens with spaces and uppercases the first character.  The examples above use this default title.
 
 Any text after the header and its separating whitespace replaces the default title.  Unlike an [alert title](alerts.html#alert-titles), a callout title is parsed as Markdown:
 
@@ -372,7 +371,7 @@ A callout may contain any blocks, as a block quote may:
 </div>
 ````````````````````````````````
 
-Unlike an alert, a callout allows a [lazy continuation line] immediately after its header, even when there is no body paragraph yet.  The line becomes the first paragraph of the content:
+Unlike an alert, a callout allows a [lazy continuation line] immediately after its header, even when the content doesn't have a paragraph yet.  The line becomes the first paragraph of the content:
 
 ```````````````````````````````` example -e ofm-callouts
 > [!note] Title
@@ -504,9 +503,21 @@ HTML output renders a callout as a `<div>` element with class `callout`.  Its `d
 </div>
 ````````````````````````````````
 
-CommonMark output writes the normalised type, metadata, and fold marker, followed by the custom title if there is one.  It writes the content with block quote markers.
+CommonMark output writes the header with the normalised type, metadata, and fold marker, followed by the custom title if there is one.  It writes the content with block quote markers:
 
-In XML output, a callout is a `callout` element with `type`, optional `metadata`, and `fold` attributes.  A custom title is represented by a `callout_title` child; a default title has no separate XML node.
+```````````````````````````````` example -e ofm-callouts -t commonmark
+> [!Big  Type|meta]- *Title*
+> Body
+.
+> [!big-type|meta]- *Title*
+> Body
+````````````````````````````````
+
+If the normalised type is empty and the callout doesn't have metadata, CommonMark output writes the header as `[! ]`, since the payload can't be empty.
+
+CommonMark output can't write a header whose type or metadata contains `]` or a line ending, which an AST constructed by a program may contain.  It writes such a callout as a block quote, with the title's content as its first blocks.  It does the same for every callout if the extension is disabled in the options used for formatting.
+
+In XML output, a callout is a `callout` element with `type`, optional `metadata`, and `fold` attributes.  A custom title is a `callout_title` child element.  A default title doesn't have an element.
 
 In the AST, a callout is a [`NodeValue::Callout`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.Callout), with its content as children.  Its [`NodeCallout`](https://docs.rs/comrak/latest/comrak/nodes/struct.NodeCallout.html) holds the normalised type, optional metadata, and [`CalloutFold`](https://docs.rs/comrak/latest/comrak/nodes/enum.CalloutFold.html).  If the source has a custom title, the first child is a [`NodeValue::CalloutTitle`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.CalloutTitle) containing the title's parsed content.
 
@@ -526,33 +537,9 @@ Title
 </div>
 ````````````````````````````````
 
-## Differences from alerts
+## Interactions
 
-Although callouts and [alerts](alerts.html) have similar markers, they are distinct extensions:
-
-* **Types.**  Alerts have five case-insensitive types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`.  Callouts accept arbitrary types, so `info` and `note` remain distinct even if a stylesheet presents them alike.
-* **Custom titles.**  An alert title is plain text, with backslash escapes and entity references decoded.  A callout title is a Markdown AST subtree, and can contain inline markup or a block such as a heading.
-* **Folding.**  Alerts have no fold state.  A callout can be initially expanded or collapsed.
-* **Metadata.**  Alerts have no metadata.  A callout can preserve metadata after `|`.
-* **Title separation.**  An alert accepts `[!note]Title` and gives it the title `Title`.  A callout requires whitespace before the title: `[!note] Title`.
-* **Block quote separation.**  Both accept `>[!note]`.  An alert also accepts spaces or tabs after `>` when the marker would begin a paragraph; a callout accepts at most one ASCII space.
-* **Lazy content after the header.**  With an alert, an unmarked line immediately after the header is outside the alert.  With a callout, it becomes the first body paragraph.
-
-For example, this is an alert followed by a separate paragraph:
-
-```````````````````````````````` example -e alerts
-> [!note]
-Lazy body
-.
-<div class="markdown-alert markdown-alert-note">
-<p class="markdown-alert-title">Note</p>
-</div>
-<p>Lazy body</p>
-````````````````````````````````
-
-The equivalent callout keeps `Lazy body` in its content, as shown in [Content](#content).
-
-When both extensions are enabled and both can parse the header, the callout takes precedence:
+With [alerts](alerts.html), a callout header that's also an alert marker begins a callout, since callouts take precedence:
 
 ```````````````````````````````` example -e alerts -e ofm-callouts
 > [!important]
@@ -566,7 +553,7 @@ When both extensions are enabled and both can parse the header, the callout take
 </div>
 ````````````````````````````````
 
-If the callout parser rejects the header, the alert parser can still recognise it.  Here, the missing whitespace before `Title` prevents a callout, so the input becomes an alert:
+If a line doesn't begin with a callout header, it can still begin an alert.  Here, the missing whitespace before `Title` stops the header from being a callout header, so the block quote is an alert:
 
 ```````````````````````````````` example -e alerts -e ofm-callouts
 > [!note]Title
@@ -578,18 +565,51 @@ If the callout parser rejects the header, the alert parser can still recognise i
 </div>
 ````````````````````````````````
 
-## Interactions
+[Differences from alerts](#differences-from-alerts) lists how the two extensions differ.
 
-OFM callouts are disabled by default, and `--gfm` doesn't enable them:
+[Multi-line block quotes](multiline-block-quotes.html) don't have a callout form.  Three or more `>` characters followed by a callout header are block quote markers, and the last block quote begins a callout:
 
-```````````````````````````````` example --gfm
-> [!note]
-> A block quote.
+```````````````````````````````` example -e ofm-callouts -e multiline-block-quotes
+>>> [!note] Title
+Body
+>>>
 .
 <blockquote>
-<p>[!note]
-A block quote.</p>
+<blockquote>
+<div class="callout" data-callout="note" data-callout-fold="none">
+<div class="callout-title">
+Title
+</div>
+<div class="callout-content">
+<p>Body</p>
+</div>
+</div>
 </blockquote>
+</blockquote>
+````````````````````````````````
+
+With [footnotes](footnotes.html), a footnote definition may begin on the header line.  Comrak moves the definition to the end of the document, as it does any footnote definition, and the callout then has its default title ([#977](https://github.com/kivikakk/comrak/pull/977)):
+
+```````````````````````````````` example -e ofm-callouts -e footnotes
+> [!note] [^a]: A footnote.
+> Body
+
+Text.[^a]
+.
+<div class="callout" data-callout="note" data-callout-fold="none">
+<div class="callout-title">Note</div>
+<div class="callout-content">
+<p>Body</p>
+</div>
+</div>
+<p>Text.<sup class="footnote-ref"><a href="#fn-a" id="fnref-a" data-footnote-ref>1</a></sup></p>
+<section class="footnotes" data-footnotes>
+<ol>
+<li id="fn-a">
+<p>A footnote. <a href="#fnref-a" class="footnote-backref" data-footnote-backref data-footnote-backref-idx="1" aria-label="Back to reference 1">↩</a></p>
+</li>
+</ol>
+</section>
 ````````````````````````````````
 
 With [OFM comments](ofm-comments.html), an inline comment can hide part or all of a callout title.  A title container is still present when its source contains a title, even if nothing remains visible:
@@ -606,6 +626,36 @@ With [OFM comments](ofm-comments.html), an inline comment can hide part or all o
 </div>
 </div>
 ````````````````````````````````
+
+With [greentext](greentext.html), a space must follow the `>` before a callout header.  See [Alerts and callouts](greentext.html#alerts-and-callouts) on that page.
+
+With [OFM block IDs](ofm-block-ids.html), a block ID at the end of a callout's content labels the callout.  See [Callouts and other containers](ofm-block-ids.html#callouts-and-other-containers).
+
+## Differences from alerts
+
+Callouts and [alerts](alerts.html) have similar markers, but they're distinct extensions:
+
+* Alerts have five types, matched without regard to case: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`.  Callouts accept any type, so `info` and `note` are distinct types, even if a stylesheet presents them alike.
+* An alert title is plain text, with backslash escapes and entity references decoded.  A callout title is a Markdown AST subtree, and can contain inline markup or a block like a heading.
+* Alerts don't have a fold state.  A callout can be initially expanded or collapsed.
+* Alerts don't have metadata.  A callout can record metadata after `|`.
+* An alert accepts `[!note]Title`, with the title `Title`.  A callout requires whitespace before the title: `[!note] Title`.
+* Both accept `>[!note]`.  An alert also accepts spaces or tabs after `>` wherever a paragraph could begin; a callout accepts at most one ASCII space.
+* With an alert, a line without a `>` straight after the header is outside the alert.  With a callout, it's a [lazy continuation line], and becomes the first paragraph of the content.
+
+For example, this is an alert followed by a separate paragraph:
+
+```````````````````````````````` example -e alerts
+> [!note]
+Lazy body
+.
+<div class="markdown-alert markdown-alert-note">
+<p class="markdown-alert-title">Note</p>
+</div>
+<p>Lazy body</p>
+````````````````````````````````
+
+The equivalent callout keeps `Lazy body` in its content, as [Content](#content) shows.
 
 [backslash escape]: https://spec.commonmark.org/0.31.2/#backslash-escapes
 [block quote]: https://spec.commonmark.org/0.31.2/#block-quotes
