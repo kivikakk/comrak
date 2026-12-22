@@ -434,13 +434,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 last_crs_consume -= 1;
                 if self.need_cr > 1 {
                     self.write_prefix()?;
-                    self.column = self.prefix.len();
+                    self.column = self.prefix.chars().count();
                 }
             } else {
                 self.write("\n")?;
                 if self.need_cr > 1 {
                     self.write_prefix()?;
-                    self.column = self.prefix.len();
+                    self.column = self.prefix.chars().count();
                 }
             }
             self.need_cr -= 1;
@@ -463,10 +463,10 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     } else {
                         self.wrap_buffer.push_str(&indent);
                     }
-                    self.column = indent.len();
+                    self.column = indent.chars().count();
                 } else {
                     self.write_prefix()?;
-                    self.column = self.prefix.len();
+                    self.column = self.prefix.chars().count();
                 }
             }
             self.lazy_line = false;
@@ -506,7 +506,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 } else {
                     let cs = char::to_string(&c);
                     self.write(&cs)?;
-                    self.column += cs.len();
+                    self.column += cs.chars().count();
                     self.begin_line = false;
                     self.begin_content = self.begin_content && isdigit(bytes[i]);
                 }
@@ -534,7 +534,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 } else {
                     self.wrap_buffer.insert_str(0, &self.prefix);
                 }
-                self.column = self.wrap_buffer.len();
+                self.column = self.wrap_buffer.chars().count();
                 self.last_breakable = 0;
                 self.begin_line = false;
                 self.begin_content = false;
@@ -672,15 +672,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 format!("&#{};", c as u8)
             };
             self.write(&out)?;
-            self.column += out.len();
+            self.column += out.chars().count();
         } else if c == '\u{feff}' && escaping == Escaping::Normal && self.window.is_empty() {
             let out = "&#65279;";
             self.write(out)?;
-            self.column += out.len();
+            self.column += out.chars().count();
         } else {
             let cs = char::to_string(&c);
             self.write(&cs)?;
-            self.column += cs.len();
+            self.column += cs.chars().count();
         }
 
         Ok(())

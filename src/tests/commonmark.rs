@@ -1593,6 +1593,16 @@ fn commonmark_wrapping_starts_no_block(input: &str) {
     assert!(written.trim_end().contains('\n'));
 }
 
+#[test_case("é é é é é é é é\n", "é é é é é\né é é\n")]
+#[test_case("日本 語の テキ スト です\n", "日本 語の テキ\nスト です\n")]
+#[test_case("> é é é é é é\n", "> é é é é\n> é é\n")]
+#[test_case("a\0 a\0 a\0 a\0\n", "a\u{fffd} a\u{fffd} a\u{fffd}\na\u{fffd}\n")]
+fn commonmark_wrapping_counts_code_points(input: &str, expected: &str) {
+    let mut options = Options::default();
+    options.render.width = 10;
+    commonmark(input, expected, Some(&options));
+}
+
 #[cfg(feature = "phoenix_heex")]
 #[test_case("<A> aaaa bbbbb </A> ccccc ddddd\n")]
 #[test_case("<A/> aaaa bbbbb ccccc\n")]
