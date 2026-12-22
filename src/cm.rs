@@ -3238,8 +3238,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     }
                     _ => false,
                 });
-        let use_latex = latex
-            && ((math.display_math && extension.math_dollars_block) || !dollars || precedes_digit);
+        let use_latex = latex && (math.latex || !dollars || precedes_digit);
         let (start_fence, end_fence) = match (math.display_math, use_latex) {
             (true, true) => ("\\[", "\\]"),
             (false, true) => ("\\(", "\\)"),

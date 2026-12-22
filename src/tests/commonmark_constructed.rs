@@ -1316,35 +1316,29 @@ fn code_span_does_not_wrap() {
     );
 }
 
-fn math_paragraph<'a>(arena: &'a Arena<'a>, literal: &str, display_math: bool) -> Node<'a> {
+fn math_paragraph<'a>(arena: &'a Arena<'a>, math: NodeMath) -> Node<'a> {
     document_paragraph(
         arena,
-        vec![
-            text(arena, "a "),
-            node(arena, NodeValue::Math(NodeMath::new(literal, display_math))),
-        ],
+        vec![text(arena, "a "), node(arena, NodeValue::Math(math))],
     )
 }
 
+fn latex_math(literal: &str, display_math: bool) -> NodeMath {
+    NodeMath {
+        latex: true,
+        ..NodeMath::new(literal, display_math)
+    }
+}
+
 #[track_caller]
-fn assert_math_survives(
-    options: &Options,
-    literal: &str,
-    display_math: bool,
-    cm: &str,
-    reparsed_literal: &str,
-) {
+fn assert_math_survives(options: &Options, math: NodeMath, cm: &str, reparsed_math: NodeMath) {
     let arena = Arena::new();
-    let root = math_paragraph(&arena, literal, display_math);
+    let root = math_paragraph(&arena, math);
 
     let reparsed = reparse(&arena, root, options, cm);
 
     assert_kinds(reparsed, &[0], &["text", "math"]);
-    assert_node_eq(
-        reparsed,
-        &[0, 1],
-        &NodeValue::Math(NodeMath::new(reparsed_literal, display_math)),
-    );
+    assert_node_eq(reparsed, &[0, 1], &NodeValue::Math(reparsed_math));
 }
 
 #[track_caller]
@@ -1356,7 +1350,7 @@ fn assert_math_becomes_text(
     reparsed_text: &str,
 ) {
     let arena = Arena::new();
-    let root = math_paragraph(&arena, literal, display_math);
+    let root = math_paragraph(&arena, NodeMath::new(literal, display_math));
 
     let reparsed = reparse(&arena, root, options, cm);
 
@@ -1396,8 +1390,18 @@ fn math_with_unescaped_dollar_uses_latex() {
     options.extension.math_dollars = true;
     options.extension.math_latex = true;
 
-    assert_math_survives(&options, "x$y", false, "a \\(x$y\\)\n", "x$y");
-    assert_math_survives(&options, "x$$y", true, "a \\[x$$y\\]\n", "x$$y");
+    assert_math_survives(
+        &options,
+        NodeMath::new("x$y", false),
+        "a \\(x$y\\)\n",
+        latex_math("x$y", false),
+    );
+    assert_math_survives(
+        &options,
+        NodeMath::new("x$$y", true),
+        "a \\[x$$y\\]\n",
+        latex_math("x$$y", true),
+    );
 }
 
 #[test]
@@ -1422,7 +1426,28 @@ fn math_with_latex_closer_uses_dollars() {
     options.extension.math_dollars = true;
     options.extension.math_latex = true;
 
-    assert_math_survives(&options, "x\\)y", false, "a $x\\)y$\n", "x\\)y");
+    assert_math_survives(
+        &options,
+        latex_math("x\\)y", false),
+        "a $x\\)y$\n",
+        NodeMath::new("x\\)y", false),
+    );
+}
+
+#[test_case(false, false, "a $x$\n")]
+#[test_case(false, true, "a $$x$$\n")]
+#[test_case(true, false, "a \\(x\\)\n")]
+#[test_case(true, true, "a \\[x\\]\n")]
+fn math_keeps_its_delimiters(latex: bool, display_math: bool, cm: &str) {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    options.extension.math_latex = true;
+    let math = NodeMath {
+        latex,
+        ..NodeMath::new("x", display_math)
+    };
+
+    assert_math_survives(&options, math.clone(), cm, math);
 }
 
 #[test]
@@ -1447,12 +1472,16 @@ fn math_line_endings_become_spaces() {
 
     assert_math_survives(
         &options,
-        "x\n<script>alert(1)</script>\r# y",
-        false,
+        NodeMath::new("x\n<script>alert(1)</script>\r# y", false),
         "a $x <script>alert(1)</script> # y$\n",
-        "x <script>alert(1)</script> # y",
+        NodeMath::new("x <script>alert(1)</script> # y", false),
     );
-    assert_math_survives(&options, "\r\n- x\n\n", true, "a $$ - x  $$\n", " - x  ");
+    assert_math_survives(
+        &options,
+        NodeMath::new("\r\n- x\n\n", true),
+        "a $$ - x  $$\n",
+        NodeMath::new(" - x  ", true),
+    );
 }
 
 #[test]
@@ -1460,7 +1489,12 @@ fn display_math_with_escaped_dollar_pair_survives() {
     let mut options = Options::default();
     options.extension.math_dollars = true;
 
-    assert_math_survives(&options, "\\$$x", true, "a $$\\$$x$$\n", "\\$$x");
+    assert_math_survives(
+        &options,
+        NodeMath::new("\\$$x", true),
+        "a $$\\$$x$$\n",
+        NodeMath::new("\\$$x", true),
+    );
 }
 
 #[test]

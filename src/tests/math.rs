@@ -399,7 +399,7 @@ fn math_code_text_dollars_stay_text(markdown: &str, cm: &str, html: &str) {
 )]
 #[test_case(
     "\\(x\\)",
-    "$x$\n",
+    "\\(x\\)\n",
     "<p><span data-math-style=\"inline\">x</span></p>\n"
 )]
 fn math_latex_keeps_form_dollars_cannot_hold(markdown: &str, cm: &str, html: &str) {
@@ -532,7 +532,7 @@ fn math_block_latex_display_roundtrip(block: bool) {
         &options,
         "\\[\nx\n\\]\n",
         "<p><math:display>\nx\n</math></p>\n",
-        if block { "\\[ x \\]\n" } else { "$$ x $$\n" },
+        "\\[ x \\]\n",
         "<p><math:display> x </math></p>\n",
     );
 }

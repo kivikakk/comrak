@@ -651,7 +651,7 @@ a^2 + b^2 = c^2
 
 With `math-code`, Comrak renders maths code blocks itself, ignoring any [codefence renderer](https://docs.rs/comrak/latest/comrak/options/struct.RenderPlugins.html#structfield.codefence_renderers) for `math`.  Without it, a codefence renderer for `math` handles those blocks as it would any other.
 
-CommonMark output writes dollar maths with dollar signs, block maths with maths fences, and code maths with enough backticks to hold its content.  For block maths, `NodeMathBlock.latex` records whether the fences were LaTeX delimiters.  For maths inside a paragraph, the AST does not distinguish dollar signs from LaTeX delimiters.  When `math-latex` is enabled, CommonMark output uses LaTeX delimiters if `math-dollars` isn't enabled, or if dollar signs wouldn't read back as the same maths, such as inline maths that begins with a space:
+CommonMark output writes dollar maths with dollar signs, block maths with maths fences, and code maths with enough backticks to hold its content.  `NodeMath.latex` and `NodeMathBlock.latex` record whether maths used LaTeX delimiters, which CommonMark uses.  It switches to the other delimiters only if the recorded ones aren't enabled, or wouldn't read back as the same maths:
 
 ```````````````````````````````` example -e math-dollars -e math-latex
 \(x\) and \( y\)
@@ -669,7 +669,7 @@ $x$ costs \$5.
 
 In XML output, dollar maths, LaTeX maths and inline code maths are `math` elements, with a `math_style` attribute of `inline` or `display`.  Block maths is a `math_block` element.  A maths code block is a `code_block` element with `math_style="display"`.
 
-In the AST, dollar maths, LaTeX maths and inline code maths are a [`NodeValue::Math`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.Math).  Its [`NodeMath`](https://docs.rs/comrak/latest/comrak/nodes/struct.NodeMath.html) holds the content, `display_math`, and `dollar_math`, which is false for code maths and true otherwise.  Block maths is a [`NodeValue::MathBlock`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.MathBlock), and a maths code block is a [`NodeValue::CodeBlock`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.CodeBlock).
+In the AST, dollar maths, LaTeX maths and inline code maths are a [`NodeValue::Math`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.Math).  Its [`NodeMath`](https://docs.rs/comrak/latest/comrak/nodes/struct.NodeMath.html) holds the content, `display_math`, `latex`, and `dollar_math`, which is false for code maths and true otherwise.  Block maths is a [`NodeValue::MathBlock`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.MathBlock), and a maths code block is a [`NodeValue::CodeBlock`](https://docs.rs/comrak/latest/comrak/nodes/enum.NodeValue.html#variant.CodeBlock).
 
 The [source position](../options/sourcepos.html#source-position) of maths covers its delimiters:
 
