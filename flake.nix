@@ -37,6 +37,16 @@
           channel = "1.89.0";
           sha256 = "sha256-+9FmLhAOezBZCOziO0Qct1NOrfpjNsXxc/8I0c7BdKE=";
         };
+
+      # Keep in sync with API_NIGHTLY in .github/workflows/rust.yml.  When bumping
+      # the date, set sha256 to "" and take the correct hash from the error.
+      publicApiToolchain =
+        system:
+        fenix.packages.${system}.toolchainOf {
+          channel = "nightly";
+          date = "2026-01-16";
+          sha256 = "sha256-fI47QJM6DqbAypvhr7GczemzmD5Lv/01BkJMhk06L8Q=";
+        };
     in
     {
       overlays.default = import ./nix/overlay.nix;
@@ -129,6 +139,14 @@
           msrv = mkShell {
             name = "comrak-msrv";
             toolchain = msrvToolchain system;
+          };
+
+          public-api = pkgs.mkShell {
+            name = "comrak-public-api";
+            packages = [
+              (publicApiToolchain system).minimalToolchain
+              pkgs.cargo-public-api
+            ];
           };
         }
       );

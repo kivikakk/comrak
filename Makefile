@@ -10,7 +10,7 @@ FUZZ_JOBS:=6
 FUZZ_ARGS:=
 
 public-api:
-	cargo public-api --all-features -s > ${ROOT}/public-api.txt
+	nix develop ${ROOT}#public-api -c cargo public-api --all-features -s > ${ROOT}/public-api.txt
 
 FUZZ_SANITIZER:=none
 FUZZ_BUILD_ARGS:=
