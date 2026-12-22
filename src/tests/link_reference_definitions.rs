@@ -330,6 +330,12 @@ fn commonmark_output() {
         ("- # h\n  [a]: /b\n- c\n", "- # h\n  [a]: /b\n- c\n"),
         ("- foo\n\n  [a]: /b\n", "- foo\n  \n  [a]: /b\n"),
         ("- > foo\n\n  [a]: /b\n", "- > foo\n  \n  [a]: /b\n"),
+        ("- [a]: /b\n\n  \"c\"\n- d\n", "- [a]: /b\n  \\\"c\"\n- d\n"),
+        (
+            "- [a]: /b \"t\"\n\n  \"c\"\n- d\n",
+            "- [a]: /b \"t\"\n  \"c\"\n- d\n",
+        ),
+        ("[a]: /b\n\n\"c\"\n", "[a]: /b\n\n\"c\"\n"),
     ] {
         commonmark(input, expected, Some(&leave()));
     }
@@ -343,6 +349,10 @@ fn commonmark_round_trip() {
         "- <div>\n\n  [a]: /b\n",
         "- | a |\n  |---|\n\n  [a]: /b\n",
         "- # h\n  [a]: /b\n\n  c\n- d\n",
+        "- [a]: /b\n\n  \"c\"\n- d\n",
+        "- [a]: /b\n\n  'c'\n- d\n",
+        "- [a]: /b\n\n  (c)\n- d\n",
+        "- [a]: /b\n\n  \"c\n  d\"\n- e\n",
         "- a\n\n[x]: /y\n\n- b\n",
         "[r]: /u\nd\n\n: e\n",
         "d\n: e\n\n[r]: /u\n\nf\n: g\n",
