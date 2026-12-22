@@ -55,8 +55,8 @@ The CLI help for the latest version is available in the [README], and the Rust d
 ## Docs
 
 We've written detailed, executable specs in the spirit of CommonMark to make up
-for the lack of detail present in GFM's spec extensions[^fault], and are working
-to document every other extension and option we offer in the same way.
+for the lack of detail present in GFM's spec extensions[^fault], and documented
+every other extension and option in the same way!
 
 [^fault]: This is my fault.  I wrote them.  (In my defense, I was in my mid-twenties.)
 
