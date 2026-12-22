@@ -4,6 +4,7 @@ on: [push, pull_request]
 
 env:
   MSRV: "1.89"
+  # Keep in sync with apiNightlyToolchain in flake.nix.
   API_NIGHTLY: nightly-2026-01-16
 
 jobs:
@@ -121,7 +122,7 @@ jobs:
     - name: Obtain Rust
       run: rustup toolchain install $API_NIGHTLY --profile minimal
     - name: Install cargo-public-api
-      run: cargo +$API_NIGHTLY install cargo-public-api --version 0.51.0 --locked
+      run: cargo +$API_NIGHTLY install cargo-public-api --version 0.52.0 --locked
     - name: Check public API snapshot
       run: cargo +$API_NIGHTLY public-api --all-features -s | diff -u public-api.txt -
   semver_checks:
@@ -131,7 +132,7 @@ jobs:
     - name: Obtain Rust
       run: rustup toolchain install $API_NIGHTLY --profile minimal
     - name: Install cargo-semver-checks
-      run: cargo +$API_NIGHTLY install cargo-semver-checks --version 0.47.0 --locked
+      run: cargo +$API_NIGHTLY install cargo-semver-checks --version 0.51.0 --locked
     - name: Check semver against the latest release
       run: cargo +$API_NIGHTLY semver-checks
   clippy_format:

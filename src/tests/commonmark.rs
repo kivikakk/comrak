@@ -1540,7 +1540,7 @@ fn commonmark_table_opening_a_list_item_keeps_its_lists_tight(input: &str) {
 #[test_case("[a]: /b\n\ncccc dddd [ \n ][a] eeee ffff\n")]
 fn commonmark_wrapping_keeps_links_when_empty_links_are_ignored(input: &str) {
     let mut options = Options::default();
-    options.render.ignore_empty_links = true;
+    options.parse.ignore_empty_links = true;
     options.render.width = 10;
     let arena = Arena::new();
     let root = parse_document(&arena, input, &options);

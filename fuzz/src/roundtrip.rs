@@ -53,7 +53,7 @@ pub fn options() -> Options<'static> {
     options.parse.relaxed_autolinks = true;
     options.render.gfm_quirks = true;
     options.render.github_pre_lang = true;
-    options.render.ignore_empty_links = true;
+    options.parse.ignore_empty_links = true;
     options.parse.escaped_char_spans = true;
     options.parse.smart = true;
     options.parse.default_info_string = Some("rust".to_string());

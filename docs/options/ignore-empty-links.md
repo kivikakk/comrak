@@ -2,7 +2,7 @@
 title: Ignore empty links
 ---
 
-`--ignore-empty-links` (`render.ignore_empty_links`) stops Comrak from recognising a link with blank link text.  Readers can't see or click links like that, but search engines and other software reading the HTML still see them.
+`--ignore-empty-links` (`parse.ignore_empty_links`) stops Comrak from recognising a link with blank link text.  Readers can't see or click links like that, but search engines and other software reading the HTML still see them.
 
 By default, a link with no text is written as an empty `<a>` element:
 
@@ -114,7 +114,7 @@ An ignored link isn't in the AST.  HTML and XML output write its brackets and de
 \[ \](/u)
 ````````````````````````````````
 
-The option is in `Render`, but it takes effect when Comrak parses the input.  CommonMark output uses it as well.  Given an AST that contains a link with blank link text, CommonMark output writes the link's text without the link, since the link wouldn't be recognised when the output is read with the option.
+CommonMark output also respects the option.  Given an AST that contains a link with blank link text, CommonMark output writes the link's text without the link, since the link wouldn't be recognised when the output is read with the option.
 
 ## Interactions
 
