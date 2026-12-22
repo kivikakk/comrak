@@ -24,7 +24,7 @@ With `--list-style plus`, it writes `+`:
 + two
 ````````````````````````````````
 
-HTML and XML output don't change.  The AST doesn't change either: `NodeList::bullet_char` is the marker in the input.  [cmark-gfm](https://github.com/github/cmark-gfm) doesn't have an equivalent option, and its CommonMark output always writes `-`.  Comrak added `--list-style` in 0.14.0 ([#229](https://github.com/kivikakk/comrak/pull/229)).
+HTML and XML output don't change.  The AST doesn't change either: `NodeList::bullet_char` is the marker in the input.  Comrak added `--list-style` in 0.14.0 ([#229](https://github.com/kivikakk/comrak/pull/229)).
 
 ## Bullets
 

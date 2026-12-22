@@ -191,6 +191,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     footnote_ix: u32,
     analysis: Rc<Analysis<'a>>,
     escape_after_footnote_reference: bool,
+    escape_title_after_definition: bool,
     after_dollar_math: bool,
     after_backtick_task_marker: bool,
     raw_block_open: bool,
@@ -325,6 +326,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             footnote_ix: 0,
             analysis,
             escape_after_footnote_reference: false,
+            escape_title_after_definition: false,
             after_dollar_math: false,
             after_backtick_task_marker: false,
             raw_block_open: false,
@@ -420,6 +422,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.in_tight_list_item && self.need_cr > 1 {
             self.need_cr = 1;
         }
+        self.escape_title_after_definition &= self.need_cr < 2;
 
         let mut last_crs_consume = self
             .window
@@ -517,6 +520,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
 
             self.escape_after_footnote_reference = false;
+            self.escape_title_after_definition = false;
 
             if self.width > 0
                 && self.column > self.width
@@ -599,6 +603,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || (c == '{'
                         && (self.escape_braces || phoenix_heex(&self.options.extension)))
                     || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
+                    || (self.escape_title_after_definition && matches!(c, '"' | '\'' | '('))
                     || (c == ':' && self.colon_begins_shortcode(rest))
                     || (self.after_dollar_math && c.is_ascii_digit())
                     || (self.options.parse.smart
@@ -1757,6 +1762,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.output(&nlrd.title, false, Escaping::Title)?;
                 write!(self, "\"")?;
             }
+            self.escape_title_after_definition = nlrd.title.is_empty();
             self.blankline();
         }
         Ok(())

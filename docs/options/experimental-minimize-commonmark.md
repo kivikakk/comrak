@@ -28,7 +28,7 @@ lone asterisks * and underscores _,
 and some *important\* _ones\_ too.
 ````````````````````````````````
 
-HTML and XML output don't change.  [cmark-gfm](https://github.com/github/cmark-gfm) doesn't have an equivalent option.  Comrak added `--experimental-minimize-commonmark` in 0.36.0 ([#523](https://github.com/kivikakk/comrak/pull/523)).
+HTML and XML output don't change.  Comrak added `--experimental-minimize-commonmark` in 0.36.0 ([#523](https://github.com/kivikakk/comrak/pull/523)).
 
 ## Minimisation
 

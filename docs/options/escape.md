@@ -20,7 +20,7 @@ Some <i>italic</i> text.
 <p>Some &lt;i&gt;italic&lt;/i&gt; text.</p>
 ````````````````````````````````
 
-The option takes precedence over [`--unsafe`](unsafe.html), which otherwise writes raw HTML as-is.  [cmark-gfm](https://github.com/github/cmark-gfm) doesn't have an equivalent option.  Comrak added `--escape` in 0.8.1 ([#150](https://github.com/kivikakk/comrak/pull/150)), in answer to [#149](https://github.com/kivikakk/comrak/issues/149).
+The option takes precedence over [`--unsafe`](unsafe.html), which otherwise writes raw HTML as-is.  Comrak added `--escape` in 0.8.1 ([#150](https://github.com/kivikakk/comrak/pull/150)), in answer to [#149](https://github.com/kivikakk/comrak/issues/149).
 
 ## Output
 

@@ -1,12 +1,12 @@
 # Specs
 
-[We're writing up](https://github.com/kivikakk/comrak/issues/924) all of Comrak's extensions and options as specs, in the spirit of CommonMark.  Here's what we've finished:
+Comrak's extensions and options as executable specs, in the spirit of CommonMark:
 
 {{docs}}
 
 {{#drafts}}
 
-The following are incomplete.  Contributions super appreciated!
+The following specs are incomplete; contributions super appreciated!
 
 {{drafts}}
 
