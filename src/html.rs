@@ -1768,7 +1768,7 @@ pub fn render_math<T>(
     Ok(ChildRendering::HTML)
 }
 
-/// Renders a block math span delimited by standalone `$$` lines using `<div>`.
+/// Renders a block math span delimited by standalone `$$` or `\[` and `\]` lines using `<div>`.
 pub fn render_math_block<T>(
     context: &mut Context<T>,
     node: Node<'_>,

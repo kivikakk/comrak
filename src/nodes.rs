@@ -258,20 +258,15 @@ pub enum NodeValue {
     /// **Inline**. An Emoji character generated from a shortcode. Enable with feature "shortcodes".
     ShortCode(Box<NodeShortCode>),
 
-    /// **Inline**. A math span. Contains raw text which is not parsed as Markdown.
-    /// Dollar math or code math
-    ///
-    /// Inline math $1 + 2$ and $`1 + 2`$
-    ///
-    /// Display math $$1 + 2$$ and
-    /// $$
-    /// 1 + 2
-    /// $$
-    ///
+    /// **Inline**.  A math span delimited by `$…$` or `$$…$$`, `\(…\)` or `\[…\]`, or
+    /// `` $`…`$ ``.  Enabled with the `math_dollars`, `math_latex` and `math_code` options
+    /// respectively.  Contains raw text which is not parsed as Markdown.
     Math(NodeMath),
 
     /// **Block**. Display math delimited by standalone `$$` or `\[` and `\]`
-    /// lines. The contents are HTML escaped but not parsed as Markdown.
+    /// lines.  Enabled with the `math_dollars` and `math_dollars_block` options, or the
+    /// `math_latex` and `math_latex_block` options.  The contents are HTML escaped but
+    /// not parsed as Markdown.
     MathBlock(Box<NodeMathBlock>),
 
     /// **Block**. A [multiline block quote](https://spec.commonmark.org/0.31.2/#block-quotes).  Spans multiple
@@ -979,11 +974,15 @@ pub struct NodeMultilineBlockQuote {
 #[non_exhaustive]
 pub struct NodeMath {
     /// Whether this is dollar math (`$` or `$$`).
-    /// `false` indicates it is code math
+    /// `false` indicates it is code math.
     pub dollar_math: bool,
 
-    /// Whether this is display math (using `$$`)
+    /// Whether this is display math (using `$$`).
     pub display_math: bool,
+
+    /// Whether this is LaTeX-style match (using `\(...\)`, `\[...\]`).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub latex: bool,
 
     /// The literal contents of the math span.
     /// As the contents are not interpreted as Markdown at all,
@@ -998,6 +997,7 @@ impl NodeMath {
         NodeMath {
             dollar_math: true,
             display_math,
+            latex: false,
             literal: literal.into(),
         }
     }
@@ -1023,12 +1023,8 @@ pub struct NodeMathBlock {
 }
 
 impl NodeMathBlock {
-    pub(crate) fn fences(&self) -> (&'static str, &'static str) {
-        if self.latex {
-            (r"\[", r"\]")
-        } else {
-            ("$$", "$$")
-        }
+    pub(crate) fn fences(latex: bool) -> (&'static str, &'static str) {
+        if latex { (r"\[", r"\]") } else { ("$$", "$$") }
     }
 
     /// Create a new `NodeMathBlock` with the given literal content.

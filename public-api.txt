@@ -1157,6 +1157,7 @@ impl core::panic::unwind_safe::UnwindSafe for comrak::nodes::NodeList
 #[non_exhaustive] pub struct comrak::nodes::NodeMath
 pub comrak::nodes::NodeMath::display_math: bool
 pub comrak::nodes::NodeMath::dollar_math: bool
+pub comrak::nodes::NodeMath::latex: bool
 pub comrak::nodes::NodeMath::literal: alloc::string::String
 impl comrak::nodes::NodeMath
 pub fn comrak::nodes::NodeMath::new(impl core::convert::Into<alloc::string::String>, bool) -> Self
