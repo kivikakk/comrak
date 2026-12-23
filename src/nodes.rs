@@ -258,16 +258,9 @@ pub enum NodeValue {
     /// **Inline**. An Emoji character generated from a shortcode. Enable with feature "shortcodes".
     ShortCode(Box<NodeShortCode>),
 
-    /// **Inline**. A math span. Contains raw text which is not parsed as Markdown.
-    /// Dollar math or code math
-    ///
-    /// Inline math $1 + 2$ and $`1 + 2`$
-    ///
-    /// Display math $$1 + 2$$ and
-    /// $$
-    /// 1 + 2
-    /// $$
-    ///
+    /// **Inline**.  A math span delimited by `$…$` or `$$…$$`, `\(…\)` or `\[…\]`, or
+    /// `` $`…`$ ``.  Enabled with the `math_dollars`, `math_latex` and `math_code` options
+    /// respectively.  Contains raw text which is not parsed as Markdown.
     Math(NodeMath),
 
     /// **Block**. Display math delimited by standalone `$$` or `\[` and `\]`
