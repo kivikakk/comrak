@@ -5,7 +5,7 @@ use unicode_width::UnicodeWidthChar;
 
 use crate::cm::{CommonMarkFormatter, Escaping, tight_container};
 use crate::node_matches;
-use crate::nodes::{GridTableSection, Node, NodeValue, TableAlignment};
+use crate::nodes::{GridTableColumn, GridTableSection, Node, NodeValue, TableAlignment};
 use crate::parser::TAB_STOP;
 use crate::parser::grid_table::layout::trim_end;
 
@@ -88,12 +88,194 @@ fn absorbs(node: Node<'_>) -> bool {
     false
 }
 
-fn put(canvas: &mut [Vec<Option<String>>], y: usize, x: usize, c: char) {
-    canvas[y][x] = Some(c.to_string());
+#[derive(Clone, PartialEq)]
+enum Slot {
+    Covered,
+    Char(char),
+    Cluster(String),
 }
 
-fn is(canvas: &[Vec<Option<String>>], y: usize, x: usize, s: &str) -> bool {
-    canvas[y][x].as_deref() == Some(s)
+impl Slot {
+    fn join(&mut self, c: char) {
+        match self {
+            Slot::Covered => *self = Slot::Cluster(c.to_string()),
+            Slot::Char(base) => *self = Slot::Cluster(String::from_iter([*base, c])),
+            Slot::Cluster(s) => s.push(c),
+        }
+    }
+
+    fn write(&self, line: &mut String) {
+        match self {
+            Slot::Covered => {}
+            Slot::Char(c) => line.push(*c),
+            Slot::Cluster(s) => line.push_str(s),
+        }
+    }
+}
+
+struct Drawing {
+    columns: Vec<GridTableColumn>,
+    cells: Vec<Rect>,
+    xs: Vec<usize>,
+    ys: Vec<usize>,
+    rules: Vec<usize>,
+    alignment_line: usize,
+}
+
+impl Drawing {
+    fn new(columns: Vec<GridTableColumn>, sections: &[GridTableSection], cells: Vec<Rect>) -> Self {
+        let mut widths: Vec<usize> = columns
+            .iter()
+            .map(|c| match c.alignment {
+                TableAlignment::None => c.width.max(1),
+                _ => c.width.max(3),
+            })
+            .collect();
+        let mut heights = vec![1; sections.len()];
+        for cell in &cells {
+            if cell.right == cell.left + 1 {
+                widths[cell.left] = widths[cell.left].max(widest(&cell.lines) + 1);
+            }
+            if cell.bottom == cell.top + 1 {
+                heights[cell.top] = heights[cell.top].max(cell.lines.len());
+            }
+        }
+        for cell in &cells {
+            let need = widest(&cell.lines) + 1;
+            let have =
+                widths[cell.left..cell.right].iter().sum::<usize>() + cell.right - cell.left - 1;
+            if have < need {
+                widths[cell.right - 1] += need - have;
+            }
+            let have =
+                heights[cell.top..cell.bottom].iter().sum::<usize>() + cell.bottom - cell.top - 1;
+            if have < cell.lines.len() {
+                heights[cell.bottom - 1] += cell.lines.len() - have;
+            }
+        }
+
+        let xs = offsets(&widths);
+        let ys = offsets(&heights);
+
+        let mut rules = vec![];
+        if let Some(last_head) = sections.iter().rposition(|&s| s == GridTableSection::Head) {
+            rules.push(ys[last_head + 1]);
+        }
+        if let Some(first_foot) = sections.iter().position(|&s| s == GridTableSection::Foot) {
+            rules.push(ys[first_foot]);
+            rules.push(ys[sections.len()]);
+        }
+        let alignment_line = rules.iter().copied().min().unwrap_or(0);
+
+        Drawing {
+            columns,
+            cells,
+            xs,
+            ys,
+            rules,
+            alignment_line,
+        }
+    }
+
+    fn width(&self) -> usize {
+        self.xs.last().unwrap() + 1
+    }
+
+    fn height(&self) -> usize {
+        self.ys.last().unwrap() + 1
+    }
+
+    fn lines(&self, origin: usize) -> impl Iterator<Item = String> {
+        let mut pending = self.cells.iter().peekable();
+        let mut active = vec![];
+        let mut row = vec![];
+        (0..self.height()).map(move |y| {
+            active.retain(|cell: &&Rect| self.ys[cell.bottom] >= y);
+            while let Some(cell) = pending.next_if(|cell| self.ys[cell.top] == y) {
+                active.push(cell);
+            }
+            row.clear();
+            row.resize(self.width(), Slot::Char(' '));
+            self.draw_borders(&mut row, y, &active);
+            self.draw_content(&mut row, y, &active, origin);
+
+            let mut line = String::new();
+            for slot in &row {
+                slot.write(&mut line);
+            }
+            line
+        })
+    }
+
+    fn draw_borders(&self, row: &mut [Slot], y: usize, active: &[&Rect]) {
+        let edge = |cell: &Rect| y == self.ys[cell.top] || y == self.ys[cell.bottom];
+        for cell in active {
+            let (x0, x1) = (self.xs[cell.left], self.xs[cell.right]);
+            if edge(cell) {
+                row[x0 + 1..x1].fill(Slot::Char('-'));
+            } else {
+                row[x0] = Slot::Char('|');
+                row[x1] = Slot::Char('|');
+            }
+        }
+        for cell in active.iter().filter(|cell| edge(cell)) {
+            row[self.xs[cell.left]] = Slot::Char('+');
+            row[self.xs[cell.right]] = Slot::Char('+');
+        }
+        if self.rules.contains(&y) {
+            for slot in row.iter_mut().filter(|slot| **slot == Slot::Char('-')) {
+                *slot = Slot::Char('=');
+            }
+        }
+        if y == self.alignment_line {
+            self.draw_alignments(row);
+        }
+    }
+
+    fn draw_alignments(&self, row: &mut [Slot]) {
+        let corner = Slot::Char('+');
+        for (&x, column) in self.xs.iter().zip(&self.columns) {
+            if column.alignment == TableAlignment::None || row[x] != corner {
+                continue;
+            }
+            let next = (x + 1..row.len()).find(|&x| row[x] == corner).unwrap();
+            if matches!(
+                column.alignment,
+                TableAlignment::Left | TableAlignment::Center
+            ) {
+                row[x + 1] = Slot::Char(':');
+            }
+            if matches!(
+                column.alignment,
+                TableAlignment::Right | TableAlignment::Center
+            ) {
+                row[next - 1] = Slot::Char(':');
+            }
+        }
+    }
+
+    fn draw_content(&self, row: &mut [Slot], y: usize, active: &[&Rect], origin: usize) {
+        for cell in active.iter().filter(|cell| y > self.ys[cell.top]) {
+            let Some(line) = cell.lines.get(y - self.ys[cell.top] - 1) else {
+                continue;
+            };
+            let mut x = self.xs[cell.left] + 2;
+            for c in line.chars() {
+                let span = if c == '\t' {
+                    TAB_STOP - (origin + x) % TAB_STOP
+                } else {
+                    c.width().unwrap_or(0)
+                };
+                if span == 0 {
+                    row[x - 1].join(c);
+                    continue;
+                }
+                row[x] = Slot::Char(c);
+                row[x + 1..x + span].fill(Slot::Covered);
+                x += span;
+            }
+        }
+    }
 }
 
 impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
@@ -168,106 +350,13 @@ impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
             }
         }
 
-        let mut widths: Vec<usize> = columns
-            .iter()
-            .map(|c| match c.alignment {
-                TableAlignment::None => c.width.max(1),
-                _ => c.width.max(3),
-            })
-            .collect();
-        let mut heights = vec![1; sections.len()];
-        for cell in &cells {
-            if cell.right == cell.left + 1 {
-                widths[cell.left] = widths[cell.left].max(widest(&cell.lines) + 1);
-            }
-            if cell.bottom == cell.top + 1 {
-                heights[cell.top] = heights[cell.top].max(cell.lines.len());
-            }
-        }
-        for cell in &cells {
-            let need = widest(&cell.lines) + 1;
-            let have =
-                widths[cell.left..cell.right].iter().sum::<usize>() + cell.right - cell.left - 1;
-            if have < need {
-                widths[cell.right - 1] += need - have;
-            }
-            let have =
-                heights[cell.top..cell.bottom].iter().sum::<usize>() + cell.bottom - cell.top - 1;
-            if have < cell.lines.len() {
-                heights[cell.bottom - 1] += cell.lines.len() - have;
-            }
-        }
-
-        let xs = offsets(&widths);
-        let ys = offsets(&heights);
-        let width = xs.last().unwrap() + 1;
-        let height = ys.last().unwrap() + 1;
+        let drawing = Drawing::new(columns, &sections, cells);
         let remaining = self.grid_area.get().unwrap();
-        let area = width.saturating_mul(height);
+        let area = drawing.width().saturating_mul(drawing.height());
         if area > remaining {
-            return self.format_grid_cells(table, &cells);
+            return self.format_grid_cells(table, &drawing.cells);
         }
         self.grid_area.set(Some(remaining - area));
-        let mut canvas = vec![vec![Some(" ".to_string()); width]; height];
-
-        for cell in &cells {
-            let (x0, x1, y0, y1) = (xs[cell.left], xs[cell.right], ys[cell.top], ys[cell.bottom]);
-            for x in x0 + 1..x1 {
-                put(&mut canvas, y0, x, '-');
-                put(&mut canvas, y1, x, '-');
-            }
-            for y in y0 + 1..y1 {
-                put(&mut canvas, y, x0, '|');
-                put(&mut canvas, y, x1, '|');
-            }
-        }
-        for cell in &cells {
-            let (x0, x1, y0, y1) = (xs[cell.left], xs[cell.right], ys[cell.top], ys[cell.bottom]);
-            for (y, x) in [(y0, x0), (y0, x1), (y1, x0), (y1, x1)] {
-                put(&mut canvas, y, x, '+');
-            }
-        }
-
-        let mut rules = vec![];
-        if let Some(last_head) = sections.iter().rposition(|&s| s == GridTableSection::Head) {
-            rules.push(ys[last_head + 1]);
-        }
-        if let Some(first_foot) = sections.iter().position(|&s| s == GridTableSection::Foot) {
-            rules.push(ys[first_foot]);
-            rules.push(height - 1);
-        }
-        rules.sort_unstable();
-        rules.dedup();
-        for &y in &rules {
-            for x in 0..width {
-                if is(&canvas, y, x, "-") {
-                    put(&mut canvas, y, x, '=');
-                }
-            }
-        }
-
-        let alignment_line = rules.first().copied().unwrap_or(0);
-        for (c, column) in columns.iter().enumerate() {
-            let x = xs[c];
-            if column.alignment == TableAlignment::None || !is(&canvas, alignment_line, x, "+") {
-                continue;
-            }
-            let next = (x + 1..width)
-                .find(|&x| is(&canvas, alignment_line, x, "+"))
-                .unwrap();
-            if matches!(
-                column.alignment,
-                TableAlignment::Left | TableAlignment::Center
-            ) {
-                put(&mut canvas, alignment_line, x + 1, ':');
-            }
-            if matches!(
-                column.alignment,
-                TableAlignment::Right | TableAlignment::Center
-            ) {
-                put(&mut canvas, alignment_line, next - 1, ':');
-            }
-        }
 
         let direct_tight = direct_tight(table);
         let indent = match table.previous_sibling() {
@@ -279,28 +368,6 @@ impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
         };
         self.grid_table_indent = indent;
         let origin = self.prefix.len() + indent;
-        for cell in &cells {
-            for (i, line) in cell.lines.iter().enumerate() {
-                let row = &mut canvas[ys[cell.top] + 1 + i];
-                let mut x = xs[cell.left] + 2;
-                for c in line.chars() {
-                    let span = if c == '\t' {
-                        TAB_STOP - (origin + x) % TAB_STOP
-                    } else {
-                        c.width().unwrap_or(0)
-                    };
-                    if span == 0 {
-                        row[x - 1].get_or_insert_with(String::new).push(c);
-                        continue;
-                    }
-                    row[x] = Some(c.to_string());
-                    for slot in &mut row[x + 1..x + span] {
-                        *slot = None;
-                    }
-                    x += span;
-                }
-            }
-        }
 
         let tight = self.in_tight_list_item;
         let blank_before = table
@@ -308,8 +375,7 @@ impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
             .is_some_and(|previous| !direct_tight || absorbs(previous));
         self.in_tight_list_item = !blank_before;
         self.blankline();
-        for row in canvas {
-            let line: String = row.into_iter().flatten().collect();
+        for line in drawing.lines(origin) {
             self.output(&" ".repeat(indent), false, Escaping::Literal)?;
             self.output(&line, false, Escaping::Literal)?;
             self.in_tight_list_item = tight;

@@ -4187,6 +4187,75 @@ fn grid_table_cells_become_their_blocks_when_disabled() {
     assert_kinds(reparsed, &[], &["paragraph", "code_block"]);
 }
 
+#[cfg(feature = "grid_table")]
+#[track_caller]
+fn assert_grid_table(rows: &[&[(usize, usize, usize, &str)]], expected: &str) {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.grid_table = true;
+    let columns = vec![GridTableColumn::new(TableAlignment::None, 5); 3];
+    let rows = rows
+        .iter()
+        .map(|cells| {
+            let cells = cells
+                .iter()
+                .map(|&(column, colspan, rowspan, s)| {
+                    let paragraph = tree(&arena, NodeValue::Paragraph, vec![text(&arena, s)]);
+                    tree(
+                        &arena,
+                        NodeValue::GridTableCell(NodeGridTableCell::new(column, colspan, rowspan)),
+                        vec![paragraph],
+                    )
+                })
+                .collect();
+            tree(
+                &arena,
+                NodeValue::GridTableRow(GridTableSection::Body),
+                cells,
+            )
+        })
+        .collect();
+    let table = NodeValue::GridTable(Box::new(NodeGridTable::new(columns)));
+    let root = tree(&arena, NodeValue::Document, vec![tree(&arena, table, rows)]);
+
+    let mut output = String::new();
+    format_commonmark(root, &options, &mut output).unwrap();
+    assert_eq!(output, expected);
+}
+
+#[cfg(feature = "grid_table")]
+#[test]
+fn grid_table_gaps_between_cells_are_blank() {
+    assert_grid_table(
+        &[&[(0, 1, 1, "a"), (2, 1, 1, "b")], &[(1, 1, 1, "c")]],
+        concat!(
+            "+-----+     +-----+\n",
+            "| a   |     | b   |\n",
+            "+-----+-----+-----+\n",
+            "      | c   |      \n",
+            "      +-----+      \n",
+        ),
+    );
+}
+
+#[cfg(feature = "grid_table")]
+#[test]
+fn grid_table_overlapping_cells_are_drawn_in_order() {
+    assert_grid_table(
+        &[
+            &[(0, 2, 2, "abcdefghi"), (1, 2, 1, "xy")],
+            &[(0, 3, 1, "z")],
+        ],
+        concat!(
+            "+-----+-----+-----+\n",
+            "| abcdefxyi |     |\n",
+            "+-----+-----------+\n",
+            "| z         |     |\n",
+            "+-----------+-----+\n",
+        ),
+    );
+}
+
 #[test]
 fn wikilink_url_pipe_in_table_cell_stays_in_url() {
     for (label, cm) in [
