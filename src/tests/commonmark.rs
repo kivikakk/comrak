@@ -265,7 +265,8 @@ fn commonmark_latex_math(markdown: &str, cm: &str) {
     commonmark(markdown, cm, Some(&options));
 }
 
-#[test_case("\\(x^2\\) and \\[y^2\\]", "$x^2$ and $$y^2$$\n")]
+#[test_case("\\(x^2\\) and \\[y^2\\]", "\\(x^2\\) and \\[y^2\\]\n")]
+#[test_case("$x^2$ and $$y^2$$", "$x^2$ and $$y^2$$\n")]
 fn commonmark_latex_math_with_dollars_enabled(markdown: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.math_latex = true;

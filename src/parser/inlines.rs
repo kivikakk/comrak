@@ -609,6 +609,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         let math = NodeMath {
             dollar_math: true,
             display_math,
+            latex: true,
             literal: self.input[content_start..endpos].to_string(),
         };
         self.scanner.pos = endpos + 2;
@@ -1228,6 +1229,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
             let math = NodeMath {
                 dollar_math: true,
                 display_math: opendollars == 2,
+                latex: false,
                 literal: self.input[startpos + opendollars..endpos - opendollars].into(),
             };
             let node = self.make_inline(NodeValue::Math(math), startpos, endpos - 1);
@@ -1265,6 +1267,7 @@ impl<'a, 'r, 'o, 'd, 'c, 'p> Subject<'a, 'r, 'o, 'd, 'c, 'p> {
         let math = NodeMath {
             dollar_math: false,
             display_math: false,
+            latex: false,
             literal: strings::normalize_code(&self.input[content_start..endpos - openticks]).into(),
         };
         let node = self.make_inline(NodeValue::Math(math), startpos, self.scanner.pos - 1);
