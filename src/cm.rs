@@ -3,6 +3,7 @@ use std::cell::Cell;
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
+use std::iter;
 use std::mem;
 use std::ptr;
 use std::rc::Rc;
@@ -208,6 +209,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     callout_title_state_stack: Vec<(bool, bool, usize, bool, u8)>,
     escape_braces: bool,
     tag_closes_on_line: bool,
+    directive_depth: usize,
 }
 
 struct Analysis<'a> {
@@ -341,6 +343,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             allow_wrap: options.render.width > 0 && !options.render.hardbreaks,
             escape_braces: false,
             tag_closes_on_line: false,
+            directive_depth: 0,
             callout_title_depth: 0,
             callout_title_state_stack: Vec::new(),
         }
@@ -703,14 +706,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 .is_none_or(|next| node_matches!(next, NodeValue::SoftBreak)),
         };
         let extends = after.is_empty() && !line_ends;
-        (run >= 3 || extends) && (!line_ends || self.in_written_directive())
-    }
-
-    fn in_written_directive(&self) -> bool {
-        self.node.ancestors().any(|ancestor| {
-            node_matches!(ancestor, NodeValue::BlockDirective(..))
-                && !self.analysis.blanks.unwraps(ancestor)
-        })
+        (run >= 3 || extends) && (!line_ends || self.directive_depth > 0)
     }
 
     fn next_inline_first_byte(&self) -> u8 {
@@ -3498,6 +3494,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         if self.analysis.blanks.unwraps(node) {
             return Ok(());
         }
+        if entering {
+            self.directive_depth += 1;
+        } else {
+            self.directive_depth -= 1;
+        }
         let fence = ":".repeat(self.analysis.directive_fences[&ptr::from_ref(node)]);
         if entering {
             if self.callout_title_depth > 0 {
@@ -4305,27 +4306,30 @@ fn rebulleted_lists<'a>(
 ) -> HashSet<*const AstNode<'a>> {
     let bullet = options.render.list_style as u8;
     root.descendants()
-        .filter(|&node| match node.data().value {
-            NodeValue::CodeBlock(ref ncb) => {
-                keeps_default_info_off(node, ncb, options)
-                    && continues_thematic_break(&ncb.literal, bullet)
-            }
-            _ => false,
+        .filter_map(|node| {
+            let NodeValue::CodeBlock(ref ncb) = node.data().value else {
+                return None;
+            };
+            let item = blanks.marked_item(node)?;
+            let continues = keeps_default_info_off(node, ncb, options)
+                && continues_thematic_break(&ncb.literal, bullet, blanks.bullets_on_line(item));
+            if continues { item.parent() } else { None }
         })
-        .filter_map(|code| blanks.marked_item(code)?.parent())
         .filter(|list| node_matches!(list, NodeValue::List(..)))
         .map(ptr::from_ref)
         .collect()
 }
 
-fn continues_thematic_break(literal: &str, bullet: u8) -> bool {
+fn continues_thematic_break(literal: &str, bullet: u8, bullets_before: usize) -> bool {
     let line = literal
         .split(['\r', '\n'])
         .next()
         .unwrap_or_default()
         .as_bytes();
+    let bullets = line.iter().filter(|&&b| b == bullet).count();
     matches!(bullet, b'-' | b'*')
-        && line.iter().filter(|&&b| b == bullet).count() >= 2
+        && bullets > 0
+        && bullets_before + bullets >= THEMATIC_BREAK_LENGTH
         && line
             .iter()
             .all(|&b| b == bullet || matches!(b, b' ' | b'\t'))
@@ -4606,6 +4610,14 @@ impl<'a> Blanks<'a> {
 
     fn follows_marker(&self, node: Node<'a>) -> bool {
         self.marked_item(node).is_some()
+    }
+
+    fn bullets_on_line(&self, item: Node<'a>) -> usize {
+        iter::successors(Some(item), |item| self.marked_item(item.parent()?))
+            .take_while(|item| {
+                matches!(item.data().value, NodeValue::Item(ref nl) if nl.list_type == ListType::Bullet)
+            })
+            .count()
     }
 
     fn adjacent_block<S, C>(

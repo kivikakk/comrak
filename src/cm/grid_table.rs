@@ -333,6 +333,7 @@ impl<'a> CommonMarkFormatter<'a, '_, '_, '_> {
                 );
                 formatter.width = 0;
                 formatter.allow_wrap = false;
+                formatter.directive_depth = self.directive_depth;
                 formatter.grid_area = Rc::clone(&self.grid_area);
                 formatter.format(cell)?;
                 let mut lines: Vec<String> =

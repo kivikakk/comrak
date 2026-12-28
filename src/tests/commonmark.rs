@@ -1743,6 +1743,10 @@ fn commonmark_wikilink_label_keeps_its_edge_whitespace(input: &str) {
 #[test_case("-", "rust", "*     - -\n", "*     - -\n")]
 #[test_case("-", "rust", "*     -\n", "-     -\n")]
 #[test_case("+", "rust", "*     + + +\n", "+     + + +\n")]
+#[test_case("-", "rust", "- +     -\n", "- *     -\n")]
+#[test_case("*", "rust", "- +     *\n", "* -     *\n")]
+#[test_case("-", "rust", "- + *     -\n", "- - *     -\n")]
+#[test_case("-", "rust", "- 1. +     -\n", "- 1. -     -\n")]
 fn commonmark_list_style_changes_only_for_thematic_break(
     bullet: &str,
     default_info_string: &str,
