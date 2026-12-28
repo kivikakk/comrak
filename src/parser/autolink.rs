@@ -282,7 +282,7 @@ pub fn www_match<'a>(
         return None;
     }
 
-    if !domain_delim_ok(&subject.input, i + 4, relaxed_autolinks, relaxed_autolinks) {
+    if !domain_delim_ok(subject, i + 4, relaxed_autolinks) {
         return None;
     }
 
@@ -350,7 +350,12 @@ fn valid_domain(host: &str, allow_short: bool) -> bool {
     dots > MAX_DOMAIN_DOTS || (uscores == 0 && prev_uscores == 0 && (allow_short || dots > 0))
 }
 
-fn domain_delim_ok(input: &str, start: usize, allow_short: bool, relaxed_autolinks: bool) -> bool {
+fn domain_delim_ok(
+    subject: &Subject<'_, '_, '_, '_, '_, '_>,
+    start: usize,
+    allow_short: bool,
+) -> bool {
+    let input = subject.input.as_str();
     let host = host(&input[start..]);
     let valid = valid_domain(host, allow_short);
     let stripped = host.trim_end_matches(['.', '_']);
@@ -359,16 +364,17 @@ fn domain_delim_ok(input: &str, start: usize, allow_short: bool, relaxed_autolin
     }
 
     let stripped_valid = valid_domain(stripped, allow_short);
-    if valid != stripped_valid
-        && delim_reaches(input.as_bytes(), start + host.len(), relaxed_autolinks)
-    {
+    if valid != stripped_valid && delim_reaches(subject, start + host.len()) {
         stripped_valid
     } else {
         valid
     }
 }
 
-fn delim_reaches(bytes: &[u8], mut pos: usize, relaxed_autolinks: bool) -> bool {
+fn delim_reaches(subject: &Subject<'_, '_, '_, '_, '_, '_>, mut pos: usize) -> bool {
+    let bytes = subject.input.as_bytes();
+    let relaxed_autolinks = subject.options.parse.relaxed_autolinks;
+    let in_inline_footnote = subject.in_inline_footnote();
     loop {
         let Some(&b) = bytes.get(pos) else {
             return true;
@@ -376,6 +382,7 @@ fn delim_reaches(bytes: &[u8], mut pos: usize, relaxed_autolinks: bool) -> bool 
         match b {
             b'<' => return true,
             _ if isspace(b) => return true,
+            b']' if in_inline_footnote => return true,
             _ if LINK_END_ASSORTMENT[b as usize] || b == b';' || b == b')' => pos += 1,
             b']' | b'}' if relaxed_autolinks => pos += 1,
             b'&' => {
@@ -546,7 +553,7 @@ pub fn url_match<'a>(
         }
     }
 
-    if !domain_delim_ok(&subject.input, i + 3, true, relaxed_autolinks) {
+    if !domain_delim_ok(subject, i + 3, true) {
         return None;
     }
 

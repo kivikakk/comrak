@@ -863,6 +863,31 @@ fn extended_autolink_ends_at_inline_footnote_close() {
 }
 
 #[test]
+fn extended_autolink_domain_checked_up_to_inline_footnote_close() {
+    html_opts!(
+        [
+            extension.footnotes,
+            extension.inline_footnotes,
+            extension.autolink
+        ],
+        "a^[www.x.] b^[www.x.y.]\n",
+        concat!(
+            "<p>a<sup class=\"footnote-ref\"><a href=\"#fn-__inline_1\" id=\"fnref-__inline_1\" data-footnote-ref>1</a></sup> b<sup class=\"footnote-ref\"><a href=\"#fn-__inline_2\" id=\"fnref-__inline_2\" data-footnote-ref>2</a></sup></p>\n",
+            "<section class=\"footnotes\" data-footnotes>\n",
+            "<ol>\n",
+            "<li id=\"fn-__inline_1\">\n",
+            "<p>www.x. <a href=\"#fnref-__inline_1\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a></p>\n",
+            "</li>\n",
+            "<li id=\"fn-__inline_2\">\n",
+            "<p><a href=\"http://www.x.y\">www.x.y</a>. <a href=\"#fnref-__inline_2\" class=\"footnote-backref\" data-footnote-backref data-footnote-backref-idx=\"2\" aria-label=\"Back to reference 2\">↩</a></p>\n",
+            "</li>\n",
+            "</ol>\n",
+            "</section>\n",
+        ),
+    );
+}
+
+#[test]
 fn nested_inline_footnotes_named_in_source_order() {
     html_opts!(
         [extension.footnotes, extension.inline_footnotes],
