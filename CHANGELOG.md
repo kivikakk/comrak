@@ -1,39 +1,3 @@
-# [v1.5.0] - 2026-12-28
-
-## What's Changed
-* cm: roundtrip/NUL messes. by @kivikakk in https://github.com/kivikakk/comrak/pull/984
-* exfuzz fixen. by @kivikakk in https://github.com/kivikakk/comrak/pull/988
-* Add OFM block IDs documentation by @szdytom in https://github.com/kivikakk/comrak/pull/989
-* docs: cjk-friendly-emphasis. by @kivikakk in https://github.com/kivikakk/comrak/pull/990
-* greentext: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/991
-* highlight: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/992
-* inlines: don't write backtick cache on success. by @kivikakk in https://github.com/kivikakk/comrak/pull/997
-* block directives: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/998
-* build(deps): bump smallvec from 1.16.0 to 1.16.1 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/993
-* build(deps): bump clap from 4.6.6 to 4.6.7 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/994
-* build(deps): bump toml from 1.1.5+spec-1.1.0 to 1.1.6+spec-1.1.0 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/995
-* subtext: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1001
-* escape, unsafe: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1002
-* minimise: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1003
-* spoilers: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1004
-* inline footnotes: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1005
-* insert: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1006
-* underline: 🐟. by @kivikakk in https://github.com/kivikakk/comrak/pull/1007
-* Support block-level parsing for LaTeX-style display math by @szdytom in https://github.com/kivikakk/comrak/pull/1000
-* phoenix heex: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1008
-* rest: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1011
-* build(deps): bump finl_unicode from 1.4.0 to 1.5.0 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/1009
-* options: move ignore_empty_links to Parse. by @kivikakk in https://github.com/kivikakk/comrak/pull/1012
-* fish: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1013
-* math latex, etc. by @kivikakk in https://github.com/kivikakk/comrak/pull/1014
-* cm: grid table peak memory doesn't scale with area of table. by @kivikakk in https://github.com/kivikakk/comrak/pull/1015
-* antiregress. by @kivikakk in https://github.com/kivikakk/comrak/pull/1016
-
-
-**Full Changelog**: https://github.com/kivikakk/comrak/compare/v1.4.0...v1.5.0
-
----snip---
-
 <!--
 
 Categories to use in this document, and the order in which to give them:
@@ -52,6 +16,77 @@ Build changes:
 Behind the scenes:
 
 -->
+
+# [v1.5.0] - 2026-12-28
+
+Happy new year.  May your 2027s be kind to you all.
+
+Security:
+
+* Fix memory exhaustion when writing grid tables as CommonMark, published as [GHSA-qgmf-w5x9-43cp](https://github.com/kivikakk/comrak/security/advisories/GHSA-qgmf-w5x9-43cp). (reported by @boy00720, fixed by @kivikakk in 01e6ed88, https://github.com/kivikakk/comrak/pull/1015)
+  * The formatter's allowance for a grid table's size was estimated from its sourcepos, which zero-width characters on its last line could inflate without affecting its layout. This was present since 1.0.0-rc.1.
+  * The allowance is now based on the table's column display widths, and the formatter's peak memory for a grid table no longer scales with the table's area.
+* Further limit CommonMark output amplification: link reference definitions left in the AST are now written with lazy continuation lines when the prefix is long. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1016)
+
+Parser changes:
+
+* Phoenix HEEx parsing has been aligned with Phoenix's own parser. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1008)
+  * See the PR for details; there's many.
+* Lone `:::` no longer opens a block directive, such that a stray `:::` doesn't swallow the rest of the document. (reported by @bennobuilder in https://github.com/kivikakk/comrak/issues/967, fixed by @kivikakk in https://github.com/kivikakk/comrak/pull/998)
+* Spoilers: we no longer pair `|` with `||`, making `||a|b||` a spoiler; and a table row can start with a spoiler. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1004)
+* Inline footnotes: (by @kivikakk in https://github.com/kivikakk/comrak/pull/1005)
+  * match them like links, such that `]` inside a code span in one no longer ends it;
+  * don't need the old nesting depth limit (5) as a result;
+  * `^[]` makes an empty footnote (compatibility with Pandoc etc.);
+  * skip already-defined labels when generating names.
+* The "rule of 3" only applies to `*`, `_` and `~`, where the length of a given run decides the kind of emphasis it can make. (reported by @Snehil-Shah in https://github.com/kivikakk/comrak/issues/985, fixed by @kivikakk in https://github.com/kivikakk/comrak/pull/988)
+* With `greentext` enabled, alerts and callouts need a space after `>`. (by @kivikakk in https://github.com/kivikakk/comrak/pull/991)
+* With `ignore_empty_links` enabled, a link whose text is only whitespace and line breaks counts as empty. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1011)
+
+Changed APIs:
+
+* `render.ignore_empty_links` has moved to `parse.ignore_empty_links`. The old field is deprecated; still works, will be removed in 2.0. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1012)
+
+New APIs:
+
+* Add `extension.math_latex_block` (`-e math-latex-block`), which parses `\[` and `\]` on their own lines as display math blocks. (by @szdytom in https://github.com/kivikakk/comrak/pull/1000, closes https://github.com/kivikakk/comrak/issues/999)
+* `NodeMath::latex` and `NodeMathBlock::latex` indicate whether LaTeX delimiters were used; the CommonMark formatter uses the same delimiters when possible. (by @szdytom and @kivikakk in https://github.com/kivikakk/comrak/pull/1000 and https://github.com/kivikakk/comrak/pull/1014)
+
+Bug fixes:
+
+* A run of backticks with no matching closer no longer breaks later code spans: in ```` Type ``` to start a block, then `x` or `a*b*c` ````, the last code span wasn't parsed (and the emphasis was live!). This was quite an old one. (reported by @renet10 in https://github.com/kivikakk/comrak/issues/996, fixed by @kivikakk in https://github.com/kivikakk/comrak/pull/997, upstream fix at https://github.com/commonmark/cmark/pull/677)
+* An HTML block start tag, at the end of input, without a line ending, now starts an HTML block. (reported by @Snehil-Shah in https://github.com/kivikakk/comrak/issues/986, fixed by @kivikakk in https://github.com/kivikakk/comrak/pull/988)
+* The CommonMark formatter continued to get round-trip fixes, many found while documenting each extension: (by @kivikakk in https://github.com/kivikakk/comrak/pull/984, https://github.com/kivikakk/comrak/pull/988, https://github.com/kivikakk/comrak/pull/998, https://github.com/kivikakk/comrak/pull/1004, https://github.com/kivikakk/comrak/pull/1005, https://github.com/kivikakk/comrak/pull/1011, https://github.com/kivikakk/comrak/pull/1013, https://github.com/kivikakk/comrak/pull/1014)
+  * `width` is now measured in characters (was bytes);
+  * an unclosed `%%` OFM comment in a list item no longer gains a blank line on every pass (reported by @Snehil-Shah in https://github.com/kivikakk/comrak/issues/987);
+  * colons are escaped only where they'd fence a block directive, and carets only where they'd open an inline footnote; and,
+  * fixes around HEEx in list items, byte order marks, empty and nested block directives, spoilers containing only line breaks, link reference definitions, and math blocks.
+* `experimental_minimize_commonmark` no longer drops escapes that are part of the AST, like escaped character spans and escaped tags. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1003)
+
+Dependency updates:
+
+* Bump smallvec from 1.16.0 to 1.16.1. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/993)
+* Bump clap from 4.6.6 to 4.6.7. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/994)
+* Bump toml from 1.1.5+spec-1.1.0 to 1.1.6+spec-1.1.0. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/995)
+* Bump finl_unicode from 1.4.0 to 1.5.0. (by `@dependabot[bot]` in https://github.com/kivikakk/comrak/pull/1009)
+
+Documentation:
+
+* Every extension and option now has a complete page on [comrak.ee](https://comrak.ee)! (by @kivikakk in https://github.com/kivikakk/comrak/pull/990 through https://github.com/kivikakk/comrak/pull/1013; OFM block IDs by @szdytom in https://github.com/kivikakk/comrak/pull/989)
+* comrak.ee no longer has analytics, and sets a Content Security Policy. (9cd78e74, aaab0929)
+
+Build changes:
+
+* Fix the Nix build on Linux. (197dfa0f)
+* Pin `cargo-public-api` and `cargo-semver-checks` to the flake's versions. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1012)
+
+Behind the scenes:
+
+* The quadratic fuzzer covers more shapes; and we add a test to check the grid table formatter's peak memory use. (by @kivikakk in https://github.com/kivikakk/comrak/pull/1015 and https://github.com/kivikakk/comrak/pull/1016)
+
+
+Diff: https://github.com/kivikakk/comrak/compare/v1.4.0...v1.5.0
+
 
 # [v1.4.0] - 2026-12-09
 
