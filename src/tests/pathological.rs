@@ -1126,6 +1126,39 @@ fn pathological_grid_table_commonmark_nested_area() {
 
 #[cfg(feature = "grid_table")]
 #[test]
+#[timeout(4000)]
+fn pathological_grid_table_commonmark_zero_width_area() {
+    let n = 1_000;
+    let input = format!(
+        "+---+\n|[r]|\n{}+{}---+\n\n[r]: /{}\n",
+        "+---+\n| a |\n".repeat(n),
+        "\u{200b}".repeat(n),
+        "u".repeat(n)
+    );
+
+    let output = grid_table_commonmark(&input, &grid_table_options()).unwrap();
+    assert!(output.len() < 20 * input.len() + (1 << 16));
+}
+
+#[cfg(feature = "grid_table")]
+#[test]
+#[timeout(4000)]
+fn pathological_grid_table_commonmark_adjacent_nested_area() {
+    let n = 300;
+    let rule = format!("{}+\n", "+-----".repeat(n));
+    let nested = format!("{}|\n", "| +-+ ".repeat(n));
+    let input = format!(
+        "{rule}{nested}{nested}{rule}\n+---+\n|[r]|\n{}\n[r]: /{}\n",
+        "+---+\n".repeat(n),
+        "u".repeat(10 * n)
+    );
+
+    let output = grid_table_commonmark(&input, &grid_table_options()).unwrap();
+    assert!(output.len() < 20 * input.len() + (1 << 16));
+}
+
+#[cfg(feature = "grid_table")]
+#[test]
 fn grid_table_commonmark_cells_ignore_width() {
     let cell = "a ".repeat(200);
     let rule = format!(

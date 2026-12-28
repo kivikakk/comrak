@@ -52,9 +52,9 @@ fn area_allowance(root: Node<'_>) -> usize {
         .map(|node| {
             let ast = node.data();
             match ast.value {
-                NodeValue::GridTable(..) => {
-                    (ast.sourcepos.end.line - ast.sourcepos.start.line + 1)
-                        * ast.sourcepos.end.column
+                NodeValue::GridTable(ref table) => {
+                    let width = table.columns.iter().map(|c| c.width + 1).sum::<usize>() + 1;
+                    (ast.sourcepos.end.line - ast.sourcepos.start.line + 1) * width
                 }
                 NodeValue::Text(ref literal) => literal.len(),
                 NodeValue::HtmlInline(ref literal) => literal.len(),
