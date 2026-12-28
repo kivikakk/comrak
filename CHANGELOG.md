@@ -1,3 +1,39 @@
+# [v1.5.0] - 2026-12-28
+
+## What's Changed
+* cm: roundtrip/NUL messes. by @kivikakk in https://github.com/kivikakk/comrak/pull/984
+* exfuzz fixen. by @kivikakk in https://github.com/kivikakk/comrak/pull/988
+* Add OFM block IDs documentation by @szdytom in https://github.com/kivikakk/comrak/pull/989
+* docs: cjk-friendly-emphasis. by @kivikakk in https://github.com/kivikakk/comrak/pull/990
+* greentext: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/991
+* highlight: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/992
+* inlines: don't write backtick cache on success. by @kivikakk in https://github.com/kivikakk/comrak/pull/997
+* block directives: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/998
+* build(deps): bump smallvec from 1.16.0 to 1.16.1 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/993
+* build(deps): bump clap from 4.6.6 to 4.6.7 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/994
+* build(deps): bump toml from 1.1.5+spec-1.1.0 to 1.1.6+spec-1.1.0 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/995
+* subtext: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1001
+* escape, unsafe: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1002
+* minimise: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1003
+* spoilers: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1004
+* inline footnotes: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1005
+* insert: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1006
+* underline: 🐟. by @kivikakk in https://github.com/kivikakk/comrak/pull/1007
+* Support block-level parsing for LaTeX-style display math by @szdytom in https://github.com/kivikakk/comrak/pull/1000
+* phoenix heex: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1008
+* rest: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1011
+* build(deps): bump finl_unicode from 1.4.0 to 1.5.0 by @dependabot[bot] in https://github.com/kivikakk/comrak/pull/1009
+* options: move ignore_empty_links to Parse. by @kivikakk in https://github.com/kivikakk/comrak/pull/1012
+* fish: fish. by @kivikakk in https://github.com/kivikakk/comrak/pull/1013
+* math latex, etc. by @kivikakk in https://github.com/kivikakk/comrak/pull/1014
+* cm: grid table peak memory doesn't scale with area of table. by @kivikakk in https://github.com/kivikakk/comrak/pull/1015
+* antiregress. by @kivikakk in https://github.com/kivikakk/comrak/pull/1016
+
+
+**Full Changelog**: https://github.com/kivikakk/comrak/compare/v1.4.0...v1.5.0
+
+---snip---
+
 <!--
 
 Categories to use in this document, and the order in which to give them:
