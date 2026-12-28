@@ -35,6 +35,12 @@ pub enum Markdown {
         prefix: String,
         markdown: String,
     },
+
+    Triple {
+        prefix: String,
+        middle: String,
+        suffix: String,
+    },
 }
 
 impl Markdown {
@@ -99,6 +105,17 @@ impl Markdown {
                 }
                 output
             }
+            Markdown::Triple {
+                prefix,
+                middle,
+                suffix,
+            } => {
+                let iterations = num_bytes / (prefix.len() + middle.len() + suffix.len());
+                [prefix, middle, suffix]
+                    .iter()
+                    .map(|part| part.repeat(iterations))
+                    .collect()
+            }
         };
 
         assert!(output.len() <= num_bytes);
@@ -135,6 +152,15 @@ impl Markdown {
             }
             Markdown::Tree { prefix, markdown } => {
                 Markdown::should_fuzz_string(prefix) && Markdown::should_fuzz_string(markdown)
+            }
+            Markdown::Triple {
+                prefix,
+                middle,
+                suffix,
+            } => {
+                Markdown::should_fuzz_string(prefix)
+                    && Markdown::should_fuzz_string(middle)
+                    && Markdown::should_fuzz_string(suffix)
             }
         }
     }

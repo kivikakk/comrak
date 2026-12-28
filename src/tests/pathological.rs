@@ -962,6 +962,18 @@ fn pathological_commonmark_lazy_inline_html_attribute() {
     commonmark_continues_lazily(&input, &unsafe_options());
 }
 
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_link_reference_definitions() {
+    let n = 5_000;
+    let definitions: String = (0..n).map(|i| format!("[a{i}]: b\n")).collect();
+    let input = format!("{} {definitions}\n[a0] [a4999]\n", ">".repeat(n));
+
+    let mut options = Options::default();
+    options.parse.leave_link_reference_definitions = true;
+    commonmark_continues_lazily(&input, &options);
+}
+
 #[cfg(feature = "phoenix_heex")]
 #[test]
 #[timeout(4000)]

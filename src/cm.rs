@@ -1759,7 +1759,15 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 write!(self, "\"")?;
             }
             self.escape_title_after_definition = nlrd.title.is_empty();
-            self.blankline();
+            let precedes_definition = node
+                .next_sibling()
+                .is_some_and(|next| node_matches!(next, NodeValue::LinkReferenceDefinition(..)));
+            if precedes_definition && self.long_prefix() {
+                self.cr();
+                self.lazy_line = true;
+            } else {
+                self.blankline();
+            }
         }
         Ok(())
     }
@@ -1802,7 +1810,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn lazy_prefix(&self) -> bool {
-        self.lazy_continuations && self.prefix.len() > LAZY_PREFIX_THRESHOLD
+        self.lazy_continuations && self.long_prefix()
+    }
+
+    fn long_prefix(&self) -> bool {
+        self.prefix.len() > LAZY_PREFIX_THRESHOLD
     }
 
     fn lazy_indent(&self) -> String {
