@@ -606,6 +606,22 @@ fn pathological_alert_marker_run() {
 
 #[test]
 #[timeout(4000)]
+fn pathological_block_directive_fences_in_nested_inlines_commonmark() {
+    let n = 20_000;
+    let input = format!(
+        "{}\n{}{}\n",
+        "*a **b ".repeat(n).trim_end(),
+        ":::\n".repeat(n),
+        "c** d*".repeat(n)
+    );
+    let mut options = Options::default();
+    options.extension.block_directive = true;
+
+    assert!(markdown_to_commonmark(&input, &options) == input);
+}
+
+#[test]
+#[timeout(4000)]
 fn pathological_backticks_after_cached_scan() {
     let n = 50_000;
     let input = "``` ".to_owned() + &"`x` ".repeat(n) + &"\\`` ".repeat(n);
@@ -944,6 +960,18 @@ fn pathological_commonmark_lazy_inline_html_attribute() {
     let input = format!("{} x <a b=\"\n{}\">\n", ">".repeat(n), "b\n".repeat(n));
 
     commonmark_continues_lazily(&input, &unsafe_options());
+}
+
+#[test]
+#[timeout(4000)]
+fn pathological_commonmark_lazy_link_reference_definitions() {
+    let n = 5_000;
+    let definitions: String = (0..n).map(|i| format!("[a{i}]: b\n")).collect();
+    let input = format!("{} {definitions}\n[a0] [a4999]\n", ">".repeat(n));
+
+    let mut options = Options::default();
+    options.parse.leave_link_reference_definitions = true;
+    commonmark_continues_lazily(&input, &options);
 }
 
 #[cfg(feature = "phoenix_heex")]

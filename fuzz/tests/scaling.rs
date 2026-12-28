@@ -146,6 +146,27 @@ const FAMILIES: &[(&str, &[&str])] = &[
     ("multibyte text", &["é", "中", "*", " "]),
 ];
 
+const NESTS: &[(&str, &str)] = &[
+    ("*a **b ", "c** d*"),
+    ("_a __b ", "c__ d_"),
+    ("~~a ~b ", "c~ d~~"),
+    ("==a ++b ", "c++ d=="),
+    ("*a ||b ", "c|| d*"),
+    ("*a ^b ", "c^ d*"),
+    ("[a ", "b](u)"),
+    ("![a ", "b](u)"),
+    ("[[a ", "b]]"),
+    ("^[a ", "b]"),
+    ("*a <A> ", "</A> b*"),
+    ("<A>\n", "</A>\n"),
+    ("> ", "\n"),
+    ("- ", "\n"),
+    (">>>\n", ">>>\n"),
+    (":::d\n", ":::\n"),
+];
+
+const SUBSETS: u64 = 8;
+
 const DEPTH: usize = 3;
 
 fn units(tokens: &[&str]) -> Vec<String> {
@@ -212,6 +233,26 @@ fn families() -> Vec<Markdown> {
     shapes
 }
 
+fn triples() -> Vec<Markdown> {
+    let mut shapes = vec![];
+    for (prefix, suffix) in NESTS {
+        for token in TOKENS {
+            for middle in [
+                format!("{token}\n"),
+                format!("{token}a\n"),
+                format!("a{token} "),
+            ] {
+                shapes.push(Markdown::Triple {
+                    prefix: prefix.to_string(),
+                    middle,
+                    suffix: suffix.to_string(),
+                });
+            }
+        }
+    }
+    shapes
+}
+
 static ONES: [u8; 4096] = [0xff; 4096];
 
 fn everything() -> Options<'static> {
@@ -227,21 +268,29 @@ fn everything() -> Options<'static> {
     options
 }
 
-type Sets = Vec<(&'static str, Options<'static>)>;
+type Sets = Vec<(String, Options<'static>)>;
 
 fn sweeps() -> Vec<(Vec<Markdown>, Sets)> {
     let composites: Sets = options::composite_names()
         .into_iter()
-        .map(|name| (name, options::named(name)))
+        .map(|name| (name.to_string(), options::named(name)))
         .collect();
-    let everything = ("everything", everything());
+    let everything = ("everything".to_string(), everything());
+    let subsets: Sets = (0..SUBSETS)
+        .map(options::subset)
+        .map(|(toggles, options)| (toggles.join(","), options))
+        .collect();
 
     vec![
         (
             pairs(),
             composites.into_iter().chain([everything.clone()]).collect(),
         ),
-        (families(), vec![("cm", options::named("cm")), everything]),
+        (
+            families(),
+            vec![("cm".to_string(), options::named("cm")), everything],
+        ),
+        (triples(), subsets),
     ]
 }
 
