@@ -18,6 +18,7 @@ rustPlatform.buildRustPackage {
       ../Cargo.lock
       ../build.rs
       ../src
+      ../tests
       ../benches
       ../examples
       ../www/Cargo.toml
