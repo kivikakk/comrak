@@ -647,9 +647,9 @@ checksum = "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273"
 
 [[package]]
 name = "memchr-n"
-version = "0.1.7"
+version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b6534ac6131ad2058f1bee755f1d232137c634ef91691e4cb84dd7dcb2d2339"
+checksum = "c8c12f01656118bac4406fe730671acd544decad59695796f12e784a2326339a"
 dependencies = [
  "fearless_simd",
  "fearless_simd_macros",
