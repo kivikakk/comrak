@@ -1,7 +1,7 @@
 //! A DOM-like tree data structure based on `&Node` references.
 //!
 //! Included from <https://github.com/SimonSapin/rust-forest/blob/5783c8be8680b84c0438638bdee07d4e4aca40ac/arena-tree/lib.rs>.
-//! MIT license (per Cargo.toml).
+//! MIT license (per arena-tree's Cargo.toml; see COPYING for the notice).
 //!
 //! Any non-trivial tree involves reference cycles
 //! (e.g. if a node has a first child, the parent of the child is that node).

@@ -8,7 +8,7 @@ documentation = "https://docs.rs/comrak"
 repository = "https://github.com/kivikakk/comrak"
 readme = "README.md"
 keywords = ["markdown", "commonmark"]
-license = "BSD-2-Clause"
+license = "BSD-2-Clause AND MIT"
 categories = ["text-processing", "parsing", "command-line-utilities"]
 exclude = [
     "/hooks/*",

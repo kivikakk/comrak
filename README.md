@@ -538,9 +538,10 @@ Asherah Connor <<ashe@kivikakk.ee>>
 
 ## Legal
 
-Copyright (c) 2017–2026, Comrak contributors. Licensed under
-the [2-Clause BSD License](https://opensource.org/licenses/BSD-2-Clause).
+Copyright (c) 2017–2027, Comrak contributors. Licensed under
+the [2-Clause BSD License](https://opensource.org/licenses/BSD-2-Clause)
+_and_ [MIT License](https://opensource.org/license/MIT).
 
-`cmark` itself is is copyright (c) 2014, John MacFarlane.
+`cmark` itself is copyright (c) 2014, John MacFarlane.
 
 See [COPYING](COPYING) for all the details.

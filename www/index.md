@@ -2,12 +2,12 @@
 
 Comrak is a [CommonMark] and [GitHub Flavored Markdown] compatible parser and renderer, written in Rust.
 
-It is [developed on GitHub] by a community of contributors, and released under the [BSD 2-clause license], forever[^no-cla], for use by all.  It [powers] the Markdown support of many popular websites today.
+It is [developed on GitHub] by a community of contributors, and released under the [BSD 2-clause AND MIT license][license], forever[^no-cla], for use by all.  It [powers] the Markdown support of many popular websites today.
 
 [CommonMark]: https://commonmark.org/
 [GitHub Flavored Markdown]: https://github.github.com/gfm/
 [developed on GitHub]: https://github.com/kivikakk/comrak
-[BSD 2-clause license]: https://github.com/kivikakk/comrak/blob/main/COPYING
+[license]: https://github.com/kivikakk/comrak/blob/main/COPYING
 [powers]: #who-uses-comrak
 
 [^no-cla]: Comrak intentionally does not use a [Contributor License Agreement] --- every contributor retains copyright on their contributions.
