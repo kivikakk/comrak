@@ -610,3 +610,58 @@ fn syntect_plugin_keeps_pre_attributes() {
         assert!(html.starts_with(expected_prefix), "{html}");
     }
 }
+
+#[test]
+#[cfg(feature = "syntect")]
+fn syntect_plugin_escapes_code_when_highlighting_fails() {
+    use crate::plugins::syntect::SyntectAdapterBuilder;
+    use syntect::parsing::{SyntaxDefinition, SyntaxSet};
+
+    let syntax = concat!(
+        "name: Dangling\n",
+        "scope: source.dangling\n",
+        "file_extensions: [dangling]\n",
+        "contexts:\n",
+        "  main:\n",
+        "    - match: '@'\n",
+        "      push: scope:source.nonexistent\n",
+    );
+    let mut syntax_set = SyntaxSet::load_defaults_newlines().into_builder();
+    syntax_set.add(SyntaxDefinition::load_from_str(syntax, true, None).unwrap());
+    let syntax_set = syntax_set.build();
+
+    let input = concat!(
+        "```dangling\n",
+        "<script>alert(1)</script> &amp;\n",
+        "@\n",
+        "```\n",
+    );
+
+    let cases = [
+        (
+            SyntectAdapterBuilder::new().css(),
+            "<pre class=\"syntax-highlighting\">",
+        ),
+        (
+            SyntectAdapterBuilder::new().theme("base16-ocean.dark"),
+            "<pre style=\"background-color:#2b303b;\">",
+        ),
+    ];
+
+    for (builder, pre) in cases {
+        let adapter = builder.syntax_set(syntax_set.clone()).build();
+        let mut plugins = options::Plugins::default();
+        plugins.render.codefence_syntax_highlighter = Some(&adapter);
+
+        let expected = format!(
+            concat!(
+                "{}<code class=\"language-dangling\">",
+                "&lt;script&gt;alert(1)&lt;/script&gt; &amp;amp;\n",
+                "@\n",
+                "</code></pre>\n",
+            ),
+            pre
+        );
+        html_plugins(input, &expected, &plugins);
+    }
+}

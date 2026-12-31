@@ -101,7 +101,7 @@ impl SyntaxHighlighterAdapter for SyntectAdapter {
 
         match self.highlight_html(code, syntax) {
             Ok(highlighted_code) => output.write_str(&highlighted_code),
-            Err(_) => output.write_str(code),
+            Err(_) => html::escape(output, code),
         }
     }
 
