@@ -4772,18 +4772,24 @@ fn holds_backtick_span(item: Node<'_>) -> bool {
     };
     lead.descendants().any(|node| match node.data().value {
         NodeValue::Text(..) => false,
-        NodeValue::Code(ref code) => code.literal.split(|c| c != '`').any(|run| run.len() == 1),
-        NodeValue::Math(ref math) => !math.dollar_math || math.literal.contains('`'),
-        NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => literal.contains('`'),
-        #[cfg(feature = "phoenix_heex")]
-        NodeValue::HeexInline(ref literal) => literal.contains('`'),
-        NodeValue::Link(ref nl) | NodeValue::Image(ref nl) => {
-            nl.url.contains('`') || nl.title.contains('`')
+        NodeValue::Code(ref code) => holds_lone_backtick(&code.literal),
+        NodeValue::Math(ref math) => !math.dollar_math || holds_lone_backtick(&math.literal),
+        NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => {
+            holds_lone_backtick(literal)
         }
-        NodeValue::WikiLink(ref nl) => nl.url.contains('`'),
-        NodeValue::FootnoteReference(ref nfr) => nfr.name.contains('`'),
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexInline(ref literal) => holds_lone_backtick(literal),
+        NodeValue::Link(ref nl) | NodeValue::Image(ref nl) => {
+            holds_lone_backtick(&nl.url) || holds_lone_backtick(&nl.title)
+        }
+        NodeValue::WikiLink(ref nl) => holds_lone_backtick(&nl.url),
+        NodeValue::FootnoteReference(ref nfr) => holds_lone_backtick(&nfr.name),
         _ => false,
     })
+}
+
+fn holds_lone_backtick(s: &str) -> bool {
+    s.split(|c| c != '`').any(|run| run.len() == 1)
 }
 
 fn tight_container(node: Node<'_>) -> bool {

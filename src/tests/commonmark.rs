@@ -1449,6 +1449,7 @@ fn commonmark_task_item_marked_with_a_backtick_opens_no_code_span(input: &str) {
 }
 
 #[test_case("- [`] $a$\n")]
+#[test_case("- [`] $a``b$\n")]
 #[test_case("- [`] *$*$\n")]
 fn commonmark_task_item_marked_with_a_backtick_keeps_dollar_math_tight(input: &str) {
     let mut options = Options::default();
@@ -1461,6 +1462,42 @@ fn commonmark_task_item_marked_with_a_backtick_keeps_dollar_math_tight(input: &s
     assert!(
         root.descendants()
             .any(|node| node_matches!(node, NodeValue::Math(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
+#[test_case("- [`] <a b=\"``\">c\n")]
+#[test_case("- [`] [a](b``c)\n")]
+#[test_case("- [`] [a](b \"``\")\n")]
+#[test_case("- [`] [[a``b|c]]\n")]
+#[test_case("- [`] a[^``]\n\n[^``]: b\n")]
+#[cfg_attr(feature = "phoenix_heex", test_case("- [`] {``}\n"))]
+fn commonmark_task_item_marked_with_a_backtick_stays_tight_around_longer_runs(input: &str) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.extension.footnotes = true;
+    options.extension.wikilinks_title_after_pipe = true;
+    #[cfg(feature = "phoenix_heex")]
+    {
+        options.extension.phoenix_heex = true;
+    }
+    options.parse.relaxed_tasklist_matching = true;
+    options.render.r#unsafe = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::TaskItem(..)))
+    );
+    assert!(
+        !root
+            .descendants()
+            .any(|node| node_matches!(node, NodeValue::Code(..)))
     );
     let mut written = String::new();
     cm::format_document(root, &options, &mut written).unwrap();
