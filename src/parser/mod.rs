@@ -2898,26 +2898,20 @@ where
         let mut order = vec![];
         self.number_footnote_references(self.root, &mut defs, &mut order);
         let mut next = 0;
-        let mut unwalked = 0;
+        let mut left = in_document_order.iter().filter(|_| leave);
         loop {
-            while let Some(label) = order.get(next) {
-                let fd = defs.get_mut(label).unwrap();
-                fd.walked = true;
-                let node = fd.node;
+            let label = if let Some(label) = order.get(next) {
                 next += 1;
-                self.number_footnote_references(node, &mut defs, &mut order);
-            }
-            if !leave {
-                break;
-            }
-            while unwalked < in_document_order.len() && defs[&in_document_order[unwalked]].walked {
-                unwalked += 1;
-            }
-            let Some(label) = in_document_order.get(unwalked) else {
+                label
+            } else if let Some(label) = left.next() {
+                label
+            } else {
                 break;
             };
             let fd = defs.get_mut(label).unwrap();
-            fd.walked = true;
+            if mem::replace(&mut fd.walked, true) {
+                continue;
+            }
             let node = fd.node;
             self.number_footnote_references(node, &mut defs, &mut order);
         }
