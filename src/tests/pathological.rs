@@ -1021,6 +1021,20 @@ fn pathological_commonmark_lazy_setext_heading_inline_html() {
 
 #[test]
 #[timeout(4000)]
+fn pathological_commonmark_setext_heading_pipes() {
+    let n = 20_000;
+    let input = format!("{}\n-\n", "\\:|".repeat(n));
+
+    let mut options = Options::default();
+    options.parse.escaped_char_spans = true;
+    assert_eq!(
+        markdown_to_commonmark(&input, &options),
+        format!("## {}\n", "\\:|".repeat(n))
+    );
+}
+
+#[test]
+#[timeout(4000)]
 fn pathological_header_ids() {
     let n = 20_000;
     let input = "# a\n".repeat(n);

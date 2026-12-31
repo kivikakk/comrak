@@ -1146,18 +1146,18 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn ends_table(&self, node: Node<'a>) -> bool {
-        let follows_table = node
-            .parent()
-            .filter(|parent| match parent.data().value {
-                NodeValue::Paragraph => true,
-                NodeValue::Heading(ref nh) => self.writes_setext(nh, parent),
-                _ => false,
-            })
-            .and_then(|block| self.analysis.blanks.previous_block(block))
-            .is_some_and(|previous| node_matches!(previous, NodeValue::Table(..)));
-        follows_table
-            && self.analysis.blanks.previous_content(node).is_none()
-            && self.analysis.blanks.line_end(node)
+        let fills_first_line = self.analysis.blanks.previous_content(node).is_none()
+            && self.analysis.blanks.line_end(node);
+        fills_first_line
+            && node
+                .parent()
+                .filter(|parent| match parent.data().value {
+                    NodeValue::Paragraph => true,
+                    NodeValue::Heading(ref nh) => self.writes_setext(nh, parent),
+                    _ => false,
+                })
+                .and_then(|block| self.analysis.blanks.previous_block(block))
+                .is_some_and(|previous| node_matches!(previous, NodeValue::Table(..)))
             && !node
                 .following_siblings()
                 .flat_map(|sibling| sibling.descendants())
