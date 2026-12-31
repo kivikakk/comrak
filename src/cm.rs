@@ -194,6 +194,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     escape_after_footnote_reference: bool,
     escape_title_after_definition: bool,
     after_dollar_math: bool,
+    takes_attributes: bool,
     after_backtick_task_marker: bool,
     raw_block_open: bool,
     line_bullets: usize,
@@ -336,6 +337,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             escape_after_footnote_reference: false,
             escape_title_after_definition: false,
             after_dollar_math: false,
+            takes_attributes: false,
             after_backtick_task_marker: false,
             raw_block_open: false,
             line_bullets: 0,
@@ -362,6 +364,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
         self.after_dollar_math = false;
+        self.takes_attributes = false;
         // We maintain a window size of 2 bytes at most.
         if s.len() > 1 {
             self.window.clear();
@@ -618,7 +621,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || (self.options.extension.ofm_comments && c == '%' && nextb == b'%')
                     || (c == '&' && isalpha(nextb))
                     || (c == '{'
-                        && (self.escape_braces || phoenix_heex(&self.options.extension)))
+                        && (self.escape_braces
+                            || self.takes_attributes
+                            || phoenix_heex(&self.options.extension)))
                     || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
                     || (self.escape_title_after_definition && matches!(c, '"' | '\'' | '('))
                     || (c == ':' && self.colon_begins_shortcode(rest))
@@ -1917,16 +1922,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.output(&body[..first], true, Escaping::Literal)?;
                 body = &body[first..];
             }
-            if body.starts_with('{')
-                && self
-                    .analysis
-                    .blanks
-                    .previous_content(node)
-                    .is_some_and(|previous| self.takes_inline_attributes(previous))
-            {
-                self.output("\\{", true, Escaping::Literal)?;
-                body = &body[1..];
-            }
             if body.starts_with('^')
                 && previous.is_none()
                 && node
@@ -2040,6 +2035,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.write_code_span(literal)?;
             #[cfg(feature = "attributes")]
             self.format_attributes(node, self.inline_code_attributes(), false)?;
+            self.takes_attributes = self.inline_code_attributes();
         }
         #[cfg(not(feature = "attributes"))]
         let _ = node;
@@ -2140,7 +2136,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
         #[cfg(feature = "attributes")]
-        if self.reads_as_attributes(node, literal) {
+        if self.takes_attributes && attributes::parse(literal).is_some() {
             return self.output(literal, false, Escaping::Normal);
         }
         let first_line = literal.split(['\r', '\n']).next().unwrap();
@@ -2154,15 +2150,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         });
         self.tag_closes_on_line |= !opens_block && matches!(opens, Some((HeexNode::Tag(..), _)));
         self.write_inline_markup(node, literal, opens_block)
-    }
-
-    #[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
-    fn reads_as_attributes(&self, node: Node<'a>, literal: &str) -> bool {
-        self.analysis
-            .blanks
-            .previous_content(node)
-            .is_some_and(|previous| self.takes_inline_attributes(previous))
-            && attributes::parse(literal).is_some()
     }
 
     #[cfg(feature = "phoenix_heex")]
@@ -2837,6 +2824,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         write!(self, ")")?;
         #[cfg(feature = "attributes")]
         self.format_attributes(node, self.link_attributes(), false)?;
+        self.takes_attributes = self.link_attributes();
         Ok(())
     }
 
@@ -3014,14 +3002,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         return self.options.extension.link_attributes;
         #[cfg(not(feature = "attributes"))]
         return false;
-    }
-
-    fn takes_inline_attributes(&self, node: Node<'a>) -> bool {
-        match node.data().value {
-            NodeValue::Code(..) => self.inline_code_attributes(),
-            NodeValue::Link(..) | NodeValue::Image(..) => self.link_attributes(),
-            _ => false,
-        }
     }
 
     #[cfg(feature = "attributes")]

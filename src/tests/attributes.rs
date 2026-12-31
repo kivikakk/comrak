@@ -2,6 +2,7 @@
 
 use crate::Options;
 use crate::tests::{assert_ast_match, commonmark, html_opts, html_opts_i};
+use ntest::test_case;
 
 #[test]
 fn heading_with_attrs() {
@@ -544,6 +545,19 @@ fn commonmark_escapes_attribute_lookalikes() {
         ),
         Some(&options),
     );
+}
+
+#[test_case("/^^.@.Z^{.a}=\n", "/\\^[.\\@.Z](mailto:.@.Z)\\{.a}=\n")]
+#[test_case("/^^[b](/u)^{.a}\n", "/\\^[b](/u)\\{.a}\n")]
+fn commonmark_escapes_attribute_lookalikes_after_unwritten_delimiters(input: &str, cm: &str) {
+    let mut options = Options::default();
+    options.extension.autolink = true;
+    options.extension.superscript = true;
+    options.extension.inline_footnotes = true;
+    options.extension.footnotes = true;
+    options.extension.link_attributes = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
 }
 
 #[test]
