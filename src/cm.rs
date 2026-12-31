@@ -2744,8 +2744,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn backslashed_char(&self, node: Node<'a>) -> Option<char> {
-        escaped_char(node)
-            .filter(|c| !(self.options.extension.math_latex && matches!(c, '[' | '(')))
+        escaped_char(node).filter(|c| match c {
+            '[' | '(' => !self.options.extension.math_latex,
+            '`' => !self.after_backtick_task_marker,
+            _ => true,
+        })
     }
 
     fn format_escaped_tag(&mut self, net: &str) -> fmt::Result {

@@ -1702,6 +1702,23 @@ fn commonmark_left_footnote_definition_without_references_keeps_its_name(input: 
     );
 }
 
+#[test_case("- [`] a\\``b\n", "- [`] a&#96;&#96;b\n")]
+#[test_case("- [`] \\``\n", "- [`] &#96;&#96;\n")]
+#[test_case("- [`] [[\\``]]\n", "- [`] [[``]]\n")]
+#[test_case("- [`] a\n- \\`\n", "- [`] a\n- \\`\n")]
+fn commonmark_escaped_backtick_after_a_backtick_task_marker_closes_no_code_span(
+    input: &str,
+    cm: &str,
+) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.extension.wikilinks_title_after_pipe = true;
+    options.parse.relaxed_tasklist_matching = true;
+    options.parse.escaped_char_spans = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("| a |\n| --- |\n| [`] |\n")]
 #[test_case("| a |\n| --- |\n| [`] | b |\n")]
 fn commonmark_task_item_marked_with_a_backtick_stays_in_its_table_cell(input: &str) {
