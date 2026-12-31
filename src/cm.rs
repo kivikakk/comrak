@@ -3206,6 +3206,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             let new_len = self.prefix.len() - 4;
             self.prefix.truncate(new_len);
+            self.cr();
         }
         Ok(())
     }

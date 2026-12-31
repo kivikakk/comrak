@@ -1745,6 +1745,25 @@ fn commonmark_html_block_indented_past_a_comment_closer_stays_html(input: &str) 
     ));
 }
 
+#[test_case("[^a]: %%b\n\nc\n", "[^a]:\n    \n    %%b\n    \n    %%\nc\n")]
+#[test_case("[^a]: %%b\n\n# c\n", "[^a]:\n    \n    %%b\n    \n    %%\n# c\n")]
+#[test_case("[^a]: %%b\n\n[^c]: d\n", "[^a]:\n    \n    %%b\n    \n    %%\n[^c]:\n    d\n")]
+#[test_case(
+    "[^a]:\n    %%\n    b\n    %%\n\nc\n",
+    "[^a]:\n    \n    %%\n    b\n    %%\nc\n"
+)]
+fn commonmark_block_after_a_comment_ending_a_left_footnote_definition_stays_out_of_it(
+    input: &str,
+    cm: &str,
+) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.ofm_comments = true;
+    options.parse.leave_footnote_definitions = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("")]
 #[test_case("rust")]
 fn commonmark_indented_code_after_a_left_footnote_definition_stays_out_of_it(info: &str) {
