@@ -1035,6 +1035,21 @@ fn pathological_commonmark_setext_heading_pipes() {
 
 #[test]
 #[timeout(4000)]
+fn pathological_commonmark_wrapping_long_runs() {
+    let n = 50_000;
+    let mut options = Options::default();
+    options.render.width = 20;
+    for c in [":", "+", "|"] {
+        let input = format!("a\n{}\n", c.repeat(n));
+        assert_eq!(
+            markdown_to_commonmark(&input, &options),
+            format!("a {}\n", c.repeat(n))
+        );
+    }
+}
+
+#[test]
+#[timeout(4000)]
 fn pathological_header_ids() {
     let n = 20_000;
     let input = "# a\n".repeat(n);

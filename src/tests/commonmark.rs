@@ -1747,7 +1747,10 @@ fn commonmark_html_block_indented_past_a_comment_closer_stays_html(input: &str) 
 
 #[test_case("[^a]: %%b\n\nc\n", "[^a]:\n    \n    %%b\n    \n    %%\nc\n")]
 #[test_case("[^a]: %%b\n\n# c\n", "[^a]:\n    \n    %%b\n    \n    %%\n# c\n")]
-#[test_case("[^a]: %%b\n\n[^c]: d\n", "[^a]:\n    \n    %%b\n    \n    %%\n[^c]:\n    d\n")]
+#[test_case(
+    "[^a]: %%b\n\n[^c]: d\n",
+    "[^a]:\n    \n    %%b\n    \n    %%\n[^c]:\n    d\n"
+)]
 #[test_case(
     "[^a]:\n    %%\n    b\n    %%\n\nc\n",
     "[^a]:\n    \n    %%\n    b\n    %%\nc\n"

@@ -172,7 +172,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     prefix: String,
     column: usize,
     need_cr: u8,
-    last_breakable: usize,
+    last_breakable: Breakable,
     begin_line: bool,
     begin_content: bool,
     no_linebreaks: bool,
@@ -206,10 +206,16 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     lacks_term: Vec<bool>,
     allow_wrap: bool,
     callout_title_depth: usize,
-    callout_title_state_stack: Vec<(bool, bool, usize, bool, u8)>,
+    callout_title_state_stack: Vec<(bool, bool, Breakable, bool, u8)>,
     escape_braces: bool,
     tag_closes_on_line: bool,
     directive_depth: usize,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Breakable {
+    at: usize,
+    run: usize,
 }
 
 struct Analysis<'a> {
@@ -308,7 +314,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             prefix: String::new(),
             column: 0,
             need_cr: 0,
-            last_breakable: 0,
+            last_breakable: Breakable::default(),
             begin_line: true,
             begin_content: true,
             no_linebreaks: false,
@@ -387,7 +393,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.column = 0;
             self.begin_line = true;
             self.begin_content = true;
-            self.last_breakable = 0;
+            self.last_breakable = Breakable::default();
             self.tag_closes_on_line = false;
         }
 
@@ -409,11 +415,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn breaks_safely(&self) -> bool {
-        let (head, rest) = self.wrap_buffer.as_bytes().split_at(self.last_breakable);
+    fn breaks_safely(&mut self) -> bool {
+        let Breakable { at, ref mut run } = self.last_breakable;
+        let (head, rest) = self.wrap_buffer.as_bytes().split_at(at);
+        let rest = &rest[1..];
+        *run += rest[*run..].iter().take_while(|&&b| b == rest[0]).count();
         !self.tag_closes_on_line
             && !matches!(head.last(), Some(b'>' | b'}'))
-            && starts_line_safely(&rest[1..])
+            && starts_line_safely(rest, *run)
     }
 
     fn output(&mut self, s: &str, wrap: bool, escaping: Escaping) -> fmt::Result {
@@ -498,8 +507,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     while bytes.get(i + 1) == Some(&(b' ')) {
                         (i, _) = it.next().unwrap();
                     }
-                    if i + 1 == bytes.len() || starts_line_safely(&bytes[i + 1..]) {
-                        self.last_breakable = last_nonspace;
+                    if i + 1 == bytes.len()
+                        || starts_line_safely(&bytes[i + 1..], leading_run(&bytes[i + 1..]))
+                    {
+                        self.last_breakable = Breakable {
+                            at: last_nonspace,
+                            run: 0,
+                        };
                     }
                 }
             } else if escaping == Escaping::Literal {
@@ -528,13 +542,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if self.width > 0
                 && self.column > self.width
                 && !self.begin_line
-                && self.last_breakable > 0
+                && self.last_breakable.at > 0
                 && self.breaks_safely()
             {
                 self.output
-                    .write_str(self.wrap_buffer[..self.last_breakable].trim_end_matches(' '))?;
+                    .write_str(self.wrap_buffer[..self.last_breakable.at].trim_end_matches(' '))?;
                 self.output.write_str("\n")?;
-                strings::remove_from_start(&mut self.wrap_buffer, self.last_breakable + 1);
+                strings::remove_from_start(&mut self.wrap_buffer, self.last_breakable.at + 1);
                 if self.lazy_prefix() {
                     let indent = self.lazy_indent();
                     self.wrap_buffer.insert_str(0, &indent);
@@ -542,7 +556,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.wrap_buffer.insert_str(0, &self.prefix);
                 }
                 self.column = self.wrap_buffer.chars().count();
-                self.last_breakable = 0;
+                self.last_breakable = Breakable::default();
                 self.begin_line = false;
                 self.begin_content = false;
             }
@@ -3469,7 +3483,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.callout_title_depth += 1;
             self.no_linebreaks = true;
             self.allow_wrap = false;
-            self.last_breakable = 0;
+            self.last_breakable = Breakable::default();
             self.need_cr = 0;
             write!(self, " ")?;
             self.begin_content = true;
@@ -4246,7 +4260,11 @@ fn html_block_closer(nhb: &NodeHtmlBlock) -> String {
     }
 }
 
-fn starts_line_safely(rest: &[u8]) -> bool {
+fn leading_run(s: &[u8]) -> usize {
+    s.iter().take_while(|&b| s.first() == Some(b)).count()
+}
+
+fn starts_line_safely(rest: &[u8], run: usize) -> bool {
     let Some(&first) = rest.first() else {
         return false;
     };
@@ -4260,7 +4278,6 @@ fn starts_line_safely(rest: &[u8]) -> bool {
         b'$' | b'%' => 1,
         _ => return false,
     };
-    let run = rest.iter().take_while(|&&b| b == first).count();
     run <= longest_run && rest.get(run).is_some_and(|&b| worded(b) || isdigit(b))
 }
 
