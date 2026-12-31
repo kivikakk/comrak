@@ -903,6 +903,15 @@ fn commonmark_footnote_after_open_heex_block_reads_back_alike(input: &str, cm: &
 #[test_case("> {a}\n> {b}\n", "> {a}\n> \n> {b}\n")]
 #[test_case("- <%= a %>\n", "- <%= a %>\n")]
 #[test_case("1. {a\n   b}\n", "1. {a\n   b}\n")]
+#[test_case("<K/>\x0b\n", "<K/>&#11;\n")]
+#[test_case("<K/>&nbsp;\n", "<K/>\u{a0}\n")]
+#[test_case("<K/>&#32;\n", "<K/>&#32;\n")]
+#[test_case("<K/>&#9;\n", "<K/>&#9;\n")]
+#[test_case("<K/>&#10;\n", "<K/>&#10;\n")]
+#[test_case("<K/>&#32;\nb\n", "<K/>&#32;\nb\n")]
+#[test_case("<K/> &#32;\n", "<K/> &#32;\n")]
+#[test_case("<K>b</K>&#32;\n", "<K>b</K>&#32;\n")]
+#[test_case("<K/> <b\nc>\n", "<K/> <b\nc>\n")]
 fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.phoenix_heex = true;

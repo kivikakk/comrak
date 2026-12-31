@@ -2160,7 +2160,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             if closed {
                 return match sibling.data().value {
-                    NodeValue::Text(ref text) if text.trim().is_empty() => continue,
+                    NodeValue::Text(ref text)
+                        if text.bytes().all(strings::is_space_or_tab)
+                            && !self.analysis.blanks.line_end(sibling) =>
+                    {
+                        continue;
+                    }
                     NodeValue::SoftBreak | NodeValue::LineBreak => self.writes_backslash(sibling),
                     NodeValue::HtmlInline(ref literal) | NodeValue::HeexInline(ref literal) => {
                         !literal.starts_with(['\r', '\n'])
