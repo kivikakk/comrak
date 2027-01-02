@@ -4,6 +4,8 @@ use crate::nodes::{
 };
 
 use super::*;
+use ntest::test_case;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn xml() {
@@ -974,4 +976,31 @@ fn commonmark_blank_line_after_absorbing_blocks() {
             "</ul>\n",
         ),
     );
+}
+
+#[test_case("+\n")]
+#[test_case("+-+\n")]
+#[test_case("+---+\n| a\n")]
+fn rejected_table_at_the_nesting_limit_reads_as_without_the_extension(line: &str) {
+    for depth in 95..105 {
+        let prefix = ">".repeat(depth);
+        let input: String = line.lines().map(|l| format!("{prefix}{l}\n")).collect();
+        let mut options = Options::default();
+        let off = markdown_to_html(&input, &options);
+        options.extension.grid_table = true;
+        assert_eq!(markdown_to_html(&input, &options), off, "{depth}");
+    }
+}
+
+#[test]
+fn cells_count_towards_the_nesting_limit() {
+    let mut options = Options::default();
+    options.extension.grid_table = true;
+    for (depth, list) in [(96, true), (97, false)] {
+        let prefix = ">".repeat(depth);
+        let input = format!("{prefix}+-----+\n{prefix}| - a |\n{prefix}+-----+\n");
+        let html = markdown_to_html(&input, &options);
+        assert!(html.contains("<table>"));
+        assert_eq!(html.contains("<ul>"), list, "{depth}");
+    }
 }

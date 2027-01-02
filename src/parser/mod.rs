@@ -304,10 +304,6 @@ fn alert_after_run(
     Some((alert_type, pos + len))
 }
 
-fn nesting_fits(container: Node<'_>) -> bool {
-    container.ancestors().nth(MAX_NESTING_DEPTH).is_none()
-}
-
 /// Return whether the byte at the given offset passes the callback.
 ///
 /// Returns `false` if the offset is out of bounds.
@@ -361,6 +357,7 @@ pub struct Parser<'a: 'd, 'o, 'c, 'd> {
     grid_table_depth: usize,
     #[cfg(feature = "grid_table")]
     cell_line_ends: Vec<grid_table::CellLineEnd>,
+    outer_depth: usize,
     cancellation: Cancellation<'o>,
 }
 
@@ -490,6 +487,7 @@ where
             grid_table_depth: 0,
             #[cfg(feature = "grid_table")]
             cell_line_ends: vec![],
+            outer_depth: 0,
             cancellation: Cancellation::new(should_cancel),
         }
     }
@@ -1132,11 +1130,16 @@ where
         }
     }
 
+    fn nesting_fits(&self, container: Node<'a>) -> bool {
+        let available = MAX_NESTING_DEPTH.saturating_sub(self.outer_depth);
+        container.ancestors().nth(available).is_none()
+    }
+
     fn handle_block_directive(&mut self, container: &mut Node<'a>, line: &str) -> bool {
         let Some(matched) = self.detect_block_directive(line) else {
             return false;
         };
-        if !nesting_fits(container) {
+        if !self.nesting_fits(container) {
             return false;
         }
 
@@ -1253,7 +1256,8 @@ where
         if (fence_length == 1 && self.is_greentext(line))
             || fence_length == 2
             || (fence_length >= 3
-                && (!self.options.extension.multiline_block_quotes || !nesting_fits(container)))
+                && (!self.options.extension.multiline_block_quotes
+                    || !self.nesting_fits(container)))
         {
             return false;
         }
@@ -1297,7 +1301,7 @@ where
         let Some(matched) = self.detect_multiline_blockquote(line) else {
             return false;
         };
-        if !nesting_fits(container) {
+        if !self.nesting_fits(container) {
             return false;
         }
 
@@ -1758,7 +1762,7 @@ where
     fn detect_footnote(&self, container: Node<'a>, line: &str) -> Option<usize> {
         if self.options.extension.footnotes {
             scanners::footnote_definition(&line[self.first_nonspace..])
-                .filter(|_| nesting_fits(container))
+                .filter(|_| self.nesting_fits(container))
         } else {
             None
         }
@@ -1771,7 +1775,7 @@ where
             || !bytes
                 .get(self.first_nonspace + 1)
                 .is_none_or(|&b| strings::is_space_or_tab(b) || strings::is_line_end_byte(b))
-            || !nesting_fits(container)
+            || !self.nesting_fits(container)
         {
             return false;
         }
@@ -1973,7 +1977,7 @@ where
                 self.first_nonspace,
                 node_matches!(container, NodeValue::Paragraph),
             )
-            .filter(|_| nesting_fits(container))
+            .filter(|_| self.nesting_fits(container))
         } else {
             None
         }
@@ -2898,26 +2902,20 @@ where
         let mut order = vec![];
         self.number_footnote_references(self.root, &mut defs, &mut order);
         let mut next = 0;
-        let mut unwalked = 0;
+        let mut left = in_document_order.iter().filter(|_| leave);
         loop {
-            while let Some(label) = order.get(next) {
-                let fd = defs.get_mut(label).unwrap();
-                fd.walked = true;
-                let node = fd.node;
+            let label = if let Some(label) = order.get(next) {
                 next += 1;
-                self.number_footnote_references(node, &mut defs, &mut order);
-            }
-            if !leave {
-                break;
-            }
-            while unwalked < in_document_order.len() && defs[&in_document_order[unwalked]].walked {
-                unwalked += 1;
-            }
-            let Some(label) = in_document_order.get(unwalked) else {
+                label
+            } else if let Some(label) = left.next() {
+                label
+            } else {
                 break;
             };
             let fd = defs.get_mut(label).unwrap();
-            fd.walked = true;
+            if mem::replace(&mut fd.walked, true) {
+                continue;
+            }
             let node = fd.node;
             self.number_footnote_references(node, &mut defs, &mut order);
         }

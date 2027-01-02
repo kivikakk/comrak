@@ -19,11 +19,13 @@ where
     pub(crate) fn parse_fragments(
         &mut self,
         container: Node<'a>,
+        outer_depth: usize,
         fragments: &[Fragment<'_>],
         suppress_grid_tables: bool,
     ) {
         let sourcepos = container.data().sourcepos;
-        let mut child = self.fragment_parser(container, fragments, suppress_grid_tables);
+        let mut child =
+            self.fragment_parser(container, outer_depth, fragments, suppress_grid_tables);
         child.finalize_blocks().ok();
         self.reclaim(child, fragments);
         container.data_mut().sourcepos = sourcepos;
@@ -33,11 +35,13 @@ where
     pub(crate) fn open_fragments(
         &mut self,
         container: Node<'a>,
+        outer_depth: usize,
         fragments: &[Fragment<'_>],
         suppress_grid_tables: bool,
     ) -> Node<'a> {
         #[cfg_attr(not(feature = "phoenix_heex"), allow(unused_mut))]
-        let mut child = self.fragment_parser(container, fragments, suppress_grid_tables);
+        let mut child =
+            self.fragment_parser(container, outer_depth, fragments, suppress_grid_tables);
         let current = child.current;
         #[cfg(feature = "phoenix_heex")]
         {
@@ -51,6 +55,7 @@ where
     fn fragment_parser(
         &mut self,
         container: Node<'a>,
+        outer_depth: usize,
         fragments: &[Fragment<'_>],
         suppress_grid_tables: bool,
     ) -> Parser<'a, 'o, 'c, 'd> {
@@ -77,6 +82,7 @@ where
         child.max_autocompleted_cells = self.max_autocompleted_cells;
         child.grid_table_suppressed = suppress_grid_tables;
         child.grid_table_depth = self.grid_table_depth + 1;
+        child.outer_depth = self.outer_depth + outer_depth;
 
         let mut start = 0;
         for (fragment, &end) in fragments.iter().zip(&ends) {
@@ -199,7 +205,7 @@ mod tests {
         );
         let delimiter_arena = typed_arena::Arena::new();
         let mut parser = Parser::new(&arena, root, options, None, &delimiter_arena);
-        parser.parse_fragments(cell, fragments, false);
+        parser.parse_fragments(cell, 1, fragments, false);
         root.append(cell);
         let root = parser.parse(md).unwrap();
 

@@ -176,7 +176,12 @@ where
         let pending = self.grid_table.take().unwrap();
         let parent = pending.node.parent().unwrap();
         let holder = self.replay_holder(&pending);
-        let current = self.open_fragments(holder, &pending.replay_fragments(), true);
+        let current = self.open_fragments(
+            holder,
+            replay_depth(pending.node),
+            &pending.replay_fragments(),
+            true,
+        );
         graft(holder, pending.node);
         self.current = if current.same_node(holder) {
             parent
@@ -192,7 +197,12 @@ where
             Some(layout) => self.build_grid_table(table, ast, &pending, layout),
             None => {
                 let holder = self.replay_holder(&pending);
-                self.parse_fragments(holder, &pending.replay_fragments(), true);
+                self.parse_fragments(
+                    holder,
+                    replay_depth(table),
+                    &pending.replay_fragments(),
+                    true,
+                );
                 graft(holder, table);
             }
         }
@@ -218,6 +228,7 @@ where
         )
             .into();
 
+        let outer_depth = table.ancestors().count() + 1;
         for row in &layout.rows {
             let top = &pending.lines[row.top];
             let sourcepos = if row.bottom > row.top + 1 {
@@ -265,7 +276,7 @@ where
                     )
                     .into(),
                 );
-                self.parse_fragments(cell_node, &fragments, false);
+                self.parse_fragments(cell_node, outer_depth, &fragments, false);
                 self.cell_line_ends.extend(
                     cell.content
                         .iter()
@@ -365,6 +376,10 @@ where
         ast.open = false;
         self.arena.alloc(ast.into())
     }
+}
+
+fn replay_depth(table: Node<'_>) -> usize {
+    table.ancestors().skip(2).count()
 }
 
 fn graft<'a>(holder: Node<'a>, table: Node<'a>) {

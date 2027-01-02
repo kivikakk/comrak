@@ -172,7 +172,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     prefix: String,
     column: usize,
     need_cr: u8,
-    last_breakable: usize,
+    last_breakable: Breakable,
     begin_line: bool,
     begin_content: bool,
     no_linebreaks: bool,
@@ -194,6 +194,7 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     escape_after_footnote_reference: bool,
     escape_title_after_definition: bool,
     after_dollar_math: bool,
+    takes_attributes: bool,
     after_backtick_task_marker: bool,
     raw_block_open: bool,
     line_bullets: usize,
@@ -206,10 +207,16 @@ struct CommonMarkFormatter<'a, 'o, 'c, 'w> {
     lacks_term: Vec<bool>,
     allow_wrap: bool,
     callout_title_depth: usize,
-    callout_title_state_stack: Vec<(bool, bool, usize, bool, u8)>,
+    callout_title_state_stack: Vec<(bool, bool, Breakable, bool, u8)>,
     escape_braces: bool,
     tag_closes_on_line: bool,
     directive_depth: usize,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Breakable {
+    at: usize,
+    run: usize,
 }
 
 struct Analysis<'a> {
@@ -308,7 +315,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             prefix: String::new(),
             column: 0,
             need_cr: 0,
-            last_breakable: 0,
+            last_breakable: Breakable::default(),
             begin_line: true,
             begin_content: true,
             no_linebreaks: false,
@@ -330,6 +337,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             escape_after_footnote_reference: false,
             escape_title_after_definition: false,
             after_dollar_math: false,
+            takes_attributes: false,
             after_backtick_task_marker: false,
             raw_block_open: false,
             line_bullets: 0,
@@ -356,6 +364,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
         self.after_dollar_math = false;
+        self.takes_attributes = false;
         // We maintain a window size of 2 bytes at most.
         if s.len() > 1 {
             self.window.clear();
@@ -387,7 +396,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.column = 0;
             self.begin_line = true;
             self.begin_content = true;
-            self.last_breakable = 0;
+            self.last_breakable = Breakable::default();
             self.tag_closes_on_line = false;
         }
 
@@ -409,11 +418,14 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         Ok(())
     }
 
-    fn breaks_safely(&self) -> bool {
-        let (head, rest) = self.wrap_buffer.as_bytes().split_at(self.last_breakable);
+    fn breaks_safely(&mut self) -> bool {
+        let Breakable { at, ref mut run } = self.last_breakable;
+        let (head, rest) = self.wrap_buffer.as_bytes().split_at(at);
+        let rest = &rest[1..];
+        *run += rest[*run..].iter().take_while(|&&b| b == rest[0]).count();
         !self.tag_closes_on_line
             && !matches!(head.last(), Some(b'>' | b'}'))
-            && starts_line_safely(&rest[1..])
+            && starts_line_safely(rest, *run)
     }
 
     fn output(&mut self, s: &str, wrap: bool, escaping: Escaping) -> fmt::Result {
@@ -498,8 +510,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     while bytes.get(i + 1) == Some(&(b' ')) {
                         (i, _) = it.next().unwrap();
                     }
-                    if i + 1 == bytes.len() || starts_line_safely(&bytes[i + 1..]) {
-                        self.last_breakable = last_nonspace;
+                    if i + 1 == bytes.len()
+                        || starts_line_safely(&bytes[i + 1..], leading_run(&bytes[i + 1..]))
+                    {
+                        self.last_breakable = Breakable {
+                            at: last_nonspace,
+                            run: 0,
+                        };
                     }
                 }
             } else if escaping == Escaping::Literal {
@@ -528,13 +545,13 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             if self.width > 0
                 && self.column > self.width
                 && !self.begin_line
-                && self.last_breakable > 0
+                && self.last_breakable.at > 0
                 && self.breaks_safely()
             {
                 self.output
-                    .write_str(self.wrap_buffer[..self.last_breakable].trim_end_matches(' '))?;
+                    .write_str(self.wrap_buffer[..self.last_breakable.at].trim_end_matches(' '))?;
                 self.output.write_str("\n")?;
-                strings::remove_from_start(&mut self.wrap_buffer, self.last_breakable + 1);
+                strings::remove_from_start(&mut self.wrap_buffer, self.last_breakable.at + 1);
                 if self.lazy_prefix() {
                     let indent = self.lazy_indent();
                     self.wrap_buffer.insert_str(0, &indent);
@@ -542,7 +559,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     self.wrap_buffer.insert_str(0, &self.prefix);
                 }
                 self.column = self.wrap_buffer.chars().count();
-                self.last_breakable = 0;
+                self.last_breakable = Breakable::default();
                 self.begin_line = false;
                 self.begin_content = false;
             }
@@ -604,7 +621,9 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                     || (self.options.extension.ofm_comments && c == '%' && nextb == b'%')
                     || (c == '&' && isalpha(nextb))
                     || (c == '{'
-                        && (self.escape_braces || phoenix_heex(&self.options.extension)))
+                        && (self.escape_braces
+                            || self.takes_attributes
+                            || phoenix_heex(&self.options.extension)))
                     || (self.escape_after_footnote_reference && matches!(c, '(' | '[' | ':'))
                     || (self.escape_title_after_definition && matches!(c, '"' | '\'' | '('))
                     || (c == ':' && self.colon_begins_shortcode(rest))
@@ -1146,18 +1165,18 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn ends_table(&self, node: Node<'a>) -> bool {
-        let follows_table = node
-            .parent()
-            .filter(|parent| match parent.data().value {
-                NodeValue::Paragraph => true,
-                NodeValue::Heading(ref nh) => self.writes_setext(nh, parent),
-                _ => false,
-            })
-            .and_then(|block| self.analysis.blanks.previous_block(block))
-            .is_some_and(|previous| node_matches!(previous, NodeValue::Table(..)));
-        follows_table
-            && self.analysis.blanks.previous_content(node).is_none()
-            && self.analysis.blanks.line_end(node)
+        let fills_first_line = self.analysis.blanks.previous_content(node).is_none()
+            && self.analysis.blanks.line_end(node);
+        fills_first_line
+            && node
+                .parent()
+                .filter(|parent| match parent.data().value {
+                    NodeValue::Paragraph => true,
+                    NodeValue::Heading(ref nh) => self.writes_setext(nh, parent),
+                    _ => false,
+                })
+                .and_then(|block| self.analysis.blanks.previous_block(block))
+                .is_some_and(|previous| node_matches!(previous, NodeValue::Table(..)))
             && !node
                 .following_siblings()
                 .flat_map(|sibling| sibling.descendants())
@@ -1903,16 +1922,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
                 self.output(&body[..first], true, Escaping::Literal)?;
                 body = &body[first..];
             }
-            if body.starts_with('{')
-                && self
-                    .analysis
-                    .blanks
-                    .previous_content(node)
-                    .is_some_and(|previous| self.takes_inline_attributes(previous))
-            {
-                self.output("\\{", true, Escaping::Literal)?;
-                body = &body[1..];
-            }
             if body.starts_with('^')
                 && previous.is_none()
                 && node
@@ -2026,6 +2035,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.write_code_span(literal)?;
             #[cfg(feature = "attributes")]
             self.format_attributes(node, self.inline_code_attributes(), false)?;
+            self.takes_attributes = self.inline_code_attributes();
         }
         #[cfg(not(feature = "attributes"))]
         let _ = node;
@@ -2126,7 +2136,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             return Ok(());
         }
         #[cfg(feature = "attributes")]
-        if self.reads_as_attributes(node, literal) {
+        if self.takes_attributes && attributes::parse(literal).is_some() {
             return self.output(literal, false, Escaping::Normal);
         }
         let first_line = literal.split(['\r', '\n']).next().unwrap();
@@ -2142,15 +2152,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         self.write_inline_markup(node, literal, opens_block)
     }
 
-    #[cfg(all(feature = "phoenix_heex", feature = "attributes"))]
-    fn reads_as_attributes(&self, node: Node<'a>, literal: &str) -> bool {
-        self.analysis
-            .blanks
-            .previous_content(node)
-            .is_some_and(|previous| self.takes_inline_attributes(previous))
-            && attributes::parse(literal).is_some()
-    }
-
     #[cfg(feature = "phoenix_heex")]
     fn heex_stays_inline(&self, node: Node<'a>, mut scan: Scan, first_line: &str) -> bool {
         let mut closed = scan.feed(first_line).is_some();
@@ -2160,7 +2161,12 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             }
             if closed {
                 return match sibling.data().value {
-                    NodeValue::Text(ref text) if text.trim().is_empty() => continue,
+                    NodeValue::Text(ref text)
+                        if text.bytes().all(strings::is_space_or_tab)
+                            && !self.analysis.blanks.line_end(sibling) =>
+                    {
+                        continue;
+                    }
                     NodeValue::SoftBreak | NodeValue::LineBreak => self.writes_backslash(sibling),
                     NodeValue::HtmlInline(ref literal) | NodeValue::HeexInline(ref literal) => {
                         !literal.starts_with(['\r', '\n'])
@@ -2725,8 +2731,11 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
     }
 
     fn backslashed_char(&self, node: Node<'a>) -> Option<char> {
-        escaped_char(node)
-            .filter(|c| !(self.options.extension.math_latex && matches!(c, '[' | '(')))
+        escaped_char(node).filter(|c| match c {
+            '[' | '(' => !self.options.extension.math_latex,
+            '`' => !self.after_backtick_task_marker,
+            _ => true,
+        })
     }
 
     fn format_escaped_tag(&mut self, net: &str) -> fmt::Result {
@@ -2815,6 +2824,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         write!(self, ")")?;
         #[cfg(feature = "attributes")]
         self.format_attributes(node, self.link_attributes(), false)?;
+        self.takes_attributes = self.link_attributes();
         Ok(())
     }
 
@@ -2992,14 +3002,6 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         return self.options.extension.link_attributes;
         #[cfg(not(feature = "attributes"))]
         return false;
-    }
-
-    fn takes_inline_attributes(&self, node: Node<'a>) -> bool {
-        match node.data().value {
-            NodeValue::Code(..) => self.inline_code_attributes(),
-            NodeValue::Link(..) | NodeValue::Image(..) => self.link_attributes(),
-            _ => false,
-        }
     }
 
     #[cfg(feature = "attributes")]
@@ -3201,6 +3203,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
         } else {
             let new_len = self.prefix.len() - 4;
             self.prefix.truncate(new_len);
+            self.cr();
         }
         Ok(())
     }
@@ -3463,7 +3466,7 @@ impl<'a, 'o, 'c, 'w> CommonMarkFormatter<'a, 'o, 'c, 'w> {
             self.callout_title_depth += 1;
             self.no_linebreaks = true;
             self.allow_wrap = false;
-            self.last_breakable = 0;
+            self.last_breakable = Breakable::default();
             self.need_cr = 0;
             write!(self, " ")?;
             self.begin_content = true;
@@ -4240,7 +4243,11 @@ fn html_block_closer(nhb: &NodeHtmlBlock) -> String {
     }
 }
 
-fn starts_line_safely(rest: &[u8]) -> bool {
+fn leading_run(s: &[u8]) -> usize {
+    s.iter().take_while(|&b| s.first() == Some(b)).count()
+}
+
+fn starts_line_safely(rest: &[u8], run: usize) -> bool {
     let Some(&first) = rest.first() else {
         return false;
     };
@@ -4254,7 +4261,6 @@ fn starts_line_safely(rest: &[u8]) -> bool {
         b'$' | b'%' => 1,
         _ => return false,
     };
-    let run = rest.iter().take_while(|&&b| b == first).count();
     run <= longest_run && rest.get(run).is_some_and(|&b| worded(b) || isdigit(b))
 }
 
@@ -4772,18 +4778,24 @@ fn holds_backtick_span(item: Node<'_>) -> bool {
     };
     lead.descendants().any(|node| match node.data().value {
         NodeValue::Text(..) => false,
-        NodeValue::Code(ref code) => code.literal.split(|c| c != '`').any(|run| run.len() == 1),
-        NodeValue::Math(ref math) => !math.dollar_math || math.literal.contains('`'),
-        NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => literal.contains('`'),
-        #[cfg(feature = "phoenix_heex")]
-        NodeValue::HeexInline(ref literal) => literal.contains('`'),
-        NodeValue::Link(ref nl) | NodeValue::Image(ref nl) => {
-            nl.url.contains('`') || nl.title.contains('`')
+        NodeValue::Code(ref code) => holds_lone_backtick(&code.literal),
+        NodeValue::Math(ref math) => !math.dollar_math || holds_lone_backtick(&math.literal),
+        NodeValue::HtmlInline(ref literal) | NodeValue::Raw(ref literal) => {
+            holds_lone_backtick(literal)
         }
-        NodeValue::WikiLink(ref nl) => nl.url.contains('`'),
-        NodeValue::FootnoteReference(ref nfr) => nfr.name.contains('`'),
+        #[cfg(feature = "phoenix_heex")]
+        NodeValue::HeexInline(ref literal) => holds_lone_backtick(literal),
+        NodeValue::Link(ref nl) | NodeValue::Image(ref nl) => {
+            holds_lone_backtick(&nl.url) || holds_lone_backtick(&nl.title)
+        }
+        NodeValue::WikiLink(ref nl) => holds_lone_backtick(&nl.url),
+        NodeValue::FootnoteReference(ref nfr) => holds_lone_backtick(&nfr.name),
         _ => false,
     })
+}
+
+fn holds_lone_backtick(s: &str) -> bool {
+    s.split(|c| c != '`').any(|run| run.len() == 1)
 }
 
 fn tight_container(node: Node<'_>) -> bool {

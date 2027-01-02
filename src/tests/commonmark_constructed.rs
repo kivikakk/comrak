@@ -4932,6 +4932,38 @@ fn heex_expression_after_link_does_not_read_as_its_attributes(
     );
 }
 
+#[cfg(feature = "attributes")]
+#[test]
+fn text_after_link_in_unwritten_strikethrough_does_not_read_as_its_attributes() {
+    let arena = Arena::new();
+    let mut options = Options::default();
+    options.extension.strikethrough = true;
+    options.extension.link_attributes = true;
+    let struck = |children| {
+        tree(
+            &arena,
+            NodeValue::Strikethrough(Default::default()),
+            children,
+        )
+    };
+    let root = document_paragraph(
+        &arena,
+        vec![struck(vec![
+            struck(vec![link(&arena, "b", "", "a")]),
+            text(&arena, "{.c}"),
+        ])],
+    );
+
+    let reparsed = reparse(&arena, root, &options, "~~[a](b)\\{.c}~~\n");
+
+    assert_kinds(reparsed, &[0, 0], &["link", "text"]);
+    assert!(
+        reparsed
+            .descendants()
+            .all(|node| node.data().attrs.is_none())
+    );
+}
+
 #[test_case("", "*b*", "", "a\n")]
 #[test_case(" ", "b", "*c*", "a&#32;\n")]
 #[test_case("    ", "b", "", "a&#32;  &#32;\n")]

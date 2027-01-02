@@ -903,6 +903,15 @@ fn commonmark_footnote_after_open_heex_block_reads_back_alike(input: &str, cm: &
 #[test_case("> {a}\n> {b}\n", "> {a}\n> \n> {b}\n")]
 #[test_case("- <%= a %>\n", "- <%= a %>\n")]
 #[test_case("1. {a\n   b}\n", "1. {a\n   b}\n")]
+#[test_case("<K/>\x0b\n", "<K/>&#11;\n")]
+#[test_case("<K/>&nbsp;\n", "<K/>\u{a0}\n")]
+#[test_case("<K/>&#32;\n", "<K/>&#32;\n")]
+#[test_case("<K/>&#9;\n", "<K/>&#9;\n")]
+#[test_case("<K/>&#10;\n", "<K/>&#10;\n")]
+#[test_case("<K/>&#32;\nb\n", "<K/>&#32;\nb\n")]
+#[test_case("<K/> &#32;\n", "<K/> &#32;\n")]
+#[test_case("<K>b</K>&#32;\n", "<K>b</K>&#32;\n")]
+#[test_case("<K/> <b\nc>\n", "<K/> <b\nc>\n")]
 fn commonmark_heex_inline_opening_line_reads_back_alike(input: &str, cm: &str) {
     let mut options = Options::default();
     options.extension.phoenix_heex = true;
@@ -1449,6 +1458,7 @@ fn commonmark_task_item_marked_with_a_backtick_opens_no_code_span(input: &str) {
 }
 
 #[test_case("- [`] $a$\n")]
+#[test_case("- [`] $a``b$\n")]
 #[test_case("- [`] *$*$\n")]
 fn commonmark_task_item_marked_with_a_backtick_keeps_dollar_math_tight(input: &str) {
     let mut options = Options::default();
@@ -1461,6 +1471,42 @@ fn commonmark_task_item_marked_with_a_backtick_keeps_dollar_math_tight(input: &s
     assert!(
         root.descendants()
             .any(|node| node_matches!(node, NodeValue::Math(..)))
+    );
+    let mut written = String::new();
+    cm::format_document(root, &options, &mut written).unwrap();
+    assert_eq!(
+        markdown_to_html(&written, &options),
+        markdown_to_html(input, &options)
+    );
+}
+
+#[test_case("- [`] <a b=\"``\">c\n")]
+#[test_case("- [`] [a](b``c)\n")]
+#[test_case("- [`] [a](b \"``\")\n")]
+#[test_case("- [`] [[a``b|c]]\n")]
+#[test_case("- [`] a[^``]\n\n[^``]: b\n")]
+#[cfg_attr(feature = "phoenix_heex", test_case("- [`] {``}\n"))]
+fn commonmark_task_item_marked_with_a_backtick_stays_tight_around_longer_runs(input: &str) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.extension.footnotes = true;
+    options.extension.wikilinks_title_after_pipe = true;
+    #[cfg(feature = "phoenix_heex")]
+    {
+        options.extension.phoenix_heex = true;
+    }
+    options.parse.relaxed_tasklist_matching = true;
+    options.render.r#unsafe = true;
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+    assert!(
+        root.descendants()
+            .any(|node| node_matches!(node, NodeValue::TaskItem(..)))
+    );
+    assert!(
+        !root
+            .descendants()
+            .any(|node| node_matches!(node, NodeValue::Code(..)))
     );
     let mut written = String::new();
     cm::format_document(root, &options, &mut written).unwrap();
@@ -1656,6 +1702,23 @@ fn commonmark_left_footnote_definition_without_references_keeps_its_name(input: 
     );
 }
 
+#[test_case("- [`] a\\``b\n", "- [`] a&#96;&#96;b\n")]
+#[test_case("- [`] \\``\n", "- [`] &#96;&#96;\n")]
+#[test_case("- [`] [[\\``]]\n", "- [`] [[``]]\n")]
+#[test_case("- [`] a\n- \\`\n", "- [`] a\n- \\`\n")]
+fn commonmark_escaped_backtick_after_a_backtick_task_marker_closes_no_code_span(
+    input: &str,
+    cm: &str,
+) {
+    let mut options = Options::default();
+    options.extension.tasklist = true;
+    options.extension.wikilinks_title_after_pipe = true;
+    options.parse.relaxed_tasklist_matching = true;
+    options.parse.escaped_char_spans = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
+}
+
 #[test_case("| a |\n| --- |\n| [`] |\n")]
 #[test_case("| a |\n| --- |\n| [`] | b |\n")]
 fn commonmark_task_item_marked_with_a_backtick_stays_in_its_table_cell(input: &str) {
@@ -1697,6 +1760,28 @@ fn commonmark_html_block_indented_past_a_comment_closer_stays_html(input: &str) 
         reparsed.last_child().unwrap(),
         NodeValue::HtmlBlock(..)
     ));
+}
+
+#[test_case("[^a]: %%b\n\nc\n", "[^a]:\n    \n    %%b\n    \n    %%\nc\n")]
+#[test_case("[^a]: %%b\n\n# c\n", "[^a]:\n    \n    %%b\n    \n    %%\n# c\n")]
+#[test_case(
+    "[^a]: %%b\n\n[^c]: d\n",
+    "[^a]:\n    \n    %%b\n    \n    %%\n[^c]:\n    d\n"
+)]
+#[test_case(
+    "[^a]:\n    %%\n    b\n    %%\n\nc\n",
+    "[^a]:\n    \n    %%\n    b\n    %%\nc\n"
+)]
+fn commonmark_block_after_a_comment_ending_a_left_footnote_definition_stays_out_of_it(
+    input: &str,
+    cm: &str,
+) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.extension.ofm_comments = true;
+    options.parse.leave_footnote_definitions = true;
+    commonmark(input, cm, Some(&options));
+    commonmark(cm, cm, Some(&options));
 }
 
 #[test_case("")]

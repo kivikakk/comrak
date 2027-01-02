@@ -1,4 +1,6 @@
+use ntest::test_case;
 use pretty_assertions::assert_eq;
+use std::collections::HashMap;
 
 use super::*;
 
@@ -571,6 +573,40 @@ fn footnote_numbering_with_leave_footnote_definitions() {
         })
         .collect();
     assert_eq!(refs, [("b".to_string(), 2), ("a".to_string(), 1)]);
+}
+
+#[test_case("[^a]: b[^a]\n")]
+#[test_case("[^\x0c]: b[^\x0c]\n")]
+#[test_case("[^a]: b[^c]\n\n[^c]: d[^a]\n")]
+#[test_case("[^a]: b[^a] c[^a]\n")]
+#[test_case("a[^b]\n\n[^b]: c[^b]\n")]
+fn footnote_left_definition_counts_each_reference_once(input: &str) {
+    let mut options = Options::default();
+    options.extension.footnotes = true;
+    options.parse.leave_footnote_definitions = true;
+
+    let arena = Arena::new();
+    let root = parse_document(&arena, input, &options);
+
+    let mut ref_nums: HashMap<String, Vec<u32>> = HashMap::new();
+    let mut totals = HashMap::new();
+    for node in root.descendants() {
+        match node.data().value {
+            NodeValue::FootnoteReference(ref nfr) => ref_nums
+                .entry(nfr.name.clone())
+                .or_default()
+                .push(nfr.ref_num),
+            NodeValue::FootnoteDefinition(ref nfd) => {
+                totals.insert(nfd.name.clone(), nfd.total_references);
+            }
+            _ => {}
+        }
+    }
+
+    assert_eq!(ref_nums.len(), totals.len());
+    for (name, ref_nums) in ref_nums {
+        assert_eq!(ref_nums, (1..=totals[&name]).collect::<Vec<_>>());
+    }
 }
 
 #[test]
